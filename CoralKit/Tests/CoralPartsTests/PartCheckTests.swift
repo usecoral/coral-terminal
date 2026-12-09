@@ -396,12 +396,18 @@ private func hello(powers: String) -> String {
         #expect(thrown.first?.message.contains("\n") == false)
     }
 
-    /// A file made to be slow to read is still read in a moment.
+    /// A file made to be slow to read is still read in linear time: twice the file takes about twice as long, where a
+    /// quadratic reader takes four times. A ratio, not a time limit, so a slow machine (CI) doesn't fail it.
     @Test func aHostileFileIsReadInLinearTime() {
-        let calls = String(repeating: "fetch(1);export{", count: 30_000)  // 480 KB
         let clock = ContinuousClock()
-        let took = clock.measure { _ = check(view: calls + goodView) }
-        #expect(took < .seconds(5))
+        func took(_ count: Int) -> Double {
+            let view = String(repeating: "fetch(1);export{", count: count) + goodView  // 16 bytes each
+            let best = (0..<3).map { _ in clock.measure { _ = check(view: view) } }.min()!
+            return Double(best.components.seconds) + Double(best.components.attoseconds) / 1e18
+        }
+        let small = took(8_000), big = took(16_000)  // 128 KB, 256 KB
+        print("PartCheck linear: \(small) s, \(big) s, ratio \(big / small)")
+        #expect(big / small < 3)
     }
 
     // From the code review.
