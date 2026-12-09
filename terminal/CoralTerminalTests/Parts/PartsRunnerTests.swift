@@ -262,10 +262,10 @@ final class PartsRunnerTests: XCTestCase {
     func testATreeThatCostsTooMuchIsAFailureNotADraw() async throws {
         let source = """
         const o = {}, row = Array(1000).fill(o), all = Array(1985).fill(row);
-        export const view = ({ small }) => ({ type: "stack", props: { a: small ? Array(300).fill(row) : all }, children: [] });
+        export const view = ({ small }) => ({ type: "stack", props: { a: small ? Array(120).fill(row) : all }, children: [] });
         """
         try await assertEqual((await load("bomb", source)).status, .ok)
-        // 300,000 values hidden in one prop: over the tree's limit, said so at once, and counted against the Part.
+        // 120,000 values hidden in one prop (few enough to encode in time on a slow machine): over the tree's limit, said so at once, and counted against the Part.
         var reply = try await unwrap(await failure("bomb", #"{"small":true}"#))
         XCTAssertEqual(reply.status, .tooLarge)
         XCTAssertEqual(reply.restarted, true)

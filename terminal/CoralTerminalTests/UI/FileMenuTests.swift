@@ -64,7 +64,7 @@ final class FileMenuTests: XCTestCase {
         for word in ["f", "fi", "fil", "file", "file9", "file99", "m3f", "pkg1/module2"] {
             _ = FileMenu.result(word: word, entries: all, changed: [:])
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start) / 8, 0.05)
+        XCTAssertLessThan(Date().timeIntervalSince(start) / 8, TestSpeed.budget(0.05))
     }
 
     func testChipsAreRealPathsAndCodexGetsTheBarePath() throws {

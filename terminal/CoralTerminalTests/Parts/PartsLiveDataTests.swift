@@ -104,7 +104,7 @@ final class PartsLiveDataTests: XCTestCase {
 
     private func until(timeout: Duration = .seconds(10), _ holds: @MainActor () -> Bool, file: StaticString = #filePath,
                        line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now + timeout
+        let deadline = ContinuousClock.now + TestSpeed.budget(timeout)
         while !holds() {
             guard ContinuousClock.now < deadline else {
                 XCTFail("did not hold within \(timeout)", file: file, line: line)

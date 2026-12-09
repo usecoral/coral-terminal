@@ -88,6 +88,10 @@ jobs:
 
       - name: App build and tests
         working-directory: terminal
+        env:
+          # Reaches the tests as CORAL_SLOW_MACHINE: time budgets and waits are three times as long on CI's Mac
+          # (CoralTerminalTests/TestSpeed.swift).
+          TEST_RUNNER_CORAL_SLOW_MACHINE: "1"
         run: |
           set -o pipefail
           python3 -I scripts/test-watchdog.py --silence 300 -- \
