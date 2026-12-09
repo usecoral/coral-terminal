@@ -26,8 +26,10 @@ for dir in ${PATH-}; do
   [ -n "$dir" ] || dir=.
   [ -f "$dir/$name" ] && [ -x "$dir/$name" ] || continue
   [ "$dir/$name" -ef "$launcher" ] && continue
-  # Another Coral Terminal build's launcher (a dev build opened from a release one's shell): not the agent.
-  grep -qs 'agent-launch.sh' "$dir/$name" && continue
+  # Another Coral Terminal build's launcher (a dev build opened from a release one's shell): not the agent. Only its
+  # head is read: a launcher names agent-launch.sh in its first lines, and the real agent can be a 350 MB binary
+  # that a whole-file grep takes seconds to read on every start.
+  head -c 1024 "$dir/$name" 2>/dev/null | grep -qs 'agent-launch.sh' && continue
   real=$dir/$name
   break
 done

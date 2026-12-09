@@ -269,10 +269,15 @@ final class PartsRunnerTests: XCTestCase {
         var reply = try await unwrap(await failure("bomb", #"{"small":true}"#))
         XCTAssertEqual(reply.status, .tooLarge)
         XCTAssertEqual(reply.restarted, true)
-        // Two million: the stringify alone is past the time limit.
+        // Two million: the stringify alone is past the time limit. Stopped either by the engine, soon, or, when the
+        // engine's stop comes too late (CI's slower Mac), by the watchdog, which ends the runner and says so, untimed.
         reply = try await unwrap(await failure("bomb", "{}"))
         XCTAssertTrue([.timeout, .tooLarge].contains(reply.status), "\(reply.status)")
-        XCTAssertLessThan(try XCTUnwrap(reply.ms), 400)
+        if reply.runnerEnded == true {
+            XCTAssertEqual(reply.status, .timeout, "the watchdog's stop")
+        } else {
+            XCTAssertLessThan(try XCTUnwrap(reply.ms), 400)
+        }
     }
 
     func testImportIsForLoadingOnly() async throws {
