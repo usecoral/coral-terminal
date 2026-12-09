@@ -700,21 +700,20 @@ final class HookAskTests: XCTestCase {
     private final class RunningHook {
         let process: Process
         let output: Pipe
+        /// Signalled by the process's termination handler, set before it ran: no wait on a thread that may miss it.
+        let exited: DispatchSemaphore
 
-        init(process: Process, output: Pipe) {
+        init(process: Process, output: Pipe, exited: DispatchSemaphore) {
             self.process = process
             self.output = output
+            self.exited = exited
         }
 
         func finish(timeout: TimeInterval = 10) throws -> (Int32, String) {
-            let done = DispatchSemaphore(value: 0)
-            DispatchQueue.global().async { [process] in
-                process.waitUntilExit()
-                done.signal()
-            }
-            if done.wait(timeout: .now() + timeout) == .timedOut {
+            if exited.wait(timeout: .now() + timeout) == .timedOut {
+                XCTFail("coral-hook didn't exit: \(HookStall.describe(process))")
                 process.terminate()
-                XCTFail("coral-hook didn't exit")
+                process.waitUntilExit()
             }
             return (process.terminationStatus,
                     String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
@@ -738,10 +737,12 @@ final class HookAskTests: XCTestCase {
         p.standardInput = input
         p.standardOutput = output
         p.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in exited.signal() }
         try p.run()
         input.fileHandleForWriting.write(payload)
         try input.fileHandleForWriting.close()
-        return RunningHook(process: p, output: output)
+        return RunningHook(process: p, output: output, exited: exited)
     }
 }
 
@@ -911,4 +912,24 @@ private final class FakeCoral {
 
     func waitForEnvelope() -> Bool { gotEnvelope.wait(timeout: .now() + 5) == .success }
     func waitForHookGone() -> Bool { hookGone.wait(timeout: .now() + 5) == .success }
+}
+
+/// What a hook that didn't exit in time was doing, for the failure message: whether it still runs (a hang in
+/// coral-hook) or had already exited (a missed wait), and if it runs, a one-second sample of its stacks in the log.
+enum HookStall {
+    static func describe(_ process: Process) -> String {
+        guard process.isRunning else { return "it had already exited (status \(process.terminationStatus))" }
+        let sample = Process()
+        sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sample.arguments = [String(process.processIdentifier), "1", "-mayDie"]
+        let out = Pipe()
+        sample.standardOutput = out
+        sample.standardError = out
+        if (try? sample.run()) != nil {
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            sample.waitUntilExit()
+            print("coral-hook \(process.processIdentifier) stall sample:\n\(text)")
+        }
+        return "it still runs (pid \(process.processIdentifier); its stacks are in the log)"
+    }
 }

@@ -7,9 +7,11 @@ import AppKit
 /// the least size it is shown whole at, held by the same rules, in all eight states. One that the largest screen can't
 /// show whole is still refused, with the reason at the screen's size.
 extension LayoutRoom {
-    /// The usable size of the largest screen: the most a layout's floor may ask of the window.
+    /// The usable size of the largest screen: the most a layout's floor may ask of the window. Under the tests it is
+    /// always `large`, so what fits doesn't depend on the machine's screen (CI's is 1024 × 677).
     @MainActor static var screen: CGSize {
-        NSScreen.screens.map(\.visibleFrame.size).max { $0.width * $0.height < $1.width * $1.height } ?? large
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return large }
+        return NSScreen.screens.map(\.visibleFrame.size).max { $0.width * $0.height < $1.width * $1.height } ?? large
     }
 
     /// The least window the layout is shown whole in, from `smallest` up and no larger than `screen`: the least width

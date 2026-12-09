@@ -196,7 +196,7 @@ final class SidebarDragState {
         return phase == .lifted ? .lifted : .gone
     }
 
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduceMotion: Bool { Motion.reduce }
 
     /// The source row folding out of the list, and back.
     var collapseAnimation: Animation {

@@ -2358,4 +2358,11 @@ enum Motion {
     static let status = Animation.spring(response: 0.45, dampingFraction: 0.8)
     /// Hover in and out.
     static let hover = Animation.easeOut(duration: 0.14)
+
+    /// The person's Reduce Motion setting. Under the tests it is always off, so what a test sees doesn't depend on the
+    /// machine's setting (CI's Mac has it on); the Reduce Motion paths are tested with the flag passed in.
+    static var reduce: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+            && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
 }

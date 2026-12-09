@@ -208,17 +208,14 @@ final class HookRoutingTests: XCTestCase {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         let start = Date()
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in done.signal() }
         try process.run()
         input.fileHandleForWriting.write(Data(Self.permissionRequest.utf8))
         try input.fileHandleForWriting.close()
-        let done = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            process.waitUntilExit()
-            done.signal()
-        }
         if done.wait(timeout: .now() + 10) == .timedOut {
+            XCTFail("coral-hook didn't exit within 10 s: \(HookStall.describe(process))")
             process.terminate()
-            XCTFail("coral-hook didn't exit within 10 s")
             process.waitUntilExit()
         }
         let elapsed = Date().timeIntervalSince(start)

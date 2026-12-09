@@ -1677,7 +1677,7 @@ final class WorkspaceUI {
 
     func toggleYoursFold(_ id: String) {
         // Folding moves everything under the section: with Reduce Motion it is there at once.
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.standard) {
+        withAnimation(Motion.reduce ? nil : Motion.standard) {
             if yoursFolded.contains(id) { yoursFolded.remove(id) } else { yoursFolded.insert(id) }
         }
         defaults.set(yoursFolded.sorted(), forKey: Self.yoursFoldedKey)
@@ -1837,7 +1837,7 @@ final class WorkspaceUI {
             endPick()
             closeAsk(refocus: false)
             let name = PartsManager.shared.parts[id]?.name ?? id
-            withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.hover) {
+            withAnimation(Motion.reduce ? nil : Motion.hover) {
                 yoursDrag = YoursDrag(id: id, name: name, point: point, from: layout.slot(of: id), isPanel: panel)
             }
         } else {
@@ -3071,7 +3071,7 @@ final class WorkspaceUI {
         closeLayoutList(refocus: false)
         closeTopMenu()
         closeSearch(refocus: false)
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.16) : Motion.standard) {
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.16) : Motion.standard) {
             peek = Peek(tab: tab, by: mod)
         }
         announce("Peek at \(name). Command Return opens it, Escape closes.")
@@ -3113,7 +3113,7 @@ final class WorkspaceUI {
         let onNow = layoutIsOwn ? nil : yoursLayout.chosen
         let list = LayoutList(rows: entries.map(LayoutList.Row.layout) + [.build],
                               selection: entries.firstIndex { $0.name == onNow } ?? 0, onNow: onNow)
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.standard) { layoutList = list }
+        withAnimation(Motion.reduce ? nil : Motion.standard) { layoutList = list }
         announce("Choose a layout. \(entries.count) in the list. Up and down show each one, Return keeps it, Escape goes back.")
     }
 
@@ -3142,7 +3142,7 @@ final class WorkspaceUI {
     func keepLayoutList() {
         guard let list = layoutList, list.rows.indices.contains(list.selection) else { return }
         let row = list.rows[list.selection]
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.standard) { layoutList = nil }
+        withAnimation(Motion.reduce ? nil : Motion.standard) { layoutList = nil }
         switch row {
         case .layout(let entry):
             if entry.name == list.onNow {
@@ -3160,7 +3160,7 @@ final class WorkspaceUI {
     /// Esc, a click outside: the layout that was on shows again.
     func closeLayoutList(refocus: Bool = true) {
         guard layoutList != nil else { return }
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.standard) { layoutList = nil }
+        withAnimation(Motion.reduce ? nil : Motion.standard) { layoutList = nil }
         endLayoutPreview()
         if refocus { focusTerminal() }
     }
@@ -3842,7 +3842,7 @@ final class WorkspaceUI {
         layoutFile = file
         layoutClicks = clicks
         keepClicks()
-        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.standard) { layout = next }
+        withAnimation(Motion.reduce ? nil : Motion.standard) { layout = next }
     }
 
     #if DEBUG
@@ -3897,7 +3897,7 @@ final class WorkspaceUI {
         // Between the window an `api: 1` file means and any other tree, every piece is held another way (stacks, or
         // frames): nothing can slide from one to the other, so the window fades out and back in, as under Reduce Motion.
         // A switch that lands while a fade is under way joins it, so the last one asked for is the one that lands.
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = Motion.reduce
         let cut = reduceMotion && preview && layoutTarget == nil
         guard !cut, (reduceMotion && !inPlace) || fade || preview || layoutTarget != nil || new.isLists != layout.isLists else {
             let before = layout
@@ -4001,7 +4001,7 @@ final class WorkspaceUI {
 
     func setFullScreen(_ on: Bool) {
         guard fullScreen != on else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if Motion.reduce {
             fullScreen = on
         } else {
             withAnimation(Motion.standard) { fullScreen = on }
@@ -4088,7 +4088,7 @@ final class WorkspaceUI {
         // Its lists can't have the keys while they can't be seen.
         if hidden { releaseListKeys() }
         guard sidebarShown == hidden || sidebarWide == hidden else { return }
-        guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard Motion.reduce else {
             withAnimation(Motion.standard) {
                 sidebarWide = !hidden
                 sidebarShown = !hidden
@@ -4108,7 +4108,7 @@ final class WorkspaceUI {
 
     private func animate(_ panel: ReferenceWritableKeyPath<WorkspaceUI, Panel>, to shown: Bool) {
         guard self[keyPath: panel] != Panel(shown) else { return }
-        guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard Motion.reduce else {
             withAnimation(Motion.standard) { self[keyPath: panel] = Panel(shown) }
             return
         }

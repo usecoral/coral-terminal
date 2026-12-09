@@ -1049,14 +1049,14 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         let content = window.contentRect(forFrameRect: window.frame)
         guard content.width < floor.width || content.height < floor.height else { return }
         let grown = LayoutRoom.kept(window.frameRect(forContentRect: LayoutRoom.grown(content, to: floor)), on: window.screen?.visibleFrame)
-        window.setFrame(grown, display: true, animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        window.setFrame(grown, display: true, animate: window.isVisible && !Motion.reduce)
     }
 
     private func applyLook(animated: Bool) {
         let forced: Bool? = Theme.contrasted(NSApp.effectiveAppearance) ? nil : ui.shownLook?.forcesDark
         let appearance = forced.map { NSAppearance(named: $0 ? .darkAqua : .aqua) } ?? nil
         if window.appearance?.name != appearance?.name {
-            if animated, window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            if animated, window.isVisible, !Motion.reduce,
                let layer = window.contentView?.superview?.layer {
                 let fade = CATransition()
                 fade.type = .fade
@@ -2744,7 +2744,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         guard AskKeyRoute.route(key: key, face: face, composerEmpty: composerEmpty(tab), focus: Self.focus(of: responder))
                 == .card
         else { return false }
-        guard card.handle(event: event, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard card.handle(event: event, reduceMotion: Motion.reduce)
         else { return false }
         ui.hideCard()
         return true

@@ -245,7 +245,7 @@ enum SettingsEffects {
         case .matchMac: nil
         }
         guard NSApp.appearance != appearance else { return }
-        if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if animated, !Motion.reduce {
             for window in NSApp.windows where window.isVisible {
                 // The frame view holds the titlebar too, so the whole window fades as one.
                 guard let layer = window.contentView?.superview?.layer else { continue }

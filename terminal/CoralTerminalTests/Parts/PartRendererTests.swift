@@ -556,6 +556,10 @@ final class PartRendererTests: XCTestCase {
         XCTAssertFalse(PlayingImageView.plays(inWindow: true, windowVisible: true, hidden: true, lowPower: false))
         XCTAssertFalse(PlayingImageView.plays(inWindow: true, windowVisible: true, hidden: false, lowPower: true))
 
+        // With Reduce Motion on (CI's Mac has it) a picture stands still by design, so there's no player to look at.
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            throw XCTSkip("Reduce Motion is on: animated pictures stand still")
+        }
         let picture = PartPicture(image: try gif(frames: 3), animated: true)
         let host = PartHost(send: { _ in }, picture: { $0 == "assets/fish.gif" ? picture : nil })
         let tree = PartNode("image", props: ["src": .string("assets/fish.gif"), "alt": .string("A fish"), "width": .number(40)])

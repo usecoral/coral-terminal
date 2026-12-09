@@ -27,7 +27,7 @@ extension WorkspaceWindowController {
     /// Settings › About › Show the welcome again, and the first run: the flow over this window. The intro plays unless Reduce
     /// Motion is on.
     func showOnboarding(intro: Bool, at step: OnboardingFlow.Step = .welcome) {
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = Motion.reduce
         let flow = OnboardingFlow(sample: AgentCatalog.launchesSample, intro: intro && !reduceMotion && step == .welcome,
                                   replay: !model.listedProjects.isEmpty || !model.tabs.isEmpty,
                                   existing: Set(model.listedProjects.compactMap(\.folder)))

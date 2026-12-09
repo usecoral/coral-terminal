@@ -17,7 +17,7 @@ extension SurfaceView {
         let announce = suggestionOverlay.shown.map { $0.typed + $0.rest } != suggestion.typed + suggestion.rest
         suggestionOverlay.show(suggestion, at: place, chipLabel: SuggestionKeys.label(settings.suggestAcceptKey),
                                viewHeight: bounds.height,
-                               reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                               reduceMotion: Motion.reduce)
         updateSuggestionTooltip()
         // VoiceOver hears a suggestion once, not again on every letter typed into it.
         if announce, suggestionOverlay.shown?.rest != nil {
@@ -132,7 +132,7 @@ extension SurfaceView {
         let onScreen = window.convertToScreen(convert(cell, to: nil))
         let session = choices.session, list = choices.list
         choiceList.show(choices, lineStart: onScreen, in: window, font: terminalFont,
-                        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) { [weak self] index in
+                        reduceMotion: Motion.reduce) { [weak self] index in
             self?.pickChoice(index, session: session, list: list)
         }
         let first = choices.items.first.map(ChoiceText.spoken) ?? ""

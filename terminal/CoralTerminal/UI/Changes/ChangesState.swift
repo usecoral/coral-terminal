@@ -56,7 +56,7 @@ final class ChangesState {
 
     /// The window's spring, or a short fade with Reduce Motion.
     static var motion: Animation {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeInOut(duration: 0.18) : Motion.standard
+        Motion.reduce ? .easeInOut(duration: 0.18) : Motion.standard
     }
 
     private func change(_ body: () -> Void) {

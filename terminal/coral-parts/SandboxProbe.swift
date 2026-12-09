@@ -10,7 +10,8 @@ enum SandboxProbe {
         results["connect"] = connect()
         results["resolve"] = resolve()
         let home = String(cString: getpwuid(getuid()).pointee.pw_dir)
-        results["readHome"] = open(home + "/.zshrc", O_RDONLY)
+        // A file every account has (a fresh CI account has no ~/.zshrc, which answers ENOENT before the sandbox).
+        results["readHome"] = open(home + "/Library/Preferences/.GlobalPreferences.plist", O_RDONLY)
         results["listHome"] = FileManager.default.contentsOfDirectory(atPath: home, error: ())
         results["writeHome"] = open(home + "/coral-parts-probe.txt", O_WRONLY | O_CREAT | O_EXCL)
         results["writeTmp"] = open("/private/tmp/coral-parts-probe.txt", O_WRONLY | O_CREAT | O_EXCL)
