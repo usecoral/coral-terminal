@@ -1,0 +1,83 @@
+# Builds and tests Coral Terminal on every push and pull request (O2.4).
+# Release signing and notarizing never run here: tools/release.sh runs on a maintainer's Mac and reads its keys from the
+# keychain.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.0
+  # ziglang.org/download/index.json, aarch64-macos (terminal/vendor/GHOSTTY.md).
+  ZIG_SHA256: b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a
+  CORAL_GHOSTTY_CACHE: ${{ github.workspace }}/.ghosttykit-cache
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Test tools' own tests
+        run: |
+          python3 -I terminal/scripts/test_lint_test.py
+          python3 -I terminal/scripts/test_watchdog_test.py
+
+      # The determinism lint (terminal/scripts/README-tests.md) reports for now: the tree still has hits from before it
+      # ran in CI. It becomes a gate once they're fixed or allowed with a reason.
+      - name: Determinism lint
+        continue-on-error: true
+        run: python3 -I terminal/scripts/test-lint.py
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -downloadComponent MetalToolchain
+          curl -fsSL -o zig.tar.xz "https://ziglang.org/download/${ZIG_VERSION}/zig-aarch64-macos-${ZIG_VERSION}.tar.xz"
+          echo "${ZIG_SHA256}  zig.tar.xz" | shasum -a 256 -c -
+          mkdir -p "$HOME/.local/zig/${ZIG_VERSION}"
+          tar -xJf zig.tar.xz -C "$HOME/.local/zig/${ZIG_VERSION}" --strip-components 1
+
+      # GhosttyKit takes about 12 minutes cold; it only changes with the Ghostty pin, the patches or the build script.
+      - name: GhosttyKit cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CORAL_GHOSTTY_CACHE }}
+          key: ghosttykit-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ hashFiles('terminal/vendor/patches/**', 'terminal/scripts/build-ghosttykit.sh', '.gitmodules') }}-${{ github.sha }}
+          restore-keys: |
+            ghosttykit-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ hashFiles('terminal/vendor/patches/**', 'terminal/scripts/build-ghosttykit.sh', '.gitmodules') }}-
+
+      - name: Build GhosttyKit
+        run: terminal/scripts/build-ghosttykit.sh
+
+      - name: Generate the project
+        working-directory: terminal
+        run: xcodegen
+
+      - name: CoralKit tests
+        working-directory: CoralKit
+        run: swift test
+
+      - name: TerminalKit tests
+        working-directory: terminal/TerminalKit
+        run: swift test
+
+      - name: App build and tests
+        working-directory: terminal
+        run: |
+          python3 -I scripts/test-watchdog.py --silence 300 -- \
+            xcodebuild test -project CoralTerminal.xcodeproj -scheme CoralTerminal -configuration Debug \
+              -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- 2>&1 | tail -n 400
+          exit "${PIPESTATUS[0]}"

@@ -1,0 +1,54 @@
+{
+  "card": "Q4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/tool/requestUserInput",
+    "id": 0,
+    "params": {
+      "threadId": "01a17386-6922-7482-a47c-3096bd4db1b3",
+      "turnId": "01a17386-69ac-7211-bdc9-db557c48be04",
+      "itemId": "call_f8ff853f5c1f49858c5d8cd2ce24c8bc",
+      "questions": [
+        {
+          "id": "badge",
+          "header": "Badge",
+          "question": "What should the badge show?",
+          "isOther": true,
+          "isSecret": false,
+          "options": [
+            {
+              "label": "p95 latency",
+              "description": "Display the p95 latency metric."
+            },
+            {
+              "label": "Requests per second",
+              "description": "Display throughput as requests per second."
+            }
+          ]
+        },
+        {
+          "id": "link",
+          "header": "Link",
+          "question": "Where should the badge link to?",
+          "isOther": true,
+          "isSecret": false,
+          "options": [
+            {
+              "label": "The bench results page",
+              "description": "Make the badge open the benchmark results page."
+            },
+            {
+              "label": "Nowhere",
+              "description": "Keep the badge non-clickable."
+            }
+          ]
+        }
+      ],
+      "isBlocking": true,
+      "autoResolutionMs": null
+    }
+  }
+}

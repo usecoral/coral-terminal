@@ -1,0 +1,21 @@
+{
+  "card": "A4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17373-cc9b-7842-ba9b-4ed318589752",
+    "turn_id": "01a17373-cd6f-7872-af69-1b7fa268bfd3",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PermissionRequest",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "mcp__form__form",
+    "tool_input": {
+      "reason": "file the slow search issue"
+    }
+  },
+  "note": "Codex runs this hook before it asks the client; the tap returned no decision and the approval then came over app-server as mcpServer/elicitation/request (A4-codex-mcpServer.elicitation.request.json)."
+}

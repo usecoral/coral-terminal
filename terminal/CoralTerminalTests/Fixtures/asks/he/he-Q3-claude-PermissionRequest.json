@@ -1,0 +1,47 @@
+{
+  "card": "Q3",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "2cc014ac-f9a9-4bd1-8096-781542b3d13d",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/2cc014ac-f9a9-4bd1-8096-781542b3d13d.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/2cc014ac-f9a9-4bd1-8096-781542b3d13d/scratchpad",
+    "prompt_id": "b915ab99-235a-4937-bba9-abfab90f56e9",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "איפה להציג את תוצאות החיפוש?",
+          "header": "פריסה",
+          "options": [
+            {
+              "label": "לוח פקודות",
+              "description": "חלון קופץ מרכזי לחיפוש מהיר, שהלוגיקה שלו נמצאת ב-search.ts.",
+              "preview": "┌──────────────────────┐\n│ ┌──────────────────┐ │\n│ │ חיפוש            │ │\n│ ├──────────────────┤ │\n│ │ תוצאה 1          │ │\n│ │ תוצאה 2          │ │\n│ └──────────────────┘ │\n└──────────────────────┘"
+            },
+            {
+              "label": "חלונית צד",
+              "description": "עמודה קבועה בצד המסך שמציגה את התוצאות תוך כדי עבודה בתוכן הראשי.",
+              "preview": "┌──────────────┬───────────┐\n│              │ תוצאות    │\n│   תוכן       │ ───────── │\n│   ראשי       │ תוצאה 1   │\n│              │ תוצאה 2   │\n└──────────────┴───────────┘"
+            },
+            {
+              "label": "עמוד מלא",
+              "description": "מעבר לעמוד נפרד עם כל התוצאות והסינונים, ללא הגבלת שטח.",
+              "preview": "┌────────────────────────┐\n│ חיפוש                  │\n│ ┌────────────────────┐ │\n│ │ שאילתה             │ │\n│ └────────────────────┘ │\n│ תוצאה 1                │\n│ תוצאה 2                │\n│ תוצאה 3                │\n└────────────────────────┘"
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    }
+  },
+  "note": "Same input as the PreToolUse; no tool_use_id on this event."
+}

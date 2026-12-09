@@ -1,0 +1,25 @@
+{
+  "card": "P2",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "54edf47b-f7b1-421b-912c-198d49722945",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945/scratchpad",
+    "prompt_id": "3dd7b7ab-7eab-4a81-b9ce-26e3af022df8",
+    "permission_mode": "plan",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+      "plan": "# Plan: add notes.txt\n\n## Context\nAdd a `notes.txt` file containing two lines, `hello` and `world`, to the working folder.\n\n## Steps\n1. Confirm `notes.txt` doesn't already exist in the folder (so nothing is overwritten).\n2. Create `notes.txt` with the lines `hello` and `world` (trailing newline).\n3. Verify by reading the file back.\n\n## Files touched\n| File | Action |\n|------|--------|\n| `notes.txt` | Create (content: `hello` / `world`) |\n",
+      "planFilePath": "/tmp/work/.plans/plan-adding-a-file-clever-whistle.md"
+    }
+  },
+  "note": "The revised plan after 'Tell Claude what to change' (keys: Down, Down, typed 'Also add a second line: world', Enter). The rejection itself fires no hook; the model got a tool_result: \"The user doesn't want to proceed with this tool use. ... the user said:\\nAlso add a second line: world\" followed by a memory hint."
+}

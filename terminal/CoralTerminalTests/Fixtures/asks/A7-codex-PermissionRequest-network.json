@@ -1,0 +1,22 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17376-4590-77f0-bd52-fb0cc6751bc7",
+    "turn_id": "01a17376-4612-7c72-a2be-52cb43ec0296",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PermissionRequest",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "curl -sI https://example.com",
+      "description": "May I run curl with network access to fetch the response headers from https://example.com?"
+    }
+  },
+  "note": "Network off (read-only profile, no network_proxy feature): the model asks for an escalated run; the hook payload is a plain Bash ask whose description is the model's justification. Nothing in it says 'network'."
+}

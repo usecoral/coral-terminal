@@ -1,0 +1,21 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17376-4590-77f0-bd52-fb0cc6751bc7",
+    "turn_id": "01a17376-4612-7c72-a2be-52cb43ec0296",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PreToolUse",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "curl -sI https://example.com"
+    },
+    "tool_use_id": "exec-34720223-5813-4c79-9b1d-d856fc12fc06"
+  }
+}

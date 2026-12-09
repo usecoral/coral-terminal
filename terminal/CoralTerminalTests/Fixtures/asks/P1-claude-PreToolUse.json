@@ -1,0 +1,25 @@
+{
+  "card": "P1",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "54edf47b-f7b1-421b-912c-198d49722945",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945/scratchpad",
+    "prompt_id": "3dd7b7ab-7eab-4a81-b9ce-26e3af022df8",
+    "permission_mode": "plan",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+      "plan": "# Plan: add notes.txt\n\n## Context\nAdd a `notes.txt` file containing the line `hello` to the working folder.\n\n## Steps\n1. Confirm `notes.txt` doesn't already exist in the folder (so nothing is overwritten).\n2. Create `notes.txt` with the single line `hello` (trailing newline).\n3. Verify by reading the file back.\n\n## Files touched\n| File | Action |\n|------|--------|\n| `notes.txt` | Create (content: `hello`) |\n",
+      "planFilePath": "/tmp/work/.plans/plan-adding-a-file-clever-whistle.md"
+    },
+    "tool_use_id": "toolu_01YNjZoKWXyoSSktU7wHeVxq"
+  }
+}

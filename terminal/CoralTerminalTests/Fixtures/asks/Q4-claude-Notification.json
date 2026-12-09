@@ -1,0 +1,18 @@
+{
+  "card": "Q4",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "46439080-e692-40ac-92b0-9f23e3b7887a",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/46439080-e692-40ac-92b0-9f23e3b7887a.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/46439080-e692-40ac-92b0-9f23e3b7887a/scratchpad",
+    "prompt_id": "ff420013-e517-4f0a-8c6a-2243ff6197d7",
+    "hook_event_name": "Notification",
+    "message": "Claude needs your permission",
+    "notification_type": "permission_prompt"
+  },
+  "note": "Sent about 6 s after the dialog appeared (notification_type permission_prompt)."
+}

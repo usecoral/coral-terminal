@@ -1,0 +1,19 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook reply",
+  "payload": {
+    "hookSpecificOutput": {
+      "hookEventName": "Elicitation",
+      "action": "accept",
+      "content": {
+        "title": "Filled by the hook",
+        "team": "web",
+        "notify": true
+      }
+    }
+  },
+  "note": "Verified live: printed by the Elicitation hook; Claude Code drew no form, sent this action and content to the server unchanged (A5-claude-mcp-response-hook-accept.json), and fired no ElicitationResult hook. Claude Code waits for the Elicitation hook before it draws its form (a 5 s hook delayed the form by 5 s), so a held Elicitation hides Claude's own form until Coral answers or exits with no output."
+}

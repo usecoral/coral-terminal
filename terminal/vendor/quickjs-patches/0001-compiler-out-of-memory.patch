@@ -1,0 +1,187 @@
+diff --git a/quickjs-amalgam.c b/quickjs-amalgam.c
+--- a/quickjs-amalgam.c
++++ b/quickjs-amalgam.c
+@@ -34387,6 +34387,7 @@ typedef struct JSFunctionDef {
+ 
+     int scope_level;    /* index into fd->scopes if the current lexical scope */
+     int scope_first;    /* index into vd->vars of first lexically scoped variable */
++    int scope_lost;     /* Coral patch (vendor/QUICKJS.md): pushes that ran out of memory, each owed one pop */
+     int scope_size;     /* allocated size of fd->scopes array */
+     int scope_count;    /* number of entries used in the fd->scopes array */
+     JSVarScope *scopes;
+@@ -34485,6 +34486,7 @@ typedef struct JSParseState {
+     JSFunctionDef *cur_func;
+     bool is_module; /* parsing a module */
+     bool allow_html_comments;
++    bool stack_overflow; /* Coral patch (vendor/QUICKJS.md): next_token ran out of stack */
+ } JSParseState;
+ 
+ typedef struct JSOpCode {
+@@ -35006,6 +35008,10 @@ int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT
+     va_list ap;
+     int backtrace_flags;
+ 
++    /* Coral patch (vendor/QUICKJS.md): running out of stack stays the error; a caller's "expecting ';'" after it
++       would say the code is wrong where it is only deep. */
++    if (s->stack_overflow)
++        return -1;
+     va_start(ap, fmt);
+     JS_ThrowError2(ctx, JS_SYNTAX_ERROR, false, fmt, ap);
+     va_end(ap);
+@@ -35525,6 +35531,7 @@ static __exception int next_token(JSParseState *s)
+ 
+     if (js_check_stack_overflow(s->ctx->rt, 1000)) {
+         JS_ThrowStackOverflow(s->ctx);
++        s->stack_overflow = true;
+         return -1;
+     }
+ 
+@@ -36805,12 +36812,12 @@ static int push_scope(JSParseState *s) {
+             if (fd->scopes == fd->def_scope_array) {
+                 new_buf = js_realloc(s->ctx, NULL, new_size * sizeof(*fd->scopes));
+                 if (!new_buf)
+-                    return -1;
++                    goto fail;
+                 memcpy(new_buf, fd->scopes, fd->scope_count * sizeof(*fd->scopes));
+             } else {
+                 new_buf = js_realloc(s->ctx, fd->scopes, new_size * sizeof(*fd->scopes));
+                 if (!new_buf)
+-                    return -1;
++                    goto fail;
+             }
+             fd->scopes = new_buf;
+             fd->scope_size = new_size;
+@@ -36825,6 +36832,13 @@ static int push_scope(JSParseState *s) {
+         emit_op(s, OP_enter_scope);
+         emit_u16(s, scope);
+         return fd->scope_level = scope;
++    fail:
++        /* Coral patch (vendor/QUICKJS.md): most callers go on and pop the scope anyway, which would pop the scope
++           around it and leave scope_level at -1 for the code after (scopes[-1]). The pop it is owed does nothing,
++           and the error on the byte code fails the function in js_create_function. */
++        fd->scope_lost++;
++        dbuf_set_error(&fd->byte_code);
++        return -1;
+     }
+     return 0;
+ }
+@@ -36845,6 +36859,11 @@ static void pop_scope(JSParseState *s) {
+         /* disable scoped variables */
+         JSFunctionDef *fd = s->cur_func;
+         int scope = fd->scope_level;
++        /* Coral patch (vendor/QUICKJS.md): the pop owed to a push that ran out of memory (push_scope). */
++        if (fd->scope_lost > 0) {
++            fd->scope_lost--;
++            return;
++        }
+         emit_op(s, OP_leave_scope);
+         emit_u16(s, scope);
+         fd->scope_level = fd->scopes[scope].parent;
+@@ -38396,6 +38415,11 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
+             goto fail;
+     }
+     /* patch the constant pool index for the constructor */
++    /* Coral patch (vendor/QUICKJS.md): when the buffer failed to grow, that place may be past its end. */
++    if (dbuf_error(&fd->byte_code)) {
++        JS_ThrowOutOfMemory(ctx);
++        goto fail;
++    }
+     put_u32(fd->byte_code.buf + ctor_cpool_offset, ctor_fd->parent_cpool_idx);
+ 
+     /* store the class source code in the constructor. */
+@@ -38427,7 +38451,10 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
+             }
+             /* patch the start of the function to enable the
+                OP_add_brand_instance code */
+-            cf->fields_init_fd->byte_code.buf[cf->brand_push_pos] = OP_push_true;
++            /* Coral patch (vendor/QUICKJS.md): not past the end of byte code that failed to grow (that function
++               fails in js_create_function). */
++            if (!dbuf_error(&cf->fields_init_fd->byte_code))
++                cf->fields_init_fd->byte_code.buf[cf->brand_push_pos] = OP_push_true;
+         }
+ 
+         /* store the function to initialize the fields to that it can be
+@@ -39466,9 +39493,14 @@ static int js_parse_destructuring_element(JSParseState *s, int tok,
+             return -1;
+         }
+         /* remove test and decrement label ref count */
+-        memset(s->cur_func->byte_code.buf + start_addr, OP_nop,
+-               assign_addr - start_addr);
+-        s->cur_func->label_slots[label_parse].ref_count--;
++        /* Coral patch (vendor/QUICKJS.md): not past the end of byte code that failed to grow (the function fails in
++           js_create_function). */
++        if (!dbuf_error(&s->cur_func->byte_code))
++            memset(s->cur_func->byte_code.buf + start_addr, OP_nop,
++                   assign_addr - start_addr);
++        /* Coral patch (vendor/QUICKJS.md): new_label leaves -1 when it runs out of memory. */
++        if (label_parse >= 0)
++            s->cur_func->label_slots[label_parse].ref_count--;
+         has_initializer = false;
+     }
+     return has_initializer;
+@@ -45549,8 +45581,11 @@ static void js_free_function_def(JSContext *ctx, JSFunctionDef *fd)
+         js_free_function_def(ctx, fd1);
+     }
+ 
+-    free_bytecode_atoms(ctx->rt, fd->byte_code.buf, fd->byte_code.size,
+-                        fd->use_short_opcodes);
++    /* Coral patch (vendor/QUICKJS.md): byte code whose buffer failed to grow can end in the middle of an instruction,
++       so its atoms can't be found; they stay until the runtime is freed. */
++    if (!dbuf_error(&fd->byte_code))
++        free_bytecode_atoms(ctx->rt, fd->byte_code.buf, fd->byte_code.size,
++                            fd->use_short_opcodes);
+     dbuf_free(&fd->byte_code);
+     js_free(ctx, fd->jump_slots);
+     js_free(ctx, fd->label_slots);
+@@ -48355,6 +48390,9 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
+                 for(re = ls->first_reloc; re != NULL; re = re_next) {
+                     int diff = ls->addr - re->addr;
+                     re_next = re->next;
++                    /* Coral patch (vendor/QUICKJS.md): when bc_out failed to grow, the place may be past its end;
++                       the function fails after this loop. */
++                    if (!dbuf_error(&bc_out))
+                     switch (re->size) {
+                     case 4:
+                         put_u32(bc_out.buf + re->addr, diff);
+@@ -49049,6 +49087,13 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
+         assert(label_slots[i].first_reloc == NULL);
+     }
+ 
++    /* Coral patch (vendor/QUICKJS.md): an output buffer that failed to grow can't be shrunk below; the memmove there
++       would be given a negative length. */
++    if (dbuf_error(&bc_out)) {
++        JS_ThrowOutOfMemory(ctx);
++        goto fail;
++    }
++
+     /* more jump optimizations */
+     patch_offsets = 0;
+     for (i = 0, jp = s->jump_slots; i < s->jump_count; i++, jp++) {
+@@ -49496,7 +49541,12 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
+         if (JS_IsException(func_obj))
+             goto fail;
+         /* save it in the constant pool */
+-        assert(cpool_idx >= 0);
++        /* Coral patch (vendor/QUICKJS.md): the parser goes on when cpool_add runs out of memory, and leaves -1. */
++        if (cpool_idx < 0) {
++            JS_FreeValue(ctx, func_obj);
++            JS_ThrowOutOfMemory(ctx);
++            goto fail;
++        }
+         fd->cpool[cpool_idx] = func_obj;
+     }
+ 
+@@ -49512,6 +49562,13 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
+     }
+ #endif
+ 
++    /* Coral patch (vendor/QUICKJS.md): the parser goes on after its byte code buffer failed to grow, so that code can
++       end in the middle of an instruction; the passes below would read past its end. */
++    if (dbuf_error(&fd->byte_code)) {
++        JS_ThrowOutOfMemory(ctx);
++        goto fail;
++    }
++
+     if (resolve_variables(ctx, fd))
+         goto fail;
+ 

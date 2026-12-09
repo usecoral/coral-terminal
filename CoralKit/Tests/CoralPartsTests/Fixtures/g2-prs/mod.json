@@ -1,0 +1,132 @@
+{
+  "id": "prs",
+  "name": "Pull requests",
+  "kind": "mod",
+  "version": "0.1.0",
+  "api": 1,
+  "slots": [
+    "sidebar",
+    "window"
+  ],
+  "keys": {
+    "toggle": {
+      "title": "Swap terminals and the PR page",
+      "suggested": "cmd+shift+g"
+    }
+  },
+  "powers": {
+    "reads": [
+      "workspace"
+    ],
+    "opens": [
+      "links"
+    ],
+    "notify": true,
+    "runs": [
+      {
+        "argv": [
+          "gh",
+          "api",
+          "graphql",
+          "-H",
+          "X-Prs:mine",
+          "-f",
+          "query=query { viewer { login } search(query: \"is:pr is:open author:@me archived:false sort:updated-desc\", type: ISSUE, first: 30) { issueCount nodes { ... on PullRequest { ...P } } } } fragment P on PullRequest { id number title url isDraft createdAt updatedAt additions deletions changedFiles headRefName headRefOid baseRefName mergeStateStatus mergeable reviewDecision repository { nameWithOwner mergeQueue { id } } author { login } labels(first: 10) { nodes { name } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } reviewThreads(first: 40) { nodes { id isResolved path line comments(first: 3) { totalCount nodes { author { login } body createdAt pullRequestReview { id } } } } } mergeQueueEntry { position state enqueuedAt } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { totalCount checkRunCountsByState { state count } statusContextCountsByState { state count } nodes { __typename ... on StatusContext { context state description targetUrl } ... on CheckRun { name status conclusion startedAt } } } } } } } }"
+        ],
+        "every": "90s"
+      },
+      {
+        "argv": [
+          "gh",
+          "api",
+          "graphql",
+          "-H",
+          "X-Prs:review",
+          "-f",
+          "query=query { viewer { login } team: search(query: \"is:pr is:open review-requested:@me archived:false\", type: ISSUE, first: 30) { nodes { ... on PullRequest { ...R } } } direct: search(query: \"is:pr is:open user-review-requested:@me archived:false\", type: ISSUE, first: 30) { nodes { ... on PullRequest { ...R } } } } fragment R on PullRequest { id number title url isDraft createdAt updatedAt additions deletions changedFiles headRefName headRefOid baseRefName mergeStateStatus mergeable reviewDecision repository { nameWithOwner mergeQueue { id } } author { login } labels(first: 10) { nodes { name } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } reviewThreads(first: 40) { nodes { id isResolved path line comments(first: 3) { totalCount nodes { author { login } body createdAt pullRequestReview { id } } } } } timelineItems(last: 1, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes { ... on ReviewRequestedEvent { createdAt } } } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 0) { totalCount checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } } }"
+        ],
+        "every": "180s"
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "view",
+          "--json",
+          "body,files,statusCheckRollup,reviews,headRefOid,mergeStateStatus,mergeable,labels,reviewRequests,author,headRefName,baseRefName,title,number,url,isDraft,state,additions,deletions,changedFiles",
+          "--",
+          "{url:text 1..300}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "merge",
+          "--squash",
+          "--match-head-commit",
+          "{sha:branch}",
+          "--",
+          "{url:text 1..300}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "comment",
+          "--body",
+          "/trunk merge",
+          "--",
+          "{url:text 1..300}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "review",
+          "--approve",
+          "-R",
+          "{repo:branch}",
+          "{n:int 1..99999999}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "update-branch",
+          "--",
+          "{url:text 1..300}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "pr",
+          "ready",
+          "--",
+          "{url:text 1..300}"
+        ]
+      },
+      {
+        "argv": [
+          "gh",
+          "run",
+          "rerun",
+          "--failed",
+          "-R",
+          "{repo:branch}",
+          "{id:int 1..999999999999}"
+        ]
+      },
+      {
+        "argv": [
+          "claude"
+        ],
+        "in": "tab"
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "card": "Q2",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "46439080-e692-40ac-92b0-9f23e3b7887a",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/46439080-e692-40ac-92b0-9f23e3b7887a.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/46439080-e692-40ac-92b0-9f23e3b7887a/scratchpad",
+    "prompt_id": "ff420013-e517-4f0a-8c6a-2243ff6197d7",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Which checks should run before the PR?",
+          "header": "Checks",
+          "options": [
+            {
+              "label": "Unit tests",
+              "description": "Run the unit test suite to catch logic regressions in individual modules."
+            },
+            {
+              "label": "Type check",
+              "description": "Run the static type checker to catch type errors before merge."
+            },
+            {
+              "label": "Lint",
+              "description": "Run the linter to enforce code style and catch common mistakes."
+            },
+            {
+              "label": "End-to-end",
+              "description": "Run end-to-end tests that exercise the full app flow. Slower than the others."
+            }
+          ],
+          "multiSelect": true
+        },
+        {
+          "question": "What should the badge show?",
+          "header": "Badge",
+          "options": [
+            {
+              "label": "p95 latency",
+              "description": "Show the 95th-percentile response time, so the badge reflects tail latency."
+            },
+            {
+              "label": "Requests per second",
+              "description": "Show the current throughput, so the badge reflects load."
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    }
+  },
+  "note": "Same payload as Q4-claude-PermissionRequest.json; the multiSelect question is the first one."
+}

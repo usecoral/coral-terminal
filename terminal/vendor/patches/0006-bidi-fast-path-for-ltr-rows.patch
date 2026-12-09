@@ -1,0 +1,222 @@
+diff --git a/src/font/shape.zig b/src/font/shape.zig
+index bc19c1f23..fa1369a02 100644
+--- a/src/font/shape.zig
++++ b/src/font/shape.zig
+@@ -94,6 +94,7 @@ pub const RunOptions = struct {
+ };
+ 
+ test {
++    _ = run;
+     _ = Cache;
+     _ = Shaper;
+ 
+diff --git a/src/font/shaper/coretext.zig b/src/font/shaper/coretext.zig
+index 2cfbf0b1b..0beb91398 100644
+--- a/src/font/shaper/coretext.zig
++++ b/src/font/shaper/coretext.zig
+@@ -2823,6 +2823,59 @@ test "shape hebrew RTL" {
+     try testing.expectEqual(@as(usize, 1), count);
+ }
+ 
++test "shape LTR row after an RTL row reuses the bidi scratch" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var testdata = try testShaperWithFont(alloc, .julia_mono);
++    defer testdata.deinit();
++
++    var t = try terminal.Terminal.init(testing.io, alloc, .{ .cols = 30, .rows = 3 });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    s.nextSlice("שלום עולם\r\nhello world");
++
++    var state: terminal.RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var shaper = &testdata.shaper;
++
++    // Row 0 takes the full bidi pass and fills the shaper's scratch.
++    {
++        var it = shaper.runIterator(.{
++            .grid = testdata.grid,
++            .cells = state.row_data.get(0).cells.slice(),
++        });
++        var count: usize = 0;
++        while (try it.next(alloc)) |run| {
++            count += 1;
++            try testing.expect(run.rtl);
++        }
++        try testing.expectEqual(@as(usize, 1), count);
++    }
++
++    // Row 1 has no RTL text: one LTR run over all 11 cells, not the
++    // runs left in the scratch by row 0.
++    var it = shaper.runIterator(.{
++        .grid = testdata.grid,
++        .cells = state.row_data.get(1).cells.slice(),
++    });
++    var count: usize = 0;
++    while (try it.next(alloc)) |run| {
++        count += 1;
++        try testing.expect(!run.rtl);
++        try testing.expectEqual(@as(u16, 0), run.offset);
++        try testing.expectEqual(@as(u16, 11), run.cells);
++        const cells = try shaper.shape(run);
++        try testing.expectEqual(@as(usize, 11), cells.len);
++        for (cells, 0..) |cell, i| try testing.expectEqual(@as(u16, @intCast(i)), cell.x);
++    }
++    try testing.expectEqual(@as(usize, 1), count);
++}
++
+ test "shape arabic with tashkeel at EOL" {
+     const testing = std.testing;
+     const alloc = testing.allocator;
+diff --git a/src/font/shaper/run.zig b/src/font/shaper/run.zig
+index a8009b5ab..947f0ed00 100644
+--- a/src/font/shaper/run.zig
++++ b/src/font/shaper/run.zig
+@@ -9,6 +9,10 @@ const autoHash = std.hash.autoHash;
+ const Hasher = std.hash.Wyhash;
+ const VisualRun = itijah.VisualRun;
+ 
++/// Rows are paragraphs anchored LTR (terminal line model). The fast path in
++/// resolveRowLayout relies on this; it is skipped for any other direction.
++const row_layout_options: itijah.LayoutOptions = .{ .base_dir = .ltr };
++
+ /// Classify a codepoint by bidi strength.
+ /// Returns null for neutrals (spaces/punctuation).
+ fn codepointIsRtl(cp: u32) ?bool {
+@@ -343,6 +347,34 @@ pub const RunIterator = struct {
+             return;
+         }
+ 
++        const scratch = self.hooks.bidiLayoutScratch();
++
++        // Fast path: with an LTR paragraph and no codepoint that can open an
++        // RTL level, every resolved level is 0 and the visual order is the
++        // logical order, so the whole row is a single LTR run. This skips the
++        // bidi pass for the common case of rows without RTL text. Only the
++        // scratch's runs are written; its levels and maps keep the last full
++        // pass, so anything that reads them must check for this case.
++        const needs_bidi = needs: {
++            if (row_layout_options.base_dir != .ltr) break :needs true;
++            for (cells[0..self.max]) |cell| {
++                if (codepointNeedsBidi(bidiCodepoint(cell))) break :needs true;
++            }
++            break :needs false;
++        };
++        if (!needs_bidi) {
++            const runs = &scratch.visual_runs.runs;
++            runs.clearRetainingCapacity();
++            try runs.append(alloc, .{
++                .visual_start = 0,
++                .logical_start = 0,
++                .len = @intCast(self.max),
++                .is_rtl = false,
++            });
++            self.visual_runs = runs.items;
++            return;
++        }
++
+         // Build bidi inputs from logical cells and derive visual runs in a
+         // paragraph that is always anchored LTR (terminal line model).
+         var bidi_codepoints = try alloc.alloc(u21, self.max);
+@@ -353,9 +385,9 @@ pub const RunIterator = struct {
+ 
+         const layout = try itijah.resolveVisualLayoutScratch(
+             alloc,
+-            self.hooks.bidiLayoutScratch(),
++            scratch,
+             bidi_codepoints,
+-            .{ .base_dir = .ltr },
++            row_layout_options,
+         );
+         self.visual_runs = layout.runs;
+     }
+@@ -475,6 +507,33 @@ fn bidiCodepoint(cell: terminal.page.Cell) u21 {
+     return @intCast(if (cp == 0) ' ' else cp);
+ }
+ 
++/// Whether a codepoint can make a row's bidi levels differ from all-LTR in
++/// an LTR paragraph: strong RTL (R, AL), Arabic numbers (AN), and the
++/// explicit embeddings, overrides and isolates. Every other class resolves
++/// to level 0 there: EN after sos L becomes L (W7), neutrals between L
++/// become L (N1, N2), and separators and trailing whitespace take the
++/// paragraph level (L1).
++fn codepointNeedsBidi(cp: u21) bool {
++    // No ASCII codepoint has one of these classes.
++    if (cp < 0x80) return false;
++    return switch (itijah.unicode.bidiClass(cp)) {
++        .right_to_left,
++        .right_to_left_arabic,
++        .arabic_number,
++        .left_to_right_embedding,
++        .left_to_right_override,
++        .right_to_left_embedding,
++        .right_to_left_override,
++        .pop_directional_format,
++        .left_to_right_isolate,
++        .right_to_left_isolate,
++        .first_strong_isolate,
++        .pop_directional_isolate,
++        => true,
++        else => false,
++    };
++}
++
+ fn fontStyleForStyle(style: terminal.Style) font.Style {
+     if (style.flags.bold and style.flags.italic) return .bold_italic;
+     if (style.flags.bold) return .bold;
+@@ -515,3 +574,49 @@ fn comparableStyle(style: terminal.Style) terminal.Style {
+ 
+     return s;
+ }
++
++test "shape bidi fast path matches the full resolution for rows without RTL" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    const rows = [_][]const u21{
++        &.{ 'l', 's', ' ', '-', 'l', 'a' },
++        &.{ 'v', '1', '.', '2', ',', '3', ' ', '+', '4', '%', ' ', '$', '5' },
++        &.{ '1', '2', ' ', '(', 'a', ')', ' ', '[', ']', ' ', ' ' },
++        &.{ 0x09, 'a', 0x1F, 'b', 0x1C, 'c', 0x2029, 'd' },
++        &.{ 'e', 0x0301, ' ', 0x00E9, ' ', 0x00A0, 0x2014, ' ', 0x4E2D, 0x6587 },
++        &.{ 0x1F600, ' ', 0x200D, 0x200E, ' ', 0x2502, 0x2500, 0x2588 },
++    };
++
++    // Shared scratch as in the shaper, used first for an RTL row.
++    var scratch: itijah.VisualLayoutScratch = .{};
++    defer scratch.deinit(alloc);
++    const hebrew = [_]u21{ 0x05E9, 0x05DC, 0x05D5, 0x05DD, ' ', 'a' };
++    _ = try itijah.resolveVisualLayoutScratch(alloc, &scratch, &hebrew, row_layout_options);
++
++    for (rows) |row| {
++        for (row) |cp| try testing.expect(!codepointNeedsBidi(cp));
++
++        // The full pass gives exactly the single LTR run the fast path builds.
++        const layout = try itijah.resolveVisualLayoutScratch(alloc, &scratch, row, row_layout_options);
++        try testing.expectEqual(@as(usize, 1), layout.runs.len);
++        try testing.expect(!layout.runs[0].is_rtl);
++        try testing.expectEqual(@as(u32, 0), layout.runs[0].visual_start);
++        try testing.expectEqual(@as(u32, 0), layout.runs[0].logical_start);
++        try testing.expectEqual(@as(u32, @intCast(row.len)), layout.runs[0].len);
++    }
++}
++
++test "shape bidi fast path is not taken for RTL or explicit codepoints" {
++    const testing = std.testing;
++
++    // Hebrew, Arabic, Arabic-Indic digit, RLM, ALM, LRE, RLO, PDF, LRI, FSI, PDI.
++    for ([_]u21{
++        0x05D0, 0x0627, 0x0661, 0x200F, 0x061C,
++        0x202A, 0x202E, 0x202C, 0x2066, 0x2068,
++        0x2069,
++    }) |cp| try testing.expect(codepointNeedsBidi(cp));
++
++    for ([_]u21{ 'a', '1', ' ', '.', 0x00E9, 0x0301, 0x4E2D, 0x1F600, 0x2502 }) |cp|
++        try testing.expect(!codepointNeedsBidi(cp));
++}

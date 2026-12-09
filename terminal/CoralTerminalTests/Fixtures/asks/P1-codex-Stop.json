@@ -1,0 +1,19 @@
+{
+  "card": "P1",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+    "turn_id": "01a1737c-90e9-70e1-a8aa-dbfb531b15a9",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "Stop",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "stop_hook_active": false,
+    "last_assistant_message": null
+  },
+  "note": "The only hook at the end of a plan turn: permission_mode is 'default' even in plan mode and last_assistant_message is null, so hooks alone can't tell that a plan is waiting (an ephemeral app-server thread: transcript_path null)."
+}

@@ -1,0 +1,34 @@
+{
+  "card": "A2",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "54edf47b-f7b1-421b-912c-198d49722945",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/54edf47b-f7b1-421b-912c-198d49722945/scratchpad",
+    "prompt_id": "3dd7b7ab-7eab-4a81-b9ce-26e3af022df8",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/tmp/work/notes.txt",
+      "content": "hello\nworld\n"
+    },
+    "tool_response": {
+      "type": "create",
+      "filePath": "/tmp/work/notes.txt",
+      "content": "hello\nworld\n",
+      "structuredPatch": [],
+      "originalFile": null,
+      "userModified": false
+    },
+    "tool_use_id": "toolu_01XLtuXVzad7YnofrhRMYefz",
+    "duration_ms": 58
+  }
+}

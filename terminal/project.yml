@@ -1,0 +1,593 @@
+name: CoralTerminal
+options:
+  bundleIdPrefix: app.usecoral
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  # A build-phase check can't help here: Xcode fails while planning the build ("There is no XCFramework
+  # found") before any script runs. So fail at generation time instead, with the fix in the message.
+  preGenCommand: >-
+    { test -f Frameworks/GhosttyKit.xcframework/Info.plist && test -f Frameworks/GhosttyVt.xcframework/Info.plist; } ||
+    { echo "error: Frameworks/GhosttyKit.xcframework or GhosttyVt.xcframework is missing. Run terminal/scripts/build-ghosttykit.sh first." >&2; exit 1; }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    # Dev builds are ad-hoc. The release script passes DEVELOPMENT_TEAM=L5LZ6NU65K and a Developer ID identity.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+  # Make it yours (V1.6, shipped 2026-12-04): mods, layouts, History, Bring in from herdr and the gallery are built in
+  # every configuration. Taking MAKE_IT_YOURS out of Release turns them all off again; the samples stay Debug-only.
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG MAKE_IT_YOURS"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MAKE_IT_YOURS"
+packages:
+  TerminalKit:
+    path: TerminalKit
+  CoralKit:
+    path: ../CoralKit
+  # T2.1: the terminal's database. Pinned by commit (V1.6 security audit): a release builds what was tested, never
+  # the newest tag upstream nor a tag moved to other code; Sparkle's tools sign the appcast with the update key.
+  # tools/pinned-packages.py holds the same commits and tools/release.sh checks them after the build.
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    revision: b83108d10f42680d78f23fe4d4d80fc88dab3212 # 7.11.1
+  # T8.2: updates (App/Updater.swift).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    revision: ab7d71291238df6e0492143b120c9b696a35f603 # 2.10.1
+targetTemplates:
+  # The Parts runner (docs/36 §8.1): coral-parts and coral-parts-own below are this, under two names.
+  PartsRunner:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: coral-parts
+        excludes:
+          - Reader
+          - "*.entitlements"
+          - Info.plist
+          - Info-own.plist
+      - path: PartsShared
+      # -O2 in every configuration: a -O0 engine is several times slower, and the 50 ms limit would then mean
+      # something else in tests than in the app. -w: it is upstream's code, kept as it came.
+      - path: vendor/quickjs/quickjs-amalgam.c
+        compilerFlags: ["-O2", "-w"]
+      # P3.9: Sucrase (vendor/SUCRASE.md), read from the service's own bundle to turn a mod's TypeScript and JSX
+      # into JavaScript inside the sandbox. A resource of the runner alone: the app never runs it.
+      - path: vendor/sucrase/sucrase.js
+        buildPhase: resources
+      # P8.9 S5: acorn (vendor/ACORN.md), what Coral's reader of a herdr mod's code parses with, in the sandbox alone.
+      - path: coral-parts/Reader/herdr-reader.js
+        buildPhase: resources
+      - path: vendor/acorn/acorn.js
+        buildPhase: resources
+    dependencies:
+      - package: CoralKit
+        product: CoralParts
+    settings:
+      base:
+        CORAL_DEV_ID_SUFFIX: ""
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        SWIFT_OBJC_BRIDGING_HEADER: coral-parts/coral-parts-Bridging-Header.h
+        HEADER_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/quickjs"]
+        SKIP_INSTALL: YES
+        # The sandbox comes from the entitlements file alone, and no get-task-allow is added: the runner carries
+        # its one key in every build. (Xcode still adds test-only rights to its own signature of a sandboxed
+        # target; the app's "Embed Parts runner" step signs the embedded copy again without them.)
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: "--options=runtime"
+        CODE_SIGN_ENTITLEMENTS: coral-parts/coral-parts.entitlements
+
+targets:
+  CoralTerminal:
+    type: application
+    platform: macOS
+    sources:
+      # P2.2: what the app and the Parts runner say to each other.
+      - path: PartsShared
+      - path: CoralTerminal
+        excludes:
+          - Resources/LaunchAgents
+          - Resources/LaunchAgents/**
+          - Resources/Acknowledgements
+          - Resources/Acknowledgements/**
+          - Resources/Fonts
+          - Resources/Fonts/**
+          - Resources/Mods
+          - Resources/Mods/**
+      # T1.7: every shipped part's license text and the manifest About reads (scripts/acknowledgements-check.py).
+      - path: CoralTerminal/Resources/Acknowledgements
+        type: folder
+        buildPhase: resources
+      # Themes (2026-11-15): Hack, the terminal's font when the person picks none, registered for the app alone at
+      # launch (`BundledFonts`). Its license is in Acknowledgements.
+      - path: CoralTerminal/Resources/Fonts
+        type: folder
+        buildPhase: resources
+      # I3: Coral's own mods, read from the signed bundle, off until the person turns one on (BundledMods).
+      - path: CoralTerminal/Resources/Mods
+        type: folder
+        buildPhase: resources
+    info:
+      path: CoralTerminal/Resources/Info.plist
+      properties:
+        # "Coral Terminal" in Release; "Coral Terminal Dev" in Debug, plus the tag for dev-build.sh's builds.
+        CFBundleName: "Coral Terminal$(CORAL_DEBUG_NAME_SUFFIX)$(CORAL_DEV_NAME_SUFFIX)"
+        CFBundleDisplayName: "Coral Terminal$(CORAL_DEBUG_NAME_SUFFIX)$(CORAL_DEV_NAME_SUFFIX)"
+        # T0.11: a tagged dev build's tag (TerminalKit DevBuild), empty otherwise.
+        CoralDevTag: "$(CORAL_DEV_TAG)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: ""
+        # Sparkle (App/Updater.swift, T8.2): Release builds check this feed daily unless Settings › General turns it
+        # off. Its own key, not Coral's: the private half is in the release Mac's login keychain under the account
+        # "coral-terminal" (terminal/tools/release.sh).
+        SUFeedURL: "https://usecoral.app/terminal/appcast.xml"
+        SUPublicEDKey: "MTUWFsS1Gh5kuSZ4HUdeYAycIaHYQGSlpqQPJ81pVVk="
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 14400  # 4 h; the bell shows what it finds
+        # T8.3: where a crash report goes when the person clicks Send (Coral's relay, Config/Terminal.xcconfig). Both
+        # ship in the app and aren't secrets; empty, sending is off.
+        CoralCrashURL: "https://$(CORAL_RELAY_HOST)"
+        CoralCrashKey: "$(CORAL_RELAY_KEY)"
+        CFBundleURLTypes:
+          - CFBundleURLName: app.usecoral.Terminal
+            CFBundleURLSchemes:
+              - coral-terminal
+        # T0.5: what macOS shows when a program running in a tab asks (the shells run under the pty host, and macOS
+        # asks in this app's name). Ghostty's set; each matching entitlement is in CoralTerminal.entitlements.
+        NSAppleEventsUsageDescription: "A program running in Coral Terminal wants to use AppleScript."
+        NSBluetoothAlwaysUsageDescription: "A program running in Coral Terminal wants to use Bluetooth."
+        NSCalendarsUsageDescription: "A program running in Coral Terminal wants to use your calendars."
+        NSCameraUsageDescription: "A program running in Coral Terminal wants to use the camera."
+        NSContactsUsageDescription: "A program running in Coral Terminal wants to use your contacts."
+        NSLocalNetworkUsageDescription: "A program running in Coral Terminal wants to reach your local network."
+        NSLocationUsageDescription: "A program running in Coral Terminal wants to know your location."
+        NSMicrophoneUsageDescription: "A program running in Coral Terminal wants to use the microphone."
+        NSMotionUsageDescription: "A program running in Coral Terminal wants to use motion data."
+        NSPhotoLibraryUsageDescription: "A program running in Coral Terminal wants to use your photos."
+        NSRemindersUsageDescription: "A program running in Coral Terminal wants to use your reminders."
+        NSSpeechRecognitionUsageDescription: "A program running in Coral Terminal wants to use speech recognition."
+        NSSystemAdministrationUsageDescription: "A program running in Coral Terminal wants to make a change that needs an administrator."
+    configFiles:
+      Debug: Config/Terminal.xcconfig
+      Release: Config/Terminal.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "app.usecoral.Terminal$(CORAL_DEV_ID_SUFFIX)"
+        # Tagged dev builds (T0.11): only scripts/dev-build.sh sets these, all four together, and "Check dev tag"
+        # refuses any other mix. Empty, the build is the plain app.
+        CORAL_DEV_TAG: ""
+        CORAL_DEV_ID_SUFFIX: ""
+        CORAL_DEV_NAME_SUFFIX: ""
+        CORAL_DEV_LABEL_SUFFIX: ""
+        # The space is only in the product name; the Swift module stays a valid identifier.
+        PRODUCT_NAME: "Coral Terminal"
+        PRODUCT_MODULE_NAME: CoralTerminal
+        # Resources/AppIcon.icon (Icon Composer): Coral's dots drawn as a prompt; actool makes the macOS 14 and 15 icons.
+        # Debug builds use AppIconDev.icon, the same prompt on amber, so they never pass for the installed app.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CORAL_DEBUG_NAME_SUFFIX: ""
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        # T0.5: Ghostty's set, so programs in a tab can ask for what macOS guards (each still asks the person once).
+        CODE_SIGN_ENTITLEMENTS: CoralTerminal/CoralTerminal.entitlements
+        # The pty-host LaunchAgent's label; its Mach name is the label plus .app. Debug builds use their own, so a dev
+        # build never reaches (or collides with) an installed app's host. Applied to the bundled plist by "Embed
+        # LaunchAgent plist"; the app and the host read the name from that file.
+        CORAL_PTY_HOST_LABEL: app.usecoral.Terminal.pty-host
+        # GhosttyKit is C++ inside (glslang, SPIRV-Cross, simdutf). Never add -all_load, -force_load or -ObjC:
+        # they would pull the archive's unused LGPL libintl objects into the binary (vendor/GHOSTTY.md).
+        # The -unexported_symbol pairs keep libgit2 inside the app: its public functions are marked for export in
+        # its own headers, whatever the `git2` target's visibility setting says, and nothing outside the app's own
+        # code may call them (vendor/LIBGIT2.md).
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lc++"
+          - "-Wl,-unexported_symbol,_git_*"
+          - "-Wl,-unexported_symbol,_giterr_*"
+          - "-Wl,-unexported_symbol,_xdl_*"
+          - "-Wl,-unexported_symbol,_coral_git_*"
+        # libgit2 as the Swift module CGit2 (vendor/libgit2-coral/module.modulemap), for Parts/History/GitStore.swift.
+        SWIFT_INCLUDE_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/libgit2-coral"]
+        HEADER_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/libgit2/include"]
+      configs:
+        Debug:
+          CORAL_PTY_HOST_LABEL: "app.usecoral.Terminal.pty-host.debug$(CORAL_DEV_LABEL_SUFFIX)"
+          ASSETCATALOG_COMPILER_APPICON_NAME: AppIconDev
+          CORAL_DEBUG_NAME_SUFFIX: " Dev"
+        # Xcode drops the runtime flag on ad-hoc signatures, so ask for it explicitly. Release only: in Debug it
+        # makes library validation refuse the ad-hoc test bundle. The helpers carry it in every build.
+        Release:
+          OTHER_CODE_SIGN_FLAGS: "--options=runtime"
+    dependencies:
+      - package: TerminalKit
+      # Fd passing for the shared output ring (T0.12, HostFeed).
+      - package: TerminalKit
+        product: TerminalKitRing
+      # The agent transcript readers Coral uses (T0.7).
+      - package: CoralKit
+        product: CoralHistory
+      # P2.1: Parts' shared types (manifests, the view tree the panels are made of).
+      - package: CoralKit
+        product: CoralParts
+      # T8.3: crash reports, shared with Coral Island.
+      - package: CoralKit
+        product: CoralCrash
+      # The usage readers, shared with Coral Island (Figma US1–US8).
+      - package: CoralKit
+        product: CoralUsage
+      - package: CoralKit
+        product: CoralCrashHandler
+      # T2.1: the terminal's database.
+      - package: GRDB
+        product: GRDB
+      - package: Sparkle
+      - target: coral-hook
+        embed: false
+      - target: coral-pty-host
+        embed: false
+      - target: coral-terminal
+        embed: false
+      # P2.2: the Parts runner, built and carried in every configuration since Make it yours shipped (V1.6).
+      - target: coral-parts
+        embed: false
+      - target: coral-parts-own
+        embed: false
+      # Static archive built by scripts/build-ghosttykit.sh (git-ignored). Link only, nothing to embed.
+      - framework: Frameworks/GhosttyKit.xcframework
+        embed: false
+      # What the archive needs at link time; it carries no auto-link load commands (vendor/GHOSTTY.md).
+      - sdk: AppKit.framework
+      - sdk: Foundation.framework
+      - sdk: Metal.framework
+      - sdk: QuartzCore.framework
+      - sdk: CoreFoundation.framework
+      - sdk: CoreGraphics.framework
+      - sdk: CoreText.framework
+      - sdk: CoreVideo.framework
+      - sdk: IOSurface.framework
+      - sdk: Carbon.framework
+      - sdk: GameController.framework
+      # P3.6: libgit2, History's git (vendor/LIBGIT2.md): built here from vendor/libgit2, linked into the app only.
+      # After GhosttyKit on purpose: the archive carries its own zlib, and what the app links first is what both use.
+      - target: git2
+        embed: false
+      - sdk: libz.tbd
+      - sdk: libiconv.tbd
+    preBuildScripts:
+      # Open source (terminal/FORKING.md): a Release build is Coral's own, signed by its team, because it carries
+      # Coral's ids, data folder, socket and update feed. Anyone else's Release would take over an installed Coral
+      # Terminal's data and update itself to Coral's build, so it stops here and says what to build instead.
+      - name: Check Release is Coral's
+        script: |
+          if [ "${CONFIGURATION}" = "Release" ] && [ "${DEVELOPMENT_TEAM}" != "L5LZ6NU65K" ]; then
+            echo "error: Release builds are Coral's signed builds (they carry Coral's ids and update feed)." >&2
+            echo "error: build your own with terminal/scripts/dev-build.sh --tag NAME, or see terminal/FORKING.md." >&2
+            exit 1
+          fi
+        basedOnDependencyAnalysis: false
+    postBuildScripts:
+      # T0.11: a tag only in Debug, its four settings in step, and a tagged build never claims coral-terminal:// (links
+      # would open in an agent's dev build instead of the person's app).
+      - name: Check dev tag
+        script: |
+          set -e
+          if [ -z "${CORAL_DEV_TAG}" ]; then
+            if [ -n "${CORAL_DEV_ID_SUFFIX}${CORAL_DEV_NAME_SUFFIX}${CORAL_DEV_LABEL_SUFFIX}" ]; then
+              echo "error: dev tag suffixes set without CORAL_DEV_TAG" >&2; exit 1
+            fi
+            exit 0
+          fi
+          if ! printf '%s' "${CORAL_DEV_TAG}" | grep -Eq '^[a-z0-9][a-z0-9-]{0,23}$'; then
+            echo "error: bad CORAL_DEV_TAG ${CORAL_DEV_TAG}" >&2; exit 1
+          fi
+          if [ "${CONFIGURATION}" != "Debug" ]; then
+            echo "error: CORAL_DEV_TAG is for Debug builds only" >&2; exit 1
+          fi
+          if [ "${PRODUCT_BUNDLE_IDENTIFIER}" != "app.usecoral.Terminal.debug.${CORAL_DEV_TAG}" ] \
+            || [ "${CORAL_PTY_HOST_LABEL}" != "app.usecoral.Terminal.pty-host.debug.${CORAL_DEV_TAG}" ] \
+            || [ "${CORAL_DEV_NAME_SUFFIX}" != " ${CORAL_DEV_TAG}" ]; then
+            echo "error: dev tag settings out of step; build with scripts/dev-build.sh" >&2; exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}" 2>/dev/null || true
+        basedOnDependencyAnalysis: false
+      - name: Embed helpers
+        script: |
+          helpers="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          mkdir -p "$helpers"
+          # A new file renamed over the old one, never a copy into it: the kernel kills a running host (and fails the
+          # next ones) whose signed pages change in place, and the host notices a rename and updates itself (L6).
+          embed() { cp -f "${BUILT_PRODUCTS_DIR}/$1" "$helpers/.$1.new" && mv -f "$helpers/.$1.new" "$helpers/$1"; }
+          embed coral-hook
+          embed coral-pty-host
+          rm -f "$helpers/coral-attach"
+          embed coral-terminal
+        basedOnDependencyAnalysis: false
+      # P2.2: the sandboxed Parts runner (docs/36 §8.1), in every build since Make it yours shipped (V1.6, 2026-12-04).
+      # Signed here with its entitlements file and nothing else; tools/release.sh signs it again with the Developer ID
+      # and checks both runners.
+      - name: Embed Parts runner
+        script: |
+          set -e
+          services="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/XPCServices"
+          for runner in coral-parts coral-parts-own; do
+            rm -rf "$services/$runner.xpc"
+            mkdir -p "$services"
+            # -H: an archive leaves the built runner as a link into UninstalledProducts; the copy is the runner itself.
+            cp -RH "${BUILT_PRODUCTS_DIR}/$runner.xpc" "$services/$runner.xpc"
+            # Signed again here with the entitlements file and nothing else. Xcode signs a sandboxed target built
+            # for testing with extra rights (read "/", three Mach names) whatever the target's settings say (found
+            # 2026-11-10): with those the runner could read the home folder. PartsRunnerTests checks the signature.
+            codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --options runtime \
+              --entitlements "${SRCROOT}/coral-parts/coral-parts.entitlements" "$services/$runner.xpc"
+          done
+        basedOnDependencyAnalysis: false
+      # SMAppService.agent(plistName:) reads the plist from Contents/Library/LaunchAgents. The label and the Mach
+      # name start with the release label in the source file; CORAL_PTY_HOST_LABEL replaces it (Debug: .debug), and
+      # the file is named after it, so a Debug build's agent status is its own too.
+      - name: Embed LaunchAgent plist
+        script: |
+          set -e
+          if ! printf '%s' "${CORAL_PTY_HOST_LABEL}" \
+            | grep -Eq '^app\.usecoral\.Terminal\.pty-host(\.debug(\.[a-z0-9][a-z0-9-]{0,23})?)?$'; then
+            echo "error: unexpected CORAL_PTY_HOST_LABEL ${CORAL_PTY_HOST_LABEL}" >&2; exit 1
+          fi
+          agents="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Library/LaunchAgents"
+          mkdir -p "$agents"
+          rm -f "$agents"/app.usecoral.Terminal.pty-host*.plist
+          dest="$agents/${CORAL_PTY_HOST_LABEL}.plist"
+          # The agent belongs to this build's app: a tagged one's own bundle id (T0.11).
+          sed -e "s/app\.usecoral\.Terminal\.pty-host/${CORAL_PTY_HOST_LABEL}/g" \
+            -e "s|<string>app\.usecoral\.Terminal</string>|<string>${PRODUCT_BUNDLE_IDENTIFIER}</string>|" \
+            "${SRCROOT}/CoralTerminal/Resources/LaunchAgents/app.usecoral.Terminal.pty-host.plist" > "$dest"
+          plutil -lint -s "$dest"
+        basedOnDependencyAnalysis: false
+      # Coral's shell integration (T1.3), which coral-pty-host finds from its own path. Copied as a tree so the
+      # folders and zsh/.zshenv stay as they are.
+      - name: Embed shell integration
+        script: |
+          rm -rf "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Resources/shell-integration"
+          mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Resources"
+          cp -R "${SRCROOT}/ShellIntegration" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Resources/shell-integration"
+        basedOnDependencyAnalysis: false
+  # Owns every PTY so sessions outlive the app: the app's SMAppService LaunchAgent (XPC), or started by a window's feed
+  # on the Unix socket when the agent isn't registered.
+  coral-pty-host:
+    type: tool
+    platform: macOS
+    sources:
+      - path: coral-pty-host
+    dependencies:
+      - package: TerminalKit
+      - package: TerminalKit
+        product: TerminalKitSpawn
+      - package: TerminalKit
+        product: TerminalKitRing
+      # T8.3: the host's crash note (HostCrash).
+      - package: CoralKit
+        product: CoralCrash
+      - package: CoralKit
+        product: CoralCrashHandler
+      # Antigravity's hooks, read in Claude Code's shape (`AntigravityHooks.normalize`).
+      - package: CoralKit
+        product: CoralKit
+      # libghostty-vt, the screen model (T4.1), built by scripts/build-ghosttykit.sh. Never link it next to GhosttyKit:
+      # both carry Ghostty's simd and Highway symbols.
+      - framework: Frameworks/GhosttyVt.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: coral-pty-host
+        # libghostty-vt has C++ inside (Highway, simdutf).
+        OTHER_LDFLAGS: ["$(inherited)", "-lc++"]
+        # A child of the app's id (report answer 1). Embedding an Info.plist makes codesign use it as the signing
+        # identifier, which the XPC code requirements name (HostIdentity); without one a tool is signed as its file name.
+        PRODUCT_BUNDLE_IDENTIFIER: app.usecoral.Terminal.pty-host
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SWIFT_VERSION: "6.0"
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: "--options=runtime"
+        # The app's set: macOS counts the host as responsible for the shells it starts, and judges each request as
+        # the app (T0.5 L1), so both carry it.
+        CODE_SIGN_ENTITLEMENTS: CoralTerminal/CoralTerminal.entitlements
+  # P2.2: runs Parts (docs/36 §8). An XPC service with App Sandbox on and no other entitlement: no network, no files,
+  # no home folder. QuickJS (vendor/QUICKJS.md) is compiled in here and nowhere else.
+  # V1.6 (security audit, 2026-11-18): the same runner twice. coral-parts runs the person's mods and blocks;
+  # coral-parts-own runs Coral's own pieces drawn from files (RunnerLimits.coralsOwn) in a process no mod's code is
+  # in, so a mod that broke out of QuickJS could not draw or answer for Coral's own pieces (PartsRunnerClient.Service).
+  coral-parts:
+    templates: [PartsRunner]
+    info:
+      path: coral-parts/Info.plist
+      properties:
+        CFBundleName: coral-parts
+        CFBundlePackageType: "XPC!"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_NAME: coral-parts
+        # A child of the app's id, so a tagged dev build's runner (and its sandbox container) is its own.
+        PRODUCT_BUNDLE_IDENTIFIER: "app.usecoral.Terminal$(CORAL_DEV_ID_SUFFIX).parts"
+  coral-parts-own:
+    templates: [PartsRunner]
+    info:
+      path: coral-parts/Info-own.plist
+      properties:
+        CFBundleName: coral-parts-own
+        CFBundlePackageType: "XPC!"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_NAME: coral-parts-own
+        PRODUCT_BUNDLE_IDENTIFIER: "app.usecoral.Terminal$(CORAL_DEV_ID_SUFFIX).parts-own"
+  # P3.6: libgit2 (vendor/LIBGIT2.md), the git inside History (docs/36 §14.1). A static library that only the app
+  # links. Xcode compiles it from the files in vendor/libgit2, kept as they came: no cmake, no network, no extra step.
+  # Nothing from libgit2's transports or streams folders is here, and nothing of xdiff but one header:
+  # vendor/libgit2-coral/no_network.c and no_xdiff.c stand in for them.
+  git2:
+    type: library.static
+    platform: macOS
+    sources:
+      # Only the .c files: libgit2's headers are found by the search paths below and must not be copied into the
+      # build folder's include/, where xcodegen puts a static library's headers by default.
+      # -O2 and -w as for QuickJS: it is upstream's code, kept as it came, and git is slow at -O0.
+      - path: vendor/libgit2/src
+        includes: ["**/*.c"]
+        compilerFlags: ["-O2", "-w"]
+      # Coral's own: the stand-ins for libgit2's network code and for xdiff (LGPL, so none of it is built), and the
+      # two functions Swift can't call directly.
+      - path: vendor/libgit2-coral
+        includes: ["*.c"]
+    settings:
+      base:
+        PRODUCT_NAME: git2
+        SKIP_INSTALL: YES
+        # libgit2's own build: C90, _GNU_SOURCE, hidden symbols, and sha1dc told where its includes come from.
+        GCC_C_LANGUAGE_STANDARD: c89
+        GCC_SYMBOLS_PRIVATE_EXTERN: YES
+        OTHER_CFLAGS:
+          - "$(inherited)"
+          - "-D_GNU_SOURCE"
+          - "-Wno-documentation-deprecated-sync"
+          - "-DSHA1DC_NO_STANDARD_INCLUDES=1"
+          - '-DSHA1DC_CUSTOM_INCLUDE_SHA1_C=\"git2_util.h\"'
+          - '-DSHA1DC_CUSTOM_INCLUDE_UBC_CHECK_C=\"git2_util.h\"'
+        # In libgit2's order; vendor/libgit2-coral holds git2_features.h, which cmake would have made.
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/vendor/libgit2/src/libgit2"
+          - "$(SRCROOT)/vendor/libgit2/src/util"
+          - "$(SRCROOT)/vendor/libgit2/include"
+          - "$(SRCROOT)/vendor/libgit2-coral"
+          - "$(SRCROOT)/vendor/libgit2/deps/xdiff"
+        # libgit2 has two posix.h and two map.h: only the search paths say which one an include means.
+        USE_HEADERMAP: NO
+        # Plain includes, as libgit2's own build has them: with modules on, xdiff's `struct entry` meets the one in
+        # the system's <search.h>.
+        CLANG_ENABLE_MODULES: NO
+    postBuildScripts:
+      # Stops the build when the library asks the system for a way to start a program, load code or open a socket
+      # (vendor/LIBGIT2.md): a file added under the globs above can't bring one in unnoticed.
+      - name: Check libgit2 starts no program and opens no socket
+        script: |
+          "${SRCROOT}/scripts/libgit2-check.sh" --imports "${BUILT_PRODUCTS_DIR}/${EXECUTABLE_NAME}"
+        basedOnDependencyAnalysis: false
+  # The read-only agent face (T0.12 step 3): agents run it to read every session's state.
+  coral-terminal:
+    type: tool
+    platform: macOS
+    sources:
+      - path: coral-terminal
+    dependencies:
+      - package: TerminalKit
+      # P3.1: the skill `parts --skill` prints is made by CoralParts, with the guide.
+      - package: CoralKit
+        product: CoralParts
+    settings:
+      base:
+        PRODUCT_NAME: coral-terminal
+        PRODUCT_BUNDLE_IDENTIFIER: app.usecoral.Terminal.face
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SWIFT_VERSION: "6.0"
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: "--options=runtime"
+  coral-hook:
+    type: tool
+    platform: macOS
+    sources:
+      - path: ../hook/Sources/coral-hook
+    settings:
+      base:
+        PRODUCT_NAME: coral-hook
+        SWIFT_VERSION: "6.0"
+        # Embedded in Coral Terminal.app by a build script; installing it too makes the archive a generic one.
+        SKIP_INSTALL: YES
+        # Notarization needs the hardened runtime on every executable.
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: "--options=runtime"
+  CoralTerminalTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: CoralTerminalTests
+        # Mods the tests read from their folders by path (`PartsGalleryG2Tests`): their files share names (view.tsx,
+        # mod.json), so they can't all be copied into the bundle.
+        excludes:
+          - "Fixtures/mods/**"
+      # Compiled in, not linked: linking the TerminalKit product into both the app and its hosted test
+      # bundle makes Xcode turn it into a dynamic framework, which the helpers would then load.
+      - path: TerminalKit/Sources/TerminalKit
+      # The host's peer rules, tested on their own (they don't import TerminalKit).
+      - path: coral-pty-host/PeerPolicy.swift
+      # The agent state reducer (T3.1), likewise.
+      - path: coral-pty-host/AgentStates.swift
+      # T3.3: the agent's own OSC 7501 reports, likewise.
+      - path: coral-pty-host/ProgramStatus.swift
+      # The chat typing sanitizer (v5), likewise.
+      - path: coral-pty-host/AgentTyping.swift
+      # The hook terminal check, likewise.
+      - path: coral-pty-host/PeerTTY.swift
+      # The shell integration plan, likewise.
+      - path: coral-pty-host/ShellIntegration.swift
+      # T1.9: the shell's signed reports and the typed line, likewise.
+      - path: coral-pty-host/ShellReports.swift
+      - path: coral-pty-host/TypedLine.swift
+      # The XPC side: the shell environment and the listener (TERMINALKIT_COMPILED_IN below).
+      - path: coral-pty-host/ShellEnvironment.swift
+      - path: coral-pty-host/HostXPCService.swift
+      # The exec hand-off's state and checks (L6), and its seal (T8.2).
+      - path: coral-pty-host/ExecHandOff.swift
+      - path: coral-pty-host/ExecSeal.swift
+    dependencies:
+      - target: CoralTerminal
+      # PeerTTYTests run a child on a PTY of their own.
+      - package: TerminalKit
+        product: TerminalKitSpawn
+      # SharedRing (compiled in above) imports it; the app under test links it, so the bundle doesn't.
+      - package: TerminalKit
+        product: TerminalKitRing
+        link: false
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        # HostXPCService.swift imports TerminalKit only without it: here TerminalKit's sources are compiled in.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TERMINALKIT_COMPILED_IN"
+        # The app's module names CGit2 (GitStore.swift), so a testable import of the app has to find it too.
+        SWIFT_INCLUDE_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/libgit2-coral"]
+        HEADER_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/vendor/libgit2/include"]
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Coral Terminal.app/Contents/MacOS/Coral Terminal"
+schemes:
+  CoralTerminal:
+    build:
+      targets:
+        CoralTerminal: all
+        coral-pty-host: all
+        coral-terminal: all
+        coral-hook: all
+        CoralTerminalTests: [test]
+    test:
+      targets:
+        - CoralTerminalTests

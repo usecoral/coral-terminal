@@ -1,0 +1,6 @@
+CoralTerminal.xcodeproj/
+Frameworks/GhosttyKit.xcframework/
+Frameworks/GhosttyVt.xcframework/
+.zig-cache/
+zig-out/
+Config/Relay.local.xcconfig

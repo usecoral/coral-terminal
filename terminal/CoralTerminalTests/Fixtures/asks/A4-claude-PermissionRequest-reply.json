@@ -1,0 +1,16 @@
+{
+  "card": "A4",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook reply",
+  "payload": {
+    "hookSpecificOutput": {
+      "hookEventName": "PermissionRequest",
+      "decision": {
+        "behavior": "allow"
+      }
+    }
+  },
+  "note": "Verified live: a bare allow runs an MCP tool call (AgentHookReply.allow)."
+}

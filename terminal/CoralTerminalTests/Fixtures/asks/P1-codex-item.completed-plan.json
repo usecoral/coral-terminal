@@ -1,0 +1,22 @@
+{
+  "card": "P1",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "plan",
+        "id": "01a1737c-90e9-70e1-a8aa-dbfb531b15a9-plan",
+        "text": "## Add a README\n\n1. Create `README.md` in the empty folder.\n2. Put `hello` in the file.\n3. Confirm the file contains exactly that text.\n"
+      },
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "turnId": "01a1737c-90e9-70e1-a8aa-dbfb531b15a9",
+      "completedAtMs": 1792938911742
+    },
+    "emittedAtMs": 1792938911743
+  },
+  "note": "The end of a Codex plan: item/completed with item.type 'plan' (the authoritative text, the model's <proposed_plan> block without the tags), then turn/completed. No server request: approving is the client's job."
+}

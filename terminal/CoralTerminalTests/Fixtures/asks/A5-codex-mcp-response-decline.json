@@ -1,0 +1,14 @@
+{
+  "card": "A5",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "mcp server log",
+  "payload": {
+    "jsonrpc": "2.0",
+    "id": 1002,
+    "result": {
+      "action": "decline"
+    }
+  }
+}

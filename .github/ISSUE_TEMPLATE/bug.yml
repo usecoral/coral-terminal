@@ -1,0 +1,44 @@
+name: Bug
+description: Something in Coral Terminal doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a new tab
+        2. Start Claude Code
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Coral Terminal version
+      description: Coral Terminal › About Coral Terminal.
+      placeholder: 0.2.3
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 26.2
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent, if one was involved
+      placeholder: Claude Code 2.1, Codex 0.80
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or a screenshot
+      description: Leave out anything private (tokens, file contents, names).

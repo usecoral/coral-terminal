@@ -1,0 +1,16 @@
+{
+  "id": "world-of-codecraft",
+  "name": "World of Codecraft",
+  "kind": "mod",
+  "version": "0.1.0",
+  "api": 1,
+  "slots": ["pane"],
+  "powers": {
+    "reads": ["workspace"]
+  },
+  "keys": {
+    "immersive": { "title": "Immersive mode", "suggested": "ctrl+opt+i" },
+    "village": { "title": "Show or hide the village", "suggested": "ctrl+opt+j" },
+    "districts": { "title": "Show or hide the districts", "suggested": "ctrl+opt+b" }
+  }
+}

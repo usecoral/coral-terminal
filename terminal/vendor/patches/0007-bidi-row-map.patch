@@ -1,0 +1,1013 @@
+diff --git a/src/font/shaper/coretext.zig b/src/font/shaper/coretext.zig
+index 0beb91398..8fc13c7ca 100644
+--- a/src/font/shaper/coretext.zig
++++ b/src/font/shaper/coretext.zig
+@@ -3,7 +3,6 @@ const builtin = @import("builtin");
+ const assert = @import("../../quirks.zig").inlineAssert;
+ const Allocator = std.mem.Allocator;
+ const macos = @import("macos");
+-const itijah = @import("itijah");
+ const bidi_helpers = @import("bidi_helpers.zig");
+ const font = @import("../main.zig");
+ const os = @import("../../os/main.zig");
+@@ -88,7 +87,7 @@ pub const Shaper = struct {
+     cf_release_thr: std.Thread,
+ 
+     /// Scratch reused for terminal bidi layout resolution.
+-    bidi_layout_scratch: itijah.VisualLayoutScratch = .{},
++    bidi_layout_scratch: terminal.bidi_row.Scratch = .{},
+ 
+     const CellBuf = std.ArrayListUnmanaged(font.shape.Cell);
+     const CodepointList = std.ArrayListUnmanaged(Codepoint);
+@@ -791,7 +790,7 @@ pub const Shaper = struct {
+             _ = self;
+         }
+ 
+-        pub fn bidiLayoutScratch(self: RunIteratorHook) *itijah.VisualLayoutScratch {
++        pub fn bidiLayoutScratch(self: RunIteratorHook) *terminal.bidi_row.Scratch {
+             return &self.shaper.bidi_layout_scratch;
+         }
+     };
+@@ -2876,6 +2875,129 @@ test "shape LTR row after an RTL row reuses the bidi scratch" {
+     try testing.expectEqual(@as(usize, 1), count);
+ }
+ 
++test "shape hebrew table columns keep their places" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var testdata = try testShaperWithFont(alloc, .julia_mono);
++    defer testdata.deinit();
++
++    var t = try terminal.Terminal.init(testing.io, alloc, .{ .cols = 30, .rows = 3 });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    s.nextSlice("│ אב │ גד │");
++
++    var state: terminal.RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var shaper = &testdata.shaper;
++    var it = shaper.runIterator(.{
++        .grid = testdata.grid,
++        .cells = state.row_data.get(0).cells.slice(),
++    });
++
++    // Each Hebrew word is its own RTL run inside its column. Without the
++    // box-drawing separators both words and the middle bar would be one
++    // RTL run and the columns would trade places.
++    var rtl_runs: [2][2]u16 = undefined;
++    var rtl_count: usize = 0;
++    while (try it.next(alloc)) |run| {
++        if (!run.rtl) continue;
++        try testing.expect(rtl_count < 2);
++        rtl_runs[rtl_count] = .{ run.offset, run.cells };
++        rtl_count += 1;
++        const cells = try shaper.shape(run);
++        for (cells) |cell| try testing.expect(cell.x < run.cells);
++    }
++    try testing.expectEqual(@as(usize, 2), rtl_count);
++    try testing.expectEqual([2]u16{ 2, 2 }, rtl_runs[0]);
++    try testing.expectEqual([2]u16{ 7, 2 }, rtl_runs[1]);
++}
++
++test "shape wide character in an RTL run starts at its left cell" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var testdata = try testShaperWithFont(alloc, .julia_mono);
++    defer testdata.deinit();
++
++    var t = try terminal.Terminal.init(testing.io, alloc, .{ .cols = 30, .rows = 3 });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    // A fullwidth "!" (neutral, two cells) between Hebrew words is in the
++    // RTL run. Visual cells: dalet gimel ! (tail) bet alef.
++    s.nextSlice("אב\u{FF01}גד");
++
++    var state: terminal.RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var shaper = &testdata.shaper;
++    var it = shaper.runIterator(.{
++        .grid = testdata.grid,
++        .cells = state.row_data.get(0).cells.slice(),
++    });
++
++    var seen: [6]bool = @splat(false);
++    while (try it.next(alloc)) |run| {
++        try testing.expect(run.rtl);
++        const cells = try shaper.shape(run);
++        for (cells) |cell| {
++            const x = run.offset + cell.x;
++            try testing.expect(x < 6);
++            seen[x] = true;
++        }
++    }
++    // Glyphs at 0, 1, 2 (the "!", spanning 2 and 3), 4 and 5; none at 3.
++    try testing.expectEqual([6]bool{ true, true, true, false, true, true }, seen);
++}
++
++test "shape hebrew with niqqud keeps one cell per letter" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var testdata = try testShaperWithFont(alloc, .julia_mono);
++    defer testdata.deinit();
++
++    var t = try terminal.Terminal.init(testing.io, alloc, .{ .cols = 30, .rows = 3 });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    // Shalom with shin dot, qamats and holam: the marks join their letters' cells.
++    s.nextSlice("\u{05E9}\u{05C1}\u{05B8}\u{05DC}\u{05D5}\u{05B9}\u{05DD} ok");
++
++    var state: terminal.RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var shaper = &testdata.shaper;
++    var it = shaper.runIterator(.{
++        .grid = testdata.grid,
++        .cells = state.row_data.get(0).cells.slice(),
++    });
++
++    var count: usize = 0;
++    while (try it.next(alloc)) |run| {
++        count += 1;
++        if (count == 1) {
++            try testing.expect(run.rtl);
++            try testing.expectEqual(@as(u16, 0), run.offset);
++            try testing.expectEqual(@as(u16, 4), run.cells);
++        } else {
++            try testing.expect(!run.rtl);
++        }
++        const cells = try shaper.shape(run);
++        for (cells) |cell| try testing.expect(cell.x < run.cells);
++    }
++    try testing.expect(count >= 2);
++}
++
+ test "shape arabic with tashkeel at EOL" {
+     const testing = std.testing;
+     const alloc = testing.allocator;
+diff --git a/src/font/shaper/harfbuzz.zig b/src/font/shaper/harfbuzz.zig
+index e55db05f2..5228542da 100644
+--- a/src/font/shaper/harfbuzz.zig
++++ b/src/font/shaper/harfbuzz.zig
+@@ -2,7 +2,6 @@ const std = @import("std");
+ const assert = @import("../../quirks.zig").inlineAssert;
+ const Allocator = std.mem.Allocator;
+ const harfbuzz = @import("harfbuzz");
+-const itijah = @import("itijah");
+ const bidi_helpers = @import("bidi_helpers.zig");
+ const font = @import("../main.zig");
+ const terminal = @import("../../terminal/main.zig");
+@@ -46,7 +45,7 @@ pub const Shaper = struct {
+     cluster_anchor_x: std.ArrayList(i32) = .empty,
+ 
+     /// Scratch reused for terminal bidi layout resolution.
+-    bidi_layout_scratch: itijah.VisualLayoutScratch = .{},
++    bidi_layout_scratch: terminal.bidi_row.Scratch = .{},
+ 
+     const Codepoint = struct {
+         cluster: u32,
+@@ -384,7 +383,7 @@ pub const Shaper = struct {
+             self.shaper.hb_buf.guessSegmentProperties();
+         }
+ 
+-        pub fn bidiLayoutScratch(self: RunIteratorHook) *itijah.VisualLayoutScratch {
++        pub fn bidiLayoutScratch(self: RunIteratorHook) *terminal.bidi_row.Scratch {
+             return &self.shaper.bidi_layout_scratch;
+         }
+     };
+diff --git a/src/font/shaper/noop.zig b/src/font/shaper/noop.zig
+index ff2289fff..98a7f1bad 100644
+--- a/src/font/shaper/noop.zig
++++ b/src/font/shaper/noop.zig
+@@ -1,6 +1,5 @@
+ const std = @import("std");
+ const Allocator = std.mem.Allocator;
+-const itijah = @import("itijah");
+ const font = @import("../main.zig");
+ const Face = font.Face;
+ const Collection = font.Collection;
+@@ -28,7 +27,7 @@ pub const Shaper = struct {
+     cell_buf: CellBuf,
+ 
+     /// Scratch reused for terminal bidi layout resolution.
+-    bidi_layout_scratch: itijah.VisualLayoutScratch = .{},
++    bidi_layout_scratch: terminal.bidi_row.Scratch = .{},
+ 
+     const CellBuf = std.ArrayListUnmanaged(font.shape.Cell);
+     const CodepointList = std.ArrayListUnmanaged(Codepoint);
+@@ -141,7 +140,7 @@ pub const Shaper = struct {
+             _ = self;
+         }
+ 
+-        pub fn bidiLayoutScratch(self: RunIteratorHook) *itijah.VisualLayoutScratch {
++        pub fn bidiLayoutScratch(self: RunIteratorHook) *terminal.bidi_row.Scratch {
+             return &self.shaper.bidi_layout_scratch;
+         }
+     };
+diff --git a/src/font/shaper/run.zig b/src/font/shaper/run.zig
+index 947f0ed00..d5430df8b 100644
+--- a/src/font/shaper/run.zig
++++ b/src/font/shaper/run.zig
+@@ -7,11 +7,8 @@ const terminal = @import("../../terminal/main.zig");
+ const itijah = @import("itijah");
+ const autoHash = std.hash.autoHash;
+ const Hasher = std.hash.Wyhash;
+-const VisualRun = itijah.VisualRun;
+-
+-/// Rows are paragraphs anchored LTR (terminal line model). The fast path in
+-/// resolveRowLayout relies on this; it is skipped for any other direction.
+-const row_layout_options: itijah.LayoutOptions = .{ .base_dir = .ltr };
++const bidi_row = terminal.bidi_row;
++const VisualRun = bidi_row.VisualRun;
+ 
+ /// Classify a codepoint by bidi strength.
+ /// Returns null for neutrals (spaces/punctuation).
+@@ -249,9 +246,14 @@ pub const RunIterator = struct {
+ 
+             var hasher = Hasher.init(0);
+             for (logical_start..logical_end) |logical_j| {
+-                const visual_idx = itijah.visualIndexForLogical(bidi_run, @intCast(logical_j));
+-                const cluster: u32 = visual_idx - @as(u32, @intCast(self.i));
+                 const cell: *const terminal.page.Cell = &cells[logical_j];
++                var visual_idx = itijah.visualIndexForLogical(bidi_run, @intCast(logical_j));
++                // An RTL run has a wide head right of its tail; the glyph
++                // starts at the tail's cell, as in bidi_row's cell map.
++                if (bidi_run.is_rtl and cell.wide == .wide and
++                    logical_j + 1 < logical_end and
++                    cells[logical_j + 1].wide == .spacer_tail) visual_idx -= 1;
++                const cluster: u32 = visual_idx - @as(u32, @intCast(self.i));
+ 
+                 switch (cell.wide) {
+                     .narrow, .wide => {},
+@@ -334,62 +336,12 @@ pub const RunIterator = struct {
+         cells: []const terminal.page.Cell,
+     ) !void {
+         self.layout_ready = true;
+-        self.max = max: {
+-            for (0..cells.len) |i| {
+-                const rev_i = cells.len - i - 1;
+-                if (!cells[rev_i].isEmpty()) break :max rev_i + 1;
+-            }
+-            break :max 0;
+-        };
+ 
+-        if (self.max == 0) {
+-            self.visual_runs = &.{};
+-            return;
+-        }
+-
+-        const scratch = self.hooks.bidiLayoutScratch();
+-
+-        // Fast path: with an LTR paragraph and no codepoint that can open an
+-        // RTL level, every resolved level is 0 and the visual order is the
+-        // logical order, so the whole row is a single LTR run. This skips the
+-        // bidi pass for the common case of rows without RTL text. Only the
+-        // scratch's runs are written; its levels and maps keep the last full
+-        // pass, so anything that reads them must check for this case.
+-        const needs_bidi = needs: {
+-            if (row_layout_options.base_dir != .ltr) break :needs true;
+-            for (cells[0..self.max]) |cell| {
+-                if (codepointNeedsBidi(bidiCodepoint(cell))) break :needs true;
+-            }
+-            break :needs false;
+-        };
+-        if (!needs_bidi) {
+-            const runs = &scratch.visual_runs.runs;
+-            runs.clearRetainingCapacity();
+-            try runs.append(alloc, .{
+-                .visual_start = 0,
+-                .logical_start = 0,
+-                .len = @intCast(self.max),
+-                .is_rtl = false,
+-            });
+-            self.visual_runs = runs.items;
+-            return;
+-        }
+-
+-        // Build bidi inputs from logical cells and derive visual runs in a
+-        // paragraph that is always anchored LTR (terminal line model).
+-        var bidi_codepoints = try alloc.alloc(u21, self.max);
+-        defer alloc.free(bidi_codepoints);
+-        for (cells[0..self.max], 0..) |cell, i| {
+-            bidi_codepoints[i] = bidiCodepoint(cell);
+-        }
+-
+-        const layout = try itijah.resolveVisualLayoutScratch(
+-            alloc,
+-            scratch,
+-            bidi_codepoints,
+-            row_layout_options,
+-        );
+-        self.visual_runs = layout.runs;
++        // bidi_row's cell map comes from this same resolution, so glyph
++        // order and cell order agree.
++        const row = try bidi_row.resolve(alloc, self.hooks.bidiLayoutScratch(), cells);
++        self.max = row.len;
++        self.visual_runs = row.runs;
+     }
+ 
+     fn addCodepoint(self: *RunIterator, hasher: anytype, cp: u32, cluster: u32) !void {
+@@ -502,38 +454,6 @@ pub const RunIterator = struct {
+     }
+ };
+ 
+-fn bidiCodepoint(cell: terminal.page.Cell) u21 {
+-    const cp = cell.codepoint();
+-    return @intCast(if (cp == 0) ' ' else cp);
+-}
+-
+-/// Whether a codepoint can make a row's bidi levels differ from all-LTR in
+-/// an LTR paragraph: strong RTL (R, AL), Arabic numbers (AN), and the
+-/// explicit embeddings, overrides and isolates. Every other class resolves
+-/// to level 0 there: EN after sos L becomes L (W7), neutrals between L
+-/// become L (N1, N2), and separators and trailing whitespace take the
+-/// paragraph level (L1).
+-fn codepointNeedsBidi(cp: u21) bool {
+-    // No ASCII codepoint has one of these classes.
+-    if (cp < 0x80) return false;
+-    return switch (itijah.unicode.bidiClass(cp)) {
+-        .right_to_left,
+-        .right_to_left_arabic,
+-        .arabic_number,
+-        .left_to_right_embedding,
+-        .left_to_right_override,
+-        .right_to_left_embedding,
+-        .right_to_left_override,
+-        .pop_directional_format,
+-        .left_to_right_isolate,
+-        .right_to_left_isolate,
+-        .first_strong_isolate,
+-        .pop_directional_isolate,
+-        => true,
+-        else => false,
+-    };
+-}
+-
+ fn fontStyleForStyle(style: terminal.Style) font.Style {
+     if (style.flags.bold and style.flags.italic) return .bold_italic;
+     if (style.flags.bold) return .bold;
+@@ -574,49 +494,3 @@ fn comparableStyle(style: terminal.Style) terminal.Style {
+ 
+     return s;
+ }
+-
+-test "shape bidi fast path matches the full resolution for rows without RTL" {
+-    const testing = std.testing;
+-    const alloc = testing.allocator;
+-
+-    const rows = [_][]const u21{
+-        &.{ 'l', 's', ' ', '-', 'l', 'a' },
+-        &.{ 'v', '1', '.', '2', ',', '3', ' ', '+', '4', '%', ' ', '$', '5' },
+-        &.{ '1', '2', ' ', '(', 'a', ')', ' ', '[', ']', ' ', ' ' },
+-        &.{ 0x09, 'a', 0x1F, 'b', 0x1C, 'c', 0x2029, 'd' },
+-        &.{ 'e', 0x0301, ' ', 0x00E9, ' ', 0x00A0, 0x2014, ' ', 0x4E2D, 0x6587 },
+-        &.{ 0x1F600, ' ', 0x200D, 0x200E, ' ', 0x2502, 0x2500, 0x2588 },
+-    };
+-
+-    // Shared scratch as in the shaper, used first for an RTL row.
+-    var scratch: itijah.VisualLayoutScratch = .{};
+-    defer scratch.deinit(alloc);
+-    const hebrew = [_]u21{ 0x05E9, 0x05DC, 0x05D5, 0x05DD, ' ', 'a' };
+-    _ = try itijah.resolveVisualLayoutScratch(alloc, &scratch, &hebrew, row_layout_options);
+-
+-    for (rows) |row| {
+-        for (row) |cp| try testing.expect(!codepointNeedsBidi(cp));
+-
+-        // The full pass gives exactly the single LTR run the fast path builds.
+-        const layout = try itijah.resolveVisualLayoutScratch(alloc, &scratch, row, row_layout_options);
+-        try testing.expectEqual(@as(usize, 1), layout.runs.len);
+-        try testing.expect(!layout.runs[0].is_rtl);
+-        try testing.expectEqual(@as(u32, 0), layout.runs[0].visual_start);
+-        try testing.expectEqual(@as(u32, 0), layout.runs[0].logical_start);
+-        try testing.expectEqual(@as(u32, @intCast(row.len)), layout.runs[0].len);
+-    }
+-}
+-
+-test "shape bidi fast path is not taken for RTL or explicit codepoints" {
+-    const testing = std.testing;
+-
+-    // Hebrew, Arabic, Arabic-Indic digit, RLM, ALM, LRE, RLO, PDF, LRI, FSI, PDI.
+-    for ([_]u21{
+-        0x05D0, 0x0627, 0x0661, 0x200F, 0x061C,
+-        0x202A, 0x202E, 0x202C, 0x2066, 0x2068,
+-        0x2069,
+-    }) |cp| try testing.expect(codepointNeedsBidi(cp));
+-
+-    for ([_]u21{ 'a', '1', ' ', '.', 0x00E9, 0x0301, 0x4E2D, 0x1F600, 0x2502 }) |cp|
+-        try testing.expect(!codepointNeedsBidi(cp));
+-}
+diff --git a/src/font/shaper/web_canvas.zig b/src/font/shaper/web_canvas.zig
+index 900814590..11afb1bc0 100644
+--- a/src/font/shaper/web_canvas.zig
++++ b/src/font/shaper/web_canvas.zig
+@@ -1,7 +1,6 @@
+ const std = @import("std");
+ const assert = @import("../../quirks.zig").inlineAssert;
+ const Allocator = std.mem.Allocator;
+-const itijah = @import("itijah");
+ const font = @import("../main.zig");
+ const terminal = @import("../../terminal/main.zig");
+ const unicode = @import("../../unicode/main.zig");
+@@ -38,7 +37,7 @@ pub const Shaper = struct {
+     run_buf: RunBuf,
+ 
+     /// Scratch reused for terminal bidi layout resolution.
+-    bidi_layout_scratch: itijah.VisualLayoutScratch = .{},
++    bidi_layout_scratch: terminal.bidi_row.Scratch = .{},
+ 
+     /// The cell_buf argument is the buffer to use for storing shaped results.
+     /// This should be at least the number of columns in the terminal.
+@@ -231,7 +230,7 @@ pub const Shaper = struct {
+             _ = self;
+         }
+ 
+-        pub fn bidiLayoutScratch(self: RunIteratorHook) *itijah.VisualLayoutScratch {
++        pub fn bidiLayoutScratch(self: RunIteratorHook) *terminal.bidi_row.Scratch {
+             return &self.shaper.bidi_layout_scratch;
+         }
+     };
+diff --git a/src/terminal/bidi_row.zig b/src/terminal/bidi_row.zig
+new file mode 100644
+index 000000000..7f2629f1f
+--- /dev/null
++++ b/src/terminal/bidi_row.zig
+@@ -0,0 +1,554 @@
++//! Visual order of one terminal row for bidirectional text (UAX #9).
++//!
++//! A row is laid out with an LTR base direction (the terminal line model).
++//! The shaper's runs and the cell map both come from one resolution here, so
++//! glyph order and cell order agree. On top of UAX #9, a few rules for
++//! terminal output (terminal-wg "BiDi in Terminal Emulators", mlterm):
++//!
++//!   - Empty cells count as spaces.
++//!   - A wide character and its spacer tail are one unit: they always get the
++//!     same level, and the head stays on the left in either direction.
++//!   - Box-drawing characters (U+2500 to U+257F) and runs of two or more empty
++//!     cells are separators. They stay in place, and each segment between
++//!     them is resolved as its own LTR paragraph, so a table cell or a
++//!     cursor-placed field reorders on its own: columns never swap, and RTL
++//!     text in one column can't change the direction of the next. Explicit
++//!     embeddings and isolates end at a separator.
++const std = @import("std");
++const Allocator = std.mem.Allocator;
++const itijah = @import("itijah");
++const page = @import("page.zig");
++const Cell = page.Cell;
++
++pub const VisualRun = itijah.VisualRun;
++
++/// Rows are paragraphs anchored LTR. The fast path in resolve relies on this;
++/// it is skipped for any other direction.
++pub const layout_options: itijah.LayoutOptions = .{ .base_dir = .ltr };
++
++/// Buffers reused across rows. One per shaper or other caller.
++pub const Scratch = struct {
++    layout: itijah.VisualLayoutScratch = .{},
++    /// Bidi input, one codepoint per unit (a cell, or a wide head with its tail).
++    units: std.ArrayListUnmanaged(u21) = .empty,
++    /// First cell of each unit, then one past the last cell.
++    unit_cells: std.ArrayListUnmanaged(u32) = .empty,
++    runs: std.ArrayListUnmanaged(VisualRun) = .empty,
++    l_to_v: std.ArrayListUnmanaged(u32) = .empty,
++    v_to_l: std.ArrayListUnmanaged(u32) = .empty,
++
++    pub fn deinit(self: *Scratch, alloc: Allocator) void {
++        self.layout.deinit(alloc);
++        self.units.deinit(alloc);
++        self.unit_cells.deinit(alloc);
++        self.runs.deinit(alloc);
++        self.l_to_v.deinit(alloc);
++        self.v_to_l.deinit(alloc);
++        self.* = undefined;
++    }
++};
++
++/// One row's layout. The slices belong to the Scratch and are valid until the
++/// next resolve with it.
++pub const Row = struct {
++    /// Cells laid out: the row up to its last non-empty cell. Cells from here
++    /// on stay where they are.
++    len: usize,
++
++    /// Visual runs over the cells in [0, len), adjacent LTR runs merged. An
++    /// RTL run's cells are in reverse, wide tails included, so its wide
++    /// heads sit right of their tails there; the shaper draws them from the
++    /// tail's cell, as the map does.
++    runs: []const VisualRun,
++
++    /// Logical to visual cell index and back, for [0, len), with wide heads
++    /// kept left of their tails. Empty when the row has no RTL text and
++    /// visual order is logical order.
++    l_to_v: []const u32,
++    v_to_l: []const u32,
++
++    pub fn isIdentity(self: Row) bool {
++        return self.l_to_v.len == 0;
++    }
++
++    /// The visual column of logical column x.
++    pub fn visualCol(self: Row, x: usize) usize {
++        return if (x < self.l_to_v.len) self.l_to_v[x] else x;
++    }
++
++    /// The logical column drawn at visual column x.
++    pub fn logicalCol(self: Row, x: usize) usize {
++        return if (x < self.v_to_l.len) self.v_to_l[x] else x;
++    }
++
++    /// Whether logical column x is in an RTL run.
++    pub fn isRtl(self: Row, x: usize) bool {
++        if (self.isIdentity()) return false;
++        for (self.runs) |run| {
++            if (x >= run.logical_start and x < run.logicalEnd()) return run.is_rtl;
++        }
++        return false;
++    }
++};
++
++/// Lay out a row's cells in visual order.
++pub fn resolve(alloc: Allocator, scratch: *Scratch, cells: []const Cell) Allocator.Error!Row {
++    // A spacer tail is not empty, so a row never ends between a wide head and its tail.
++    const len = len: {
++        var i = cells.len;
++        while (i > 0) : (i -= 1) {
++            if (!cells[i - 1].isEmpty()) break :len i;
++        }
++        break :len 0;
++    };
++
++    scratch.runs.clearRetainingCapacity();
++    scratch.l_to_v.clearRetainingCapacity();
++    scratch.v_to_l.clearRetainingCapacity();
++    if (len == 0) return .{ .len = 0, .runs = &.{}, .l_to_v = &.{}, .v_to_l = &.{} };
++    const row = cells[0..len];
++
++    // Fast path: with an LTR paragraph and no codepoint that can open an RTL
++    // level, every resolved level is 0 and the visual order is the logical
++    // order, so the whole row is a single LTR run. This skips the bidi pass
++    // for the common case of rows without RTL text.
++    const needs_bidi = needs: {
++        if (layout_options.base_dir != .ltr) break :needs true;
++        for (row) |cell| {
++            if (codepointNeedsBidi(cell.codepoint())) break :needs true;
++        }
++        break :needs false;
++    };
++    if (!needs_bidi) {
++        try scratch.runs.append(alloc, .{
++            .visual_start = 0,
++            .logical_start = 0,
++            .len = @intCast(len),
++            .is_rtl = false,
++        });
++        return .{ .len = len, .runs = scratch.runs.items, .l_to_v = &.{}, .v_to_l = &.{} };
++    }
++
++    return resolveFull(alloc, scratch, row);
++}
++
++/// The bidi pass for a trimmed, non-empty row.
++fn resolveFull(alloc: Allocator, scratch: *Scratch, row: []const Cell) Allocator.Error!Row {
++    const len = row.len;
++
++    // Units: a wide head takes its tail along, so the pair can't split.
++    const units = &scratch.units;
++    const unit_cells = &scratch.unit_cells;
++    units.clearRetainingCapacity();
++    unit_cells.clearRetainingCapacity();
++    try units.ensureTotalCapacity(alloc, len);
++    try unit_cells.ensureTotalCapacity(alloc, len + 1);
++    var x: usize = 0;
++    while (x < len) {
++        unit_cells.appendAssumeCapacity(@intCast(x));
++        units.appendAssumeCapacity(unitCodepoint(row, x));
++        x += if (row[x].wide == .wide and x + 1 < len and row[x + 1].wide == .spacer_tail) 2 else 1;
++    }
++    unit_cells.appendAssumeCapacity(@intCast(len));
++    const uc = unit_cells.items;
++    const n = units.items.len;
++
++    try scratch.l_to_v.resize(alloc, len);
++    try scratch.v_to_l.resize(alloc, len);
++    const l_to_v = scratch.l_to_v.items;
++    const v_to_l = scratch.v_to_l.items;
++    scratch.runs.clearRetainingCapacity();
++
++    // Segments between separators keep their cells; each is laid out alone.
++    var start: usize = 0;
++    while (start < n) {
++        if (units.items[start] == separator) {
++            for (uc[start]..uc[start + 1]) |c| {
++                l_to_v[c] = @intCast(c);
++                v_to_l[c] = @intCast(c);
++            }
++            try appendRun(alloc, &scratch.runs, .{
++                .visual_start = uc[start],
++                .logical_start = uc[start],
++                .len = uc[start + 1] - uc[start],
++                .is_rtl = false,
++            });
++            start += 1;
++            continue;
++        }
++        var end = start + 1;
++        while (end < n and units.items[end] != separator) end += 1;
++
++        const layout = try itijah.resolveVisualLayoutScratch(
++            alloc,
++            &scratch.layout,
++            units.items[start..end],
++            layout_options,
++        );
++
++        // Cell maps: walk the segment's units in visual order and give each
++        // one's cells the next visual columns, head first.
++        var v: u32 = uc[start];
++        for (layout.v_to_l) |lu| {
++            for (uc[start + lu]..uc[start + lu + 1]) |c| {
++                l_to_v[c] = v;
++                v_to_l[v] = @intCast(c);
++                v += 1;
++            }
++        }
++
++        // Unit runs to cell runs. A run's leftmost cell is the head of its
++        // leftmost unit.
++        for (layout.runs) |run| {
++            const first = uc[start + run.logical_start];
++            const last = uc[start + run.logical_start + run.len];
++            try appendRun(alloc, &scratch.runs, .{
++                .visual_start = l_to_v[uc[start + layout.v_to_l[run.visual_start]]],
++                .logical_start = first,
++                .len = last - first,
++                .is_rtl = run.is_rtl,
++            });
++        }
++        start = end;
++    }
++
++    return .{ .len = len, .runs = scratch.runs.items, .l_to_v = l_to_v, .v_to_l = v_to_l };
++}
++
++/// Append a run, merged into the last one when both are LTR and adjacent,
++/// so separators don't split LTR text into more shaping runs.
++fn appendRun(alloc: Allocator, runs: *std.ArrayListUnmanaged(VisualRun), run: VisualRun) Allocator.Error!void {
++    if (runs.items.len > 0) {
++        const last = &runs.items[runs.items.len - 1];
++        if (!last.is_rtl and !run.is_rtl and
++            last.visualEnd() == run.visual_start and
++            last.logicalEnd() == run.logical_start)
++        {
++            last.len += run.len;
++            return;
++        }
++    }
++    try runs.append(alloc, run);
++}
++
++/// Marks a separator unit in Scratch.units. A terminal cell never holds
++/// U+0000 as text: an empty cell has no text, and is sent as a space.
++const separator: u21 = 0;
++
++/// The codepoint the bidi pass sees for the unit starting at cell x, or
++/// `separator`.
++fn unitCodepoint(row: []const Cell, x: usize) u21 {
++    const cell = row[x];
++    if (isBlank(cell)) {
++        // Two or more empty cells in a row are a separator; one is a space.
++        const prev = x > 0 and isBlank(row[x - 1]);
++        const next = x + 1 < row.len and isBlank(row[x + 1]);
++        return if (prev or next) separator else ' ';
++    }
++    const cp = cell.codepoint();
++    if (isBoxDrawing(cp)) return separator;
++    // A spacer head or orphan spacer tail has no text; it reads as a space.
++    return if (cp == 0) ' ' else cp;
++}
++
++fn isBoxDrawing(cp: u21) bool {
++    return cp >= 0x2500 and cp <= 0x257F;
++}
++
++/// A cell that shows no text: an empty cell, or one with only a background.
++fn isBlank(cell: Cell) bool {
++    return !cell.hasText() and cell.wide == .narrow;
++}
++
++/// Whether a codepoint can make a row's bidi levels differ from all-LTR in
++/// an LTR paragraph: strong RTL (R, AL), Arabic numbers (AN), and the
++/// explicit embeddings, overrides and isolates. Every other class resolves
++/// to level 0 there: EN after sos L becomes L (W7), neutrals between L
++/// become L (N1, N2), and separators and trailing whitespace take the
++/// paragraph level (L1).
++pub fn codepointNeedsBidi(cp: u21) bool {
++    // No ASCII codepoint has one of these classes.
++    if (cp < 0x80) return false;
++    return switch (itijah.unicode.bidiClass(cp)) {
++        .right_to_left,
++        .right_to_left_arabic,
++        .arabic_number,
++        .left_to_right_embedding,
++        .left_to_right_override,
++        .right_to_left_embedding,
++        .right_to_left_override,
++        .pop_directional_format,
++        .left_to_right_isolate,
++        .right_to_left_isolate,
++        .first_strong_isolate,
++        .pop_directional_isolate,
++        => true,
++        else => false,
++    };
++}
++
++// Tests
++
++const testing = std.testing;
++
++/// Cells from text, one per codepoint; '_' is an empty cell. Wide
++/// codepoints listed in `wide` get a spacer tail after them.
++fn testRow(buf: []Cell, text: []const u21, wide: []const u21) []Cell {
++    var n: usize = 0;
++    for (text) |cp| {
++        if (cp == '_') {
++            buf[n] = Cell.init(0);
++            n += 1;
++            continue;
++        }
++        buf[n] = Cell.init(cp);
++        if (std.mem.indexOfScalar(u21, wide, cp) != null) {
++            buf[n].wide = .wide;
++            buf[n + 1] = Cell.init(0);
++            buf[n + 1].wide = .spacer_tail;
++            n += 1;
++        }
++        n += 1;
++    }
++    return buf[0..n];
++}
++
++/// The row's text in visual order, spacer tails as '>' and empty cells as '_'.
++fn visualText(buf: []u21, row: Row, cells: []const Cell) []u21 {
++    for (0..row.len) |v| {
++        const cell = cells[row.logicalCol(v)];
++        buf[v] = if (cell.wide == .spacer_tail) '>' else if (isBlank(cell)) '_' else cell.codepoint();
++    }
++    return buf[0..row.len];
++}
++
++fn expectVisual(text: []const u21, wide: []const u21, want: []const u21) !void {
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [64]Cell = undefined;
++    const cells = testRow(&cells_buf, text, wide);
++    const row = try resolve(testing.allocator, &scratch, cells);
++    var out: [64]u21 = undefined;
++    try testing.expectEqualSlices(u21, want, visualText(&out, row, cells));
++    try expectConsistent(row, cells);
++}
++
++/// The maps are inverse permutations, and the runs agree with them except
++/// for the order of a wide head and its tail inside an RTL run.
++fn expectConsistent(row: Row, cells: []const Cell) !void {
++    if (row.isIdentity()) return;
++    try testing.expectEqual(row.len, row.l_to_v.len);
++    for (0..row.len) |l| try testing.expectEqual(l, row.logicalCol(row.visualCol(l)));
++    var covered: usize = 0;
++    for (row.runs) |run| {
++        covered += run.len;
++        for (run.visual_start..run.visualEnd()) |v| {
++            const from_run = itijah.logicalIndexForVisual(run, @intCast(v));
++            const from_map = row.logicalCol(v);
++            if (from_run == from_map) continue;
++            // Only a swapped wide pair may differ.
++            try testing.expect(run.is_rtl);
++            const lo = @min(from_run, from_map);
++            try testing.expectEqual(@as(usize, lo + 1), @max(from_run, from_map));
++            try testing.expectEqual(Cell.Wide.wide, cells[lo].wide);
++        }
++    }
++    try testing.expectEqual(row.len, covered);
++}
++
++const alef = 0x05D0; // א
++const bet = 0x05D1; // ב
++const gimel = 0x05D2; // ג
++const dalet = 0x05D3; // ד
++
++test "bidi row without RTL is the identity" {
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [16]Cell = undefined;
++    const cells = testRow(&cells_buf, &.{ 'l', 's', '_', '_', 0x2502, 0x4E2D, '_' }, &.{0x4E2D});
++    const row = try resolve(testing.allocator, &scratch, cells);
++    try testing.expect(row.isIdentity());
++    try testing.expectEqual(@as(usize, 7), row.len);
++    try testing.expectEqual(@as(usize, 1), row.runs.len);
++    try testing.expect(!row.isRtl(0));
++    try testing.expectEqual(@as(usize, 3), row.visualCol(3));
++    try testing.expectEqual(@as(usize, 20), row.logicalCol(20));
++}
++
++test "bidi row empty row" {
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [4]Cell = undefined;
++    const cells = testRow(&cells_buf, &.{ '_', '_', '_' }, &.{});
++    const row = try resolve(testing.allocator, &scratch, cells);
++    try testing.expectEqual(@as(usize, 0), row.len);
++    try testing.expectEqual(@as(usize, 0), row.runs.len);
++}
++
++test "bidi row mixed line" {
++    // "ls אבג x": the Hebrew word reverses in place.
++    try expectVisual(
++        &.{ 'l', 's', ' ', alef, bet, gimel, ' ', 'x' },
++        &.{},
++        &.{ 'l', 's', ' ', gimel, bet, alef, ' ', 'x' },
++    );
++    // Two Hebrew words with a space reverse as one phrase, digits stay LTR.
++    try expectVisual(
++        &.{ alef, bet, ' ', gimel, dalet, ' ', '1', '2' },
++        &.{},
++        &.{ '1', '2', ' ', dalet, gimel, ' ', bet, alef },
++    );
++}
++
++test "bidi row trailing empty cells stay at the end" {
++    try expectVisual(
++        &.{ alef, bet, '_', '_', '_', 'x' },
++        &.{},
++        &.{ bet, alef, '_', '_', '_', 'x' },
++    );
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [8]Cell = undefined;
++    const cells = testRow(&cells_buf, &.{ alef, bet, '_', '_' }, &.{});
++    const row = try resolve(testing.allocator, &scratch, cells);
++    try testing.expectEqual(@as(usize, 2), row.len);
++    try testing.expectEqual(@as(usize, 3), row.visualCol(3));
++}
++
++test "bidi row table columns don't swap" {
++    // "│ אב │ גד │": without separators the whole row between the bars would
++    // be one RTL run and the two columns would trade places. The padding
++    // spaces stay too.
++    try expectVisual(
++        &.{ 0x2502, ' ', alef, bet, ' ', 0x2502, ' ', gimel, dalet, ' ', 0x2502 },
++        &.{},
++        &.{ 0x2502, ' ', bet, alef, ' ', 0x2502, ' ', dalet, gimel, ' ', 0x2502 },
++    );
++    // Padding left by cursor moves (empty cells) stays as well.
++    try expectVisual(
++        &.{ 0x2502, '_', alef, bet, '_', 0x2502, '_', gimel, dalet, '_', 0x2502 },
++        &.{},
++        &.{ 0x2502, '_', bet, alef, '_', 0x2502, '_', dalet, gimel, '_', 0x2502 },
++    );
++    // A column with no RTL text keeps its direction between two Hebrew
++    // columns: "->" is not reversed.
++    try expectVisual(
++        &.{ 0x2502, alef, bet, 0x2502, '-', '>', 0x2502, gimel, dalet, 0x2502 },
++        &.{},
++        &.{ 0x2502, bet, alef, 0x2502, '-', '>', 0x2502, dalet, gimel, 0x2502 },
++    );
++    // A plain ASCII bar is a neutral, so the columns do swap there; this is
++    // what the separator rule changes.
++    try expectVisual(
++        &.{ alef, bet, ' ', '|', ' ', gimel, dalet },
++        &.{},
++        &.{ dalet, gimel, ' ', '|', ' ', bet, alef },
++    );
++}
++
++test "bidi row two empty cells separate fields, one is a space" {
++    // Fields placed by cursor moves keep their places.
++    try expectVisual(
++        &.{ alef, bet, '_', '_', gimel, dalet },
++        &.{},
++        &.{ bet, alef, '_', '_', dalet, gimel },
++    );
++    // One empty cell joins the words into one RTL phrase.
++    try expectVisual(
++        &.{ alef, bet, '_', gimel, dalet },
++        &.{},
++        &.{ dalet, gimel, '_', bet, alef },
++    );
++}
++
++test "bidi row wide character in RTL keeps its head left" {
++    // A fullwidth "!" (neutral, wide) between Hebrew words takes the RTL level.
++    const bang = 0xFF01;
++    try expectVisual(
++        &.{ alef, bet, bang, gimel, dalet },
++        &.{bang},
++        &.{ dalet, gimel, bang, '>', bet, alef },
++    );
++    // CJK (wide, LTR) between Hebrew words stays put, head first.
++    const zhong = 0x4E2D;
++    try expectVisual(
++        &.{ alef, bet, ' ', zhong, ' ', gimel, dalet },
++        &.{zhong},
++        &.{ bet, alef, ' ', zhong, '>', ' ', dalet, gimel },
++    );
++}
++
++test "bidi row reads only each cell's base codepoint" {
++    // Niqqud and other marks live in their base cell's grapheme, not in a
++    // cell of their own, so a pointed word reverses cell for cell like an
++    // unpointed one (shaped with marks in the shaper tests). Shin, lamed.
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [8]Cell = undefined;
++    const cells = testRow(&cells_buf, &.{ 0x05E9, 0x05DC, ' ', 'a' }, &.{});
++    const row = try resolve(testing.allocator, &scratch, cells);
++    try testing.expectEqual(@as(usize, 1), row.visualCol(0));
++    try testing.expectEqual(@as(usize, 0), row.visualCol(1));
++    try testing.expect(row.isRtl(0));
++    try testing.expect(!row.isRtl(3));
++}
++
++test "bidi row reused scratch after an RTL row" {
++    var scratch: Scratch = .{};
++    defer scratch.deinit(testing.allocator);
++    var cells_buf: [8]Cell = undefined;
++    _ = try resolve(testing.allocator, &scratch, testRow(&cells_buf, &.{ alef, bet, ' ', 'a' }, &.{}));
++    const row = try resolve(testing.allocator, &scratch, testRow(&cells_buf, &.{ 'a', 'b' }, &.{}));
++    try testing.expect(row.isIdentity());
++    try testing.expectEqual(@as(usize, 1), row.runs.len);
++    try testing.expectEqual(@as(u32, 2), row.runs[0].len);
++}
++
++test "bidi row fast path matches the full resolution for rows without RTL" {
++    const alloc = testing.allocator;
++    const rows = [_][]const u21{
++        &.{ 'l', 's', ' ', '-', 'l', 'a' },
++        &.{ 'v', '1', '.', '2', ',', '3', ' ', '+', '4', '%', ' ', '$', '5' },
++        &.{ '1', '2', ' ', '(', 'a', ')', ' ', '[', ']', ' ', 'x' },
++        &.{ 0x09, 'a', 0x1F, 'b', 0x1C, 'c', 0x2029, 'd' },
++        &.{ 'e', 0x0301, ' ', 0x00E9, ' ', 0x00A0, 0x2014, ' ', 0x4E2D, 0x6587 },
++        &.{ 0x1F600, ' ', 0x200D, 0x200E, ' ', 0x2502, 0x2500, 0x2588 },
++        &.{ 'a', '_', '_', 'b', ' ', 0x2502, ' ', 'c', '_', 'd' },
++    };
++
++    // Shared scratch, used first for an RTL row.
++    var scratch: Scratch = .{};
++    defer scratch.deinit(alloc);
++    var cells_buf: [16]Cell = undefined;
++    _ = try resolve(alloc, &scratch, testRow(&cells_buf, &.{ alef, bet, ' ', 'a' }, &.{}));
++
++    for (rows) |text| {
++        for (text) |cp| try testing.expect(!codepointNeedsBidi(cp));
++        const cells = testRow(&cells_buf, text, &.{});
++
++        const fast = try resolve(alloc, &scratch, cells);
++        try testing.expect(fast.isIdentity());
++        try testing.expectEqual(@as(usize, 1), fast.runs.len);
++
++        // The full pass gives the same single LTR run, in place.
++        const full = try resolveFull(alloc, &scratch, cells);
++        try testing.expectEqual(@as(usize, 1), full.runs.len);
++        try testing.expect(!full.runs[0].is_rtl);
++        try testing.expectEqual(@as(u32, 0), full.runs[0].visual_start);
++        try testing.expectEqual(@as(u32, 0), full.runs[0].logical_start);
++        try testing.expectEqual(@as(u32, @intCast(cells.len)), full.runs[0].len);
++        for (0..cells.len) |i| try testing.expectEqual(i, full.visualCol(i));
++    }
++}
++
++test "bidi row fast path is not taken for RTL or explicit codepoints" {
++    // Hebrew, Arabic, Arabic-Indic digit, RLM, ALM, LRE, RLO, PDF, LRI, FSI, PDI.
++    for ([_]u21{
++        0x05D0, 0x0627, 0x0661, 0x200F, 0x061C,
++        0x202A, 0x202E, 0x202C, 0x2066, 0x2068,
++        0x2069,
++    }) |cp| try testing.expect(codepointNeedsBidi(cp));
++
++    for ([_]u21{ 'a', '1', ' ', '.', 0x00E9, 0x0301, 0x4E2D, 0x1F600, 0x2502 }) |cp|
++        try testing.expect(!codepointNeedsBidi(cp));
++}
+diff --git a/src/terminal/main.zig b/src/terminal/main.zig
+index 260fef19b..1a6f708ea 100644
+--- a/src/terminal/main.zig
++++ b/src/terminal/main.zig
+@@ -6,6 +6,7 @@ const render = @import("render.zig");
+ const stream_terminal = @import("stream_terminal.zig");
+ const style = @import("style.zig");
+ pub const apc = @import("apc.zig");
++pub const bidi_row = @import("bidi_row.zig");
+ pub const dcs = @import("dcs.zig");
+ pub const osc = @import("osc.zig");
+ pub const point = @import("point.zig");

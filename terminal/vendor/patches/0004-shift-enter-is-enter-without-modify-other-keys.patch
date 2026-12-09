@@ -1,0 +1,53 @@
+diff --git a/src/input/function_keys.zig b/src/input/function_keys.zig
+index eb716d90e..519aa200d 100644
+--- a/src/input/function_keys.zig
++++ b/src/input/function_keys.zig
+@@ -212,7 +212,14 @@ pub const keys = keys: {
+     });
+ 
+     result.set(.enter, &.{
+-        .{ .mods = .{ .shift = true }, .sequence = "\x1b[27;2;13~" },
++        // Shift+Enter is a plain Enter unless a program asked for
++        // modifyOtherKeys state 2, as in Terminal.app, iTerm2 and xterm's
++        // default: a shell line editor that never asked for the CSI 27 form
++        // would print it as text. Programs that want Shift+Enter told apart
++        // ask for it (state 2 here, or the Kitty keyboard protocol, which
++        // is encoded before this table).
++        .{ .mods = .{ .shift = true }, .modify_other_keys = .set_other, .sequence = "\x1b[27;2;13~" },
++        .{ .mods = .{ .shift = true }, .sequence = "\r" },
+ 
+         // Modify Keys Normal
+         .{ .mods = .{ .alt = true }, .modify_other_keys = .set, .sequence = "\x1b\r" },
+diff --git a/src/input/key_encode.zig b/src/input/key_encode.zig
+index b3318f568..feb1ded57 100644
+--- a/src/input/key_encode.zig
++++ b/src/input/key_encode.zig
+@@ -2046,6 +2046,28 @@ test "legacy: enter with utf8 (dead key state)" {
+     try testing.expectEqualStrings("A", writer.buffered());
+ }
+ 
++test "legacy: shift+enter is enter without modify other keys" {
++    var buf: [128]u8 = undefined;
++    var writer: std.Io.Writer = .fixed(&buf);
++    try legacy(&writer, .{
++        .key = .enter,
++        .mods = .{ .shift = true },
++        .utf8 = "\r",
++    }, .{});
++    try testing.expectEqualStrings("\r", writer.buffered());
++}
++
++test "legacy: shift+enter with modify other keys state 2" {
++    var buf: [128]u8 = undefined;
++    var writer: std.Io.Writer = .fixed(&buf);
++    try legacy(&writer, .{
++        .key = .enter,
++        .mods = .{ .shift = true },
++        .utf8 = "\r",
++    }, .{ .modify_other_keys_state_2 = true });
++    try testing.expectEqualStrings("\x1b[27;2;13~", writer.buffered());
++}
++
+ test "legacy: esc with utf8 (dead key state)" {
+     var buf: [128]u8 = undefined;
+     var writer: std.Io.Writer = .fixed(&buf);

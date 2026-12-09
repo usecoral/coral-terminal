@@ -1,0 +1,27 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/permissions/requestApproval",
+    "id": 0,
+    "params": {
+      "threadId": "01a1737b-58dd-7eb2-ba6d-906330ff5a80",
+      "turnId": "01a1737b-5983-7733-a72e-9bcdab70839a",
+      "itemId": "exec-bd67f3b2-9042-431e-9d03-0bb3dd3e8232",
+      "environmentId": "local",
+      "startedAtMs": 1792938839149,
+      "cwd": "/tmp/work",
+      "reason": "May I enable network access so I can run the requested `curl -sI https://example.com` check?",
+      "permissions": {
+        "network": {
+          "enabled": true
+        },
+        "fileSystem": null
+      }
+    }
+  },
+  "note": "request_permissions asking for network only (features.request_permissions_tool=true). Declined with {permissions:{}}; nothing ran."
+}

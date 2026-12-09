@@ -1,0 +1,9 @@
+{
+  "id": "coral-tab-strip",
+  "name": "Tab strip",
+  "kind": "mod",
+  "version": "1.0.0",
+  "api": 1,
+  "slots": ["tabbar"],
+  "powers": { "reads": ["workspace"] }
+}

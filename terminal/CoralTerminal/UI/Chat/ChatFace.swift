@@ -1,0 +1,318 @@
+import CoralKit
+import SwiftUI
+
+/// An agent tab's Chat face (screens 18 and 20): Coral's own view of the conversation, the same for every
+/// agent. It shows the session file; on a live tab (T5.1) the message box below sends into the agent.
+struct ChatFace: View {
+    let tab: TabItem
+    let session: ChatSession
+
+    @State private var width: CGFloat = 660
+    @State private var viewport: CGFloat = 0
+    @State private var atBottom = true
+    /// The column's frame in the scroll view, last measured: its top moves only when the reader (or a scroll to the
+    /// end) scrolls, its height only when entries come or go.
+    @State private var column: CGRect?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let bottomID = "chat-bottom"
+    /// How close to the end still counts as being at it.
+    private static let bottomSlack: CGFloat = 32
+
+    /// What the face shows. A start task is the transcript's first message already (T5.16), so the file's own
+    /// entries arrive in the same scroll view and nothing above them moves.
+    private enum Shown: Equatable {
+        case loading, starting, empty, transcript
+    }
+
+    private var shown: Shown {
+        if session.state == .loaded || session.startTask != nil { return .transcript }
+        if session.agentStarting { return .starting }
+        return session.state == .loading ? .loading : .empty
+    }
+
+    var body: some View {
+        ZStack {
+            switch shown {
+            case .loading:
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            case .starting:
+                // No task to show: a quiet line until the agent is ready, never "Nothing here yet" before.
+                NowLine(now: nil, starting: ChatTranscript.startingLine(tab))
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            case .empty:
+                ChatEmpty(tab: tab, live: session.live)
+                    .transition(.opacity)
+            case .transcript:
+                transcript
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.standard, value: shown)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // Initial too: the status may have changed while another tab was open.
+        .onChange(of: tab.status, initial: true) { _, status in session.setWorking(status == .working) }
+        // Checks the file every 2 s while this face shows; leaving the face or the tab cancels it.
+        .task(id: session.file) {
+            // At once first: the agent may have written its file while this face was hidden (a message typed in
+            // its Terminal face), so it never shows "Nothing here yet" for one check's wait.
+            await session.refreshIfChanged()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { break }
+                await session.refreshIfChanged()
+            }
+        }
+        // While the agent starts: looks every 250 ms whether it has drawn its screen (T5.16).
+        .task(id: session.agentStarting) {
+            // At once too: the agent may have drawn while this face was hidden.
+            session.checkStarting()
+            while session.agentStarting, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { break }
+                session.checkStarting()
+            }
+        }
+    }
+
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    ChatTranscript(tab: tab, session: session)
+                        .environment(\.chatColumnWidth, ChatTranscript.columnWidth(paneWidth: width))
+                    Color.clear
+                        .frame(height: 1)
+                        .id(Self.bottomID)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("chat")) } action: { measured($0) }
+            }
+            .coordinateSpace(name: "chat")
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                viewport = $0
+                if let column { checkBottom(column) }
+            }
+            .onAppear { scrollToEnd(proxy, animated: false) }
+            .onChange(of: session.revision) { follow(proxy) }
+            // All code's "show in chat": the entry comes to the middle of the view.
+            .onChange(of: session.revealRequest?.serial) {
+                guard let id = session.revealRequest?.id else { return }
+                if reduceMotion {
+                    proxy.scrollTo(id, anchor: .center)
+                } else {
+                    withAnimation(Motion.standard) { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+            // The reader's own message went in: show the end, and keep following it as the reply comes.
+            .onChange(of: session.endRequests) {
+                atBottom = true
+                session.clearAppended()
+                scrollToEnd(proxy, animated: true)
+            }
+            .overlay(alignment: .bottom) {
+                if session.appended > 0 && !atBottom {
+                    NewPill(count: session.appended) {
+                        scrollToEnd(proxy, animated: true)
+                        session.clearAppended()
+                    }
+                    .padding(.bottom, 12)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.standard, value: session.appended > 0 && !atBottom)
+        }
+    }
+
+    /// Only a scroll (the column's top moved) or a new viewport decides whether the reader is at the end. A column
+    /// that just grew keeps the answer from before, so `follow` still sees a reader who was at the end as there.
+    private func measured(_ frame: CGRect) {
+        // A shorter column (a queued line or the live line left) may bring the end into view without a scroll.
+        let scrolled = column.map { $0.minY != frame.minY || frame.height < $0.height } ?? true
+        column = frame
+        if scrolled { checkBottom(frame) }
+    }
+
+    private func checkBottom(_ frame: CGRect) {
+        let bottom = frame.maxY <= viewport + Self.bottomSlack
+        if bottom != atBottom { atBottom = bottom }
+        if bottom { session.clearAppended() }
+    }
+
+    /// After a change: a new page starts at the end; older entries keep what's on screen in place; new ones
+    /// follow the end only when the reader is already there.
+    private func follow(_ proxy: ScrollViewProxy) {
+        switch session.change {
+        case .reset:
+            scrollToEnd(proxy, animated: false)
+        case .prepended(let anchor):
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { proxy.scrollTo(anchor, anchor: .top) }
+        case .updated:
+            if atBottom {
+                scrollToEnd(proxy, animated: true)
+                session.clearAppended()
+            }
+        }
+    }
+
+    private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
+        // After this pass's layout, so the end is where it will be.
+        DispatchQueue.main.async {
+            if animated && !reduceMotion {
+                withAnimation(Motion.standard) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+            } else {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+            }
+        }
+    }
+}
+
+/// The conversation's column: "Show earlier", the entries 16 apart, and the "Writing" line while it works.
+/// Centered, 640 wide, shrinking with the pane down to a 24pt margin each side; every word selectable.
+struct ChatTranscript: View {
+    let tab: TabItem
+    let session: ChatSession
+
+    static let margin: CGFloat = 24
+    static let maxColumn: CGFloat = 640
+
+    static func columnWidth(paneWidth: CGFloat) -> CGFloat {
+        max(200, min(maxColumn, paneWidth - margin * 2))
+    }
+
+    /// "Starting Codex…" while the agent draws its first screen (T5.16).
+    static func startingLine(_ tab: TabItem) -> String {
+        "Starting \(tab.kind.displayName)…"
+    }
+
+    var body: some View {
+        // Until the file has entries, a just-started tab's task is the first message (T5.16).
+        let items = session.items.isEmpty ? session.startTask.map { [$0] } ?? [] : session.items
+        let working = tab.status == .working
+        let starting = session.agentStarting
+        let live = working ? Self.liveSteps(items) : nil
+        VStack(alignment: .leading, spacing: 16) {
+            if session.hasOlder {
+                ShowEarlier(loading: session.loadingOlder) { session.loadOlder() }
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            }
+            ForEach(items) { item in
+                ChatEntryView(item: item, live: item.id == live)
+                    .id(item.id)
+                    // The start task and the file's copy of it look the same: one swaps for the other in place.
+                    .transition(item.id == ChatSession.startTaskID || item.id == session.startTaskTakenBy
+                        ? .identity : .opacity)
+            }
+            // Right under the newest message, where the eye is: "Thinking" from the send until the agent writes.
+            if working || session.awaiting || starting {
+                NowLine(now: working ? session.now : nil, starting: starting ? Self.startingLine(tab) : nil)
+                    .transition(.opacity)
+            }
+            // Sent while it works, not read yet: under the live line, as Claude Code and Codex show their queue.
+            ForEach(session.queued) { message in
+                QueuedBubble(text: message.text)
+                    .transition(.opacity)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: Self.maxColumn, alignment: .leading)
+        .padding(.horizontal, Self.margin)
+        .padding(.top, 20)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The newest steps of a turn still going: steps with no turn end or failure after them.
+    static func liveSteps(_ items: [ChatItem]) -> String? {
+        for item in items.reversed() {
+            switch item.entry.kind {
+            case .steps: return item.id
+            case .turnEnd, .failure: return nil
+            default: continue
+            }
+        }
+        return nil
+    }
+}
+
+/// "Show earlier" at the top when the session has more before the first entry.
+private struct ShowEarlier: View {
+    let loading: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if loading {
+                    ProgressView().controlSize(.mini)
+                        .transition(.opacity)
+                }
+                Text("Show earlier")
+                    .font(TypeScale.chip)
+                    .foregroundStyle(hovering ? Theme.textPrimary : Theme.textSecondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Theme.overlay(hovering ? 0.08 : 0.05), in: .capsule)
+            .overlay(Capsule().strokeBorder(Theme.hairline(0.06), lineWidth: 1))
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle())
+        .disabled(loading)
+        .onHover { over in withAnimation(Motion.hover) { hovering = over } }
+        .animation(Motion.standard, value: loading)
+    }
+}
+
+/// "↓ 3 new": entries arrived while you read further up. Your place is kept until you ask.
+private struct NewPill: View {
+    let count: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("↓ \(count) new")
+                .font(TypeScale.chip)
+                .foregroundStyle(Theme.textPrimary)
+                .contentTransition(.numericText())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.card, in: .capsule)
+                .overlay(Capsule().strokeBorder(Theme.cardHairline, lineWidth: 1))
+                .shadow(color: Theme.cardShadow, radius: 10, y: 4)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle())
+        .animation(Motion.standard, value: count)
+    }
+}
+
+/// No session to show: the agent hasn't started one, its file is gone, or it's an agent Chat can't read yet.
+/// `live`: a started tab (T5.1) whose agent has no messages yet; the box below sends the first one. An empty state
+/// block (`coral/empty-state`).
+struct ChatEmpty: View {
+    let tab: TabItem
+    let live: Bool
+
+    var body: some View {
+        EmptyStateBlock(title: live ? "Nothing here yet" : "No session yet", line: line)
+    }
+
+    private var line: String {
+        if live { return "Send \(tab.agentName) a message." }
+        return ChatLive.kinds.contains(tab.kind)
+            ? "Its messages show here once it starts."
+            : "Chat for \(tab.kind.displayName) comes in a later build."
+    }
+}

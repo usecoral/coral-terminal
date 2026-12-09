@@ -1,0 +1,20 @@
+{
+  "card": "A2",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/fileChange/requestApproval",
+    "id": 0,
+    "params": {
+      "threadId": "01a17389-3526-7193-8eed-5c9d9fd889f9",
+      "turnId": "01a17389-35b7-7cc3-84c2-cf5a7577b8d2",
+      "itemId": "exec-609c7dcb-1c3c-4a77-8110-117b3b12e487",
+      "startedAtMs": 1792939737346,
+      "reason": null,
+      "grantRoot": null
+    }
+  },
+  "note": "Carries no diff (reason and grantRoot null here): the diff is on the fileChange item from item/started with the same itemId (A2-codex-item.started-fileChange.json)."
+}

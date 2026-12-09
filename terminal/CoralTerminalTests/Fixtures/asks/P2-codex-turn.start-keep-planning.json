@@ -1,0 +1,30 @@
+{
+  "card": "P2",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server client request",
+  "payload": {
+    "id": 4,
+    "method": "turn/start",
+    "params": {
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "input": [
+        {
+          "type": "text",
+          "text": "Also put a second line 'world' in the file."
+        }
+      ],
+      "effort": "low",
+      "collaborationMode": {
+        "mode": "plan",
+        "settings": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "low",
+          "developer_instructions": null
+        }
+      }
+    }
+  },
+  "note": "Verified live: keep planning with a note is a new turn in mode 'plan' whose text is the note (Codex TUI: 'No, stay in Plan mode', then the user types). The model answered with an agentMessage and no new plan item this time (P2-codex-turn.completed-keep-planning.json), so a card must not wait for a plan item after a note."
+}

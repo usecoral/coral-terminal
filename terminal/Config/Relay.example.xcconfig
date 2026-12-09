@@ -1,0 +1,6 @@
+// Copy to Relay.local.xcconfig in this folder (git-ignored) to send crash reports to your own relay.
+// Both values ship inside the app; they are not secrets. Never put a secret key here.
+
+// Host only, without https:// (xcconfig treats // as a comment).
+CORAL_RELAY_HOST = your-project-ref.supabase.co
+CORAL_RELAY_KEY = sb_publishable_xxxxxxxxxxxxxxxx

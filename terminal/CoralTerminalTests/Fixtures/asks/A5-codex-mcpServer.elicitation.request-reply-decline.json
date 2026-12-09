@@ -1,0 +1,13 @@
+{
+  "card": "A5",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server reply",
+  "payload": {
+    "id": 3,
+    "result": {
+      "action": "decline"
+    }
+  }
+}

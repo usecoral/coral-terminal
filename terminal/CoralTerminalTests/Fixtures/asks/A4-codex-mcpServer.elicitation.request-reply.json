@@ -1,0 +1,15 @@
+{
+  "card": "A4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server reply",
+  "payload": {
+    "id": 0,
+    "result": {
+      "action": "accept",
+      "content": {}
+    }
+  },
+  "note": "Verified live: accept with empty content ran the tool."
+}

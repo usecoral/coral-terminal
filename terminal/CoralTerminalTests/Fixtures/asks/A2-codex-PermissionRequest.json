@@ -1,0 +1,21 @@
+{
+  "card": "A2",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17389-3526-7193-8eed-5c9d9fd889f9",
+    "turn_id": "01a17389-35b7-7cc3-84c2-cf5a7577b8d2",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PermissionRequest",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "apply_patch",
+    "tool_input": {
+      "command": "*** Begin Patch\n*** Add File: README.md\n+# Demo\n+hello\n*** End Patch"
+    }
+  },
+  "note": "tool_name apply_patch; tool_input.command is the whole patch text (*** Begin Patch ... *** End Patch)."
+}

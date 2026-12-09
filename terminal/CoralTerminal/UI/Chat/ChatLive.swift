@@ -1,0 +1,207 @@
+import Foundation
+import TerminalKit
+
+/// T5.1 and T5.8: when a tab the start card started gets Chat, and when its agent is ready for a message. Pure, so
+/// tests pin the rules.
+enum ChatLive {
+    /// The agents Chat reads and sends to.
+    static let kinds: Set<AgentKind> = [.claudeCode, .codex, .antigravity]
+
+    /// A started tab of one of `kinds`, while the session host takes messages for agents (`linked`, protocol v5).
+    /// Others keep their Terminal face only: Chat can't read their sessions or send to them yet.
+    static func allows(_ launch: TabLaunch, linked: Bool) -> Bool {
+        linked && launch.state == .started && kinds.contains(launch.kind) && !launch.isSample
+    }
+
+    /// The agent the session host checks for before it types (`AgentTypeRequest.agent`). nil for a kind Chat can't
+    /// send to.
+    static func hookAgent(_ kind: AgentKind) -> HookAgent? {
+        switch kind {
+        case .claudeCode: .claudeCode
+        case .codex: .codex
+        case .antigravity: .antigravity
+        default: nil
+        }
+    }
+
+    /// Whether the agent can take a message now (`claudeReady`, `codexReady`, `antigravityReady`). `started`: the
+    /// host heard a hook from the tab.
+    static func ready(_ kind: AgentKind, screen: String, started: Bool) -> Bool {
+        switch kind {
+        case .claudeCode: claudeReady(screen, started: started)
+        case .codex: codexReady(screen)
+        case .antigravity: antigravityReady(screen)
+        default: false
+        }
+    }
+
+    /// Whether the agent's footer says a turn is under way: Claude Code and Codex "esc to interrupt", agy "esc to
+    /// cancel", or agy holding queued messages.
+    static func working(_ kind: AgentKind, screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        if kind == .antigravity { return antigravityBusyMarks.contains(where: bottom.contains) }
+        return bottom.lowercased().contains("esc to interrupt")
+    }
+
+    /// agy's footer under its prompt box (idle, working, a mode hint), as Antigravity CLI 1.5 draws it.
+    static let antigravityPromptMarks = ["? for shortcuts", "esc to cancel", "shift+tab to cycle",
+                                         "Press up to edit queued messages"]
+    /// agy's footer while a turn runs, or while messages wait in its queue.
+    static let antigravityBusyMarks = ["esc to cancel", "Press up to edit queued messages"]
+    /// The key hint row agy draws under a list in its prompt's place: folder trust ("↑/↓ Navigate · enter
+    /// Confirm"), a question ("· enter Select · esc Skip") and a permission ("· f full diff"). Keys typed into one are
+    /// taken as picks (seen 2026-12-08: a message typed over an edit prompt approved the edit).
+    static let antigravityListMarks = ["↑/↓ Navigate", "enter Select", "enter Confirm", "esc Skip"]
+
+    /// Whether agy can take a message: idle, no list in its prompt's place, and its prompt box drawn (a "> " row
+    /// between two rules). Before the box shows, agy may drop what comes. While a turn runs agy would queue a message
+    /// (seen 2026-12-08), but it can open a permission list at any moment of a turn, between this check and the
+    /// host's write, and the message's Return would then pick the list's first row ("Yes, accept this change"). Idle,
+    /// agy opens no list of its own, so a message only goes in then.
+    static func antigravityReady(_ screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        guard !antigravityListMarks.contains(where: bottom.contains),
+              !antigravityBusyMarks.contains(where: bottom.contains) else { return false }
+        return antigravityPromptRow(rows(bottom), closed: false) != nil
+    }
+
+    /// The index of agy's prompt row in `rows`: the last row starting with ">" with a rule right above it, and with
+    /// `closed`, right below it too (a draft of more lines pushes that rule down). A list's pointer ("> 1. Red") has
+    /// no rule right above it, and a draft's own "> quote" line none either.
+    static func antigravityPromptRow(_ rows: [String], closed: Bool = true) -> Int? {
+        guard let at = rows.indices.last(where: { $0 > 0 && rows[$0].hasPrefix(">") && isBorder(rows[$0 - 1]) })
+        else { return nil }
+        if closed { guard at + 1 < rows.count, isBorder(rows[at + 1]) else { return nil } }
+        return at
+    }
+
+    /// agy's hint in an empty prompt: "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", "Plan
+    /// mode: research & plan only (shift+tab to cycle)".
+    static func isAntigravityHint(_ text: String) -> Bool {
+        text.wholeMatch(of: #/[A-Z][A-Za-z]* mode: .+ \(shift\+tab to cycle\)/#) != nil
+    }
+
+    /// The screen's rows, trimmed, with Claude Code's side borders taken off.
+    private static func rows(_ bottom: String) -> [String] {
+        bottom.split(separator: "\n").map { line -> String in
+            var row = line.trimmingCharacters(in: .whitespaces)
+            // Claude Code draws its box with side borders on some versions.
+            if row.hasPrefix("│") { row.removeFirst() }
+            if row.hasSuffix("│") { row.removeLast() }
+            return row.trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    /// Whether Claude Code's prompt box is on `screen` (its viewport text), so a message sent now isn't lost. T0.9
+    /// found that input sent before Claude Code draws its prompt box is silently lost; the box shows 0.6 to 1.8 s
+    /// after start; while a turn is busy, a message goes into Claude's own queue. A dialog with "Enter to confirm"
+    /// (folder trust, for one) would take the message as its answer, so it counts as not ready. Its footer markers
+    /// say so at once; with none (a footer hidden or changed), `started` does: the host heard a hook from the tab,
+    /// so Claude Code is past startup and its prompt box is drawn.
+    static func claudeReady(_ screen: String, started: Bool) -> Bool {
+        let bottom = bottomLines(screen)
+        guard !claudeDialogMarks.contains(where: bottom.contains) else { return false }
+        return started || claudePromptMarks.contains(where: bottom.contains)
+    }
+
+    /// Claude Code's footer under its prompt box, and the hint of a dialog drawn in its place.
+    static let claudePromptMarks = ["? for shortcuts", "esc to interrupt", "shift+tab to cycle"]
+    static let claudeDialogMarks = ["Enter to confirm", "Esc to cancel"]
+    /// Codex's composer, and the hints of a list it draws in its place (T0.9).
+    static let codexPromptMarks = ["context left", "Ask Codex", "? for shortcuts", "esc to interrupt"]
+    static let codexListMarks = ["Yes, proceed", "tell Codex what to do differently", "enter select", "enter continue",
+                                 "enter confirm", "esc back", "esc quit", "esc save"]
+
+    /// Whether the agent has drawn its own screen (T5.16): its prompt box, or a dialog in its place, is on `screen`.
+    /// `hooked`: the host heard a hook from the tab, so the agent is past startup. Until then Chat says it's starting.
+    static func agentShowing(_ kind: AgentKind, screen: String, hooked: Bool) -> Bool {
+        guard !hooked else { return true }
+        let bottom = bottomLines(screen)
+        let marks = switch kind {
+        case .codex: codexPromptMarks + codexListMarks
+        case .antigravity: antigravityPromptMarks + antigravityListMarks
+        default: claudePromptMarks + claudeDialogMarks
+        }
+        return marks.contains(where: bottom.contains)
+    }
+
+    /// The message box after a message that didn't go out comes back: in front of anything typed since, a blank line
+    /// apart, so nothing is lost.
+    static func restored(_ failed: String, into current: String) -> String {
+        current.isEmpty ? failed : failed + "\n\n" + current
+    }
+
+    /// Whether Codex can take a message now. Its composer keeps what comes early, but a list it draws in its place (an
+    /// approval, `/model`, folder trust) takes Return as a pick: the message would answer it, an approval with Yes.
+    /// T0.9: such a list ends in a key hint line ("enter … · esc …").
+    static func codexReady(_ screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        return !codexListMarks.contains(where: bottom.contains)
+    }
+
+    /// Whether the agent's prompt row is drawn and empty, so a message typed now (with its Return) can't send what the
+    /// person was half way through typing there (I3, a mod's send). A positive match only, and never while the agent
+    /// works ("esc to interrupt" in its footer):
+    /// - Claude Code: a "> " (or "❯ ") row with nothing after it but its own "Try "…"" hint, with the box's border
+    ///   right above and right below it (`isBorder`), so neither a draft's other lines nor a pointer under the box count.
+    /// - Codex: a "› " row with nothing or one of its own hints, the first row of its composer, followed only by its
+    ///   footer.
+    /// Anything else (text in the row, a list, a dialog, no row at all) is not empty.
+    /// - agy: its prompt row (`antigravityPromptRow`) with nothing or its mode hint, no list, nothing queued.
+    static func inputEmpty(_ kind: AgentKind, screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        guard !working(kind, screen: screen) else { return false }
+        let rows = rows(bottom)
+        if kind == .antigravity {
+            guard !antigravityListMarks.contains(where: bottom.contains), let at = antigravityPromptRow(rows)
+            else { return false }
+            let rest = rows[at].dropFirst().trimmingCharacters(in: .whitespaces)
+            return rest.isEmpty || isAntigravityHint(rest)
+        }
+        let marks: [Character] = kind == .codex ? ["›"] : [">", "❯"]
+        guard let at = rows.lastIndex(where: { $0.first.map(marks.contains) == true }) else { return false }
+        let rest = rows[at].dropFirst().trimmingCharacters(in: .whitespaces)
+        // A numbered list's pointer ("❯ 1. Yes") is a list, not the prompt.
+        if rest.first?.isNumber == true { return false }
+        let below = at + 1 < rows.count ? rows[at + 1] : nil
+        if kind == .codex {
+            guard rest.isEmpty || codexHints.contains(rest) else { return false }
+            // Nothing of a draft under it: the footer, or the screen's end.
+            return below.map(isCodexFooter) ?? true
+        }
+        guard rest.isEmpty || (rest.hasPrefix("Try \"") && rest.hasSuffix("\"") && rest.count > 6) else { return false }
+        guard at > 0, isBorder(rows[at - 1]), let below, isBorder(below) else { return false }
+        return true
+    }
+
+    /// A line of Claude Code's input box border: box-drawing characters only ("────", "╭───╮", "╰───╯").
+    static func isBorder(_ row: String) -> Bool {
+        row.count >= 3 && row.unicodeScalars.allSatisfy { (0x2500...0x257F).contains($0.value) }
+    }
+
+    /// Codex's footer under its composer, by its shape: "100% context left" (after the model's name or not), or one of
+    /// its known hint rows. A row of a draft ("remember to send the invoice") is none of these.
+    static func isCodexFooter(_ row: String) -> Bool {
+        if row.wholeMatch(of: /(?:[A-Za-z0-9._\-]+ · )?\d{1,3}% context left/) != nil { return true }
+        return codexFooterRows.contains(row) || row.hasPrefix("⏎ send ")
+    }
+
+    static let codexFooterRows: Set<String> = ["? for shortcuts", "⏎ send"]
+
+    /// The hints Codex shows in an empty composer (Hypothesis: the list in its source as of 2026-11; a hint not here
+    /// counts as text, so the send waits).
+    static let codexHints: Set<String> = [
+        "Ask Codex to do anything", "Explain this codebase", "Summarize recent commits", "Implement {feature}",
+        "Find and fix a bug in @filename", "Write tests for @filename", "Improve documentation in @filename",
+        "Run /review on my current changes", "Use /skills to list available skills",
+    ]
+
+    /// The last `count` lines that hold anything: where the agent draws its prompt box or a list in its place. Older
+    /// output higher up (an approval already answered) doesn't count.
+    static func bottomLines(_ screen: String, count: Int = 14) -> String {
+        screen.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .suffix(count)
+            .joined(separator: "\n")
+    }
+}

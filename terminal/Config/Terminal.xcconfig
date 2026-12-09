@@ -1,0 +1,10 @@
+// Build settings for the Coral Terminal app. Crash reports (T8.3) go to Coral's relay, whose host and publishable key
+// are read from a git-ignored Config/Relay.local.xcconfig (copy Config/Relay.example.xcconfig to make it). In Coral's
+// own monorepo, Coral Island's file is read first, so one file serves both apps. Without either, the crash ask says
+// sending isn't set up, and tools/release.sh refuses to ship. Builds by anyone else need neither.
+CORAL_RELAY_HOST =
+CORAL_RELAY_KEY =
+
+// Last, so the local files set the two above; this folder's own file wins.
+#include? "../../app/Config/Relay.local.xcconfig"
+#include? "Relay.local.xcconfig"
