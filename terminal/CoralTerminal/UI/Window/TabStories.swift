@@ -116,18 +116,14 @@ enum StoryWords {
         return about
     }
 
-    /// The hover card's story line. "Where it stopped, yesterday 18:40: the badge renders on web. Waiting for you."
-    /// With nothing read for the tab, the sample's words (a sample row, a shell).
-    static func hover(_ tab: TabItem, story: SessionStory?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard tab.isAgent, let story, story.last != nil || story.about != nil else {
-            var text = "Where it stopped, \(tab.lastSeen): \(tab.last)"
-            if let next = tab.next { text += " Next: \(next)." }
-            return text
-        }
-        let state = stateLine(tab.status)
-        guard let last = story.last else { return state ?? "Nothing said yet." }
-        let when = story.lastAt.map { " " + self.when($0, now: now, calendar: calendar) } ?? ""
-        return ["Where it stopped,\(when): \(lowercasedLead(last))", state].compactMap { $0 }.joined(separator: " ")
+    /// The hover card's words: only what a waiting agent asks, since that changes what you do next. Its open ask's
+    /// summary ("Run rm -rf build"), else its last message (a question asked in prose), else the sample's words.
+    /// Nil for any other tab: its last message is one click away, and the card's facts say what it did.
+    static func hover(_ tab: TabItem, story: SessionStory?, ask: String? = nil) -> String? {
+        guard tab.isAgent, tab.status == .needsYou else { return nil }
+        return [ask, story?.last, tab.last]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     /// Restore's Last: the sentence plus the state. "asked to run rm -rf src/, still waiting for you",
@@ -148,15 +144,6 @@ enum StoryWords {
         }
         let parts = [sentence, state].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: ", ") + "."
-    }
-
-    /// "Waiting for you." for an agent that needs you, "Working now." for one at work.
-    static func stateLine(_ status: AgentStatus) -> String? {
-        switch status {
-        case .needsYou: "Waiting for you."
-        case .working: "Working now."
-        case .done, .idle: nil
-        }
     }
 
     /// "just now", "today 9:38", "yesterday 18:40", "Monday 16:05" within the week, else "12 Nov".

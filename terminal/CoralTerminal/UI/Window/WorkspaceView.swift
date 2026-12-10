@@ -820,7 +820,9 @@ struct WorkspaceView: View {
             HoverCard(tab: tab, project: model.projects.first { $0.id == tab.projectID },
                       story: ui.stories.stories[tab.id],
                       started: StartedRows.hover(tab, tabs: model.tabs, seen: StartedLog.shared.seen[tab.id],
-                                                 remembered: StartedLog.shared.leadNames[tab.id], now: Date())) {
+                                                 remembered: StartedLog.shared.leadNames[tab.id], now: Date()),
+                      ask: model.ask(for: tab.id)?.content.summary,
+                      changes: ui.changes(for: tab)?.session.sets[.thisTurn]) {
                 ui.hideCard()
                 ui.hideHome()
                 actions.perform(.tabFocus(tab.id))

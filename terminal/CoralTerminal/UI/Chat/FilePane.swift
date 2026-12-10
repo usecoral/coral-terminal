@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import ImageIO
 import Observation
 import PDFKit
@@ -374,6 +375,12 @@ final class FileDoc {
         }
         return type.conforms(to: .pdf) || type.conforms(to: .audiovisualContent)
     }
+    /// Video or audio: played in the pane with AVKit's own controls, not Quick Look.
+    var isMedia: Bool {
+        let ext = (path as NSString).pathExtension.lowercased()
+        guard Self.isPreviewType(path), let type = UTType(filenameExtension: ext) else { return false }
+        return type.conforms(to: .audiovisualContent)
+    }
     /// Safe to hand to its own app: a picture, PDF, video or audio by its extension. Anything else (a program, a
     /// script with no extension) is only ever revealed in Finder, never run.
     var opensInOwnApp: Bool { isImage || Self.isPreviewType(path) }
@@ -678,6 +685,10 @@ struct FilePane: View {
         if doc.state == .loaded, let image = doc.image {
             FileImage(image: image, name: doc.name)
                 .transition(.opacity)
+        } else if doc.state == .loaded, doc.binary, doc.isMedia {
+            FileMedia(url: URL(filePath: doc.path), modified: doc.modified)
+                .transition(.opacity)
+                .accessibilityLabel(doc.name)
         } else if doc.state == .loaded, doc.binary {
             FilePreview(url: URL(filePath: doc.path), modified: doc.modified)
                 .transition(.opacity)
@@ -825,8 +836,8 @@ struct FilePane: View {
     }
 }
 
-/// Any other file on the right, as Quick Look draws it (Finder's space bar): a PDF's pages, a video with its
-/// controls, an Office file; for what it can't draw, the file's icon and size. Drawn again when the file changes.
+/// Any other file on the right, as Quick Look draws it (Finder's space bar): a PDF's pages, an Office file; for
+/// what it can't draw, the file's icon and size. Drawn again when the file changes.
 private struct FilePreview: NSViewRepresentable {
     let url: URL
     let modified: Date?
@@ -858,6 +869,50 @@ private struct FilePreview: NSViewRepresentable {
 
     static func dismantleNSView(_ view: QLPreviewView, coordinator: Coordinator) {
         view.close()
+    }
+}
+
+/// A video or audio file on the right, played in Coral's own process with the system's controls. Quick Look's
+/// player is drawn by another process and its play button didn't take clicks inside the pane. Loaded again (from
+/// the start, paused) when the file changes.
+private struct FileMedia: NSViewRepresentable {
+    let url: URL
+    let modified: Date?
+
+    final class Coordinator {
+        var url: URL?
+        var modified: Date?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        view.allowsPictureInPicturePlayback = true
+        view.player = AVPlayer()
+        load(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if context.coordinator.url != url || context.coordinator.modified != modified {
+            load(view, context: context)
+        }
+    }
+
+    private func load(_ view: AVPlayerView, context: Context) {
+        view.player?.pause()
+        view.player?.replaceCurrentItem(with: AVPlayerItem(url: url))
+        context.coordinator.url = url
+        context.coordinator.modified = modified
+    }
+
+    static func dismantleNSView(_ view: AVPlayerView, coordinator: Coordinator) {
+        view.player?.pause()
+        view.player?.replaceCurrentItem(with: nil)
+        view.player = nil
     }
 }
 

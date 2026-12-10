@@ -20,30 +20,20 @@ final class TabStoriesTests: XCTestCase {
 
     // MARK: Words
 
-    func testHoverSaysWhereItStoppedAndWhen() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let story = SessionStory(about: "p95", last: "The badge renders on web and tests pass.",
-                                 lastAt: now.addingTimeInterval(-86_400))
-        let words = StoryWords.hover(tab(), story: story, now: now, calendar: utc)
-        XCTAssertTrue(words.hasPrefix("Where it stopped, yesterday "), words)
-        XCTAssertTrue(words.hasSuffix(": the badge renders on web and tests pass."), words)
+    func testHoverSaysNothingUnlessTheAgentWaits() {
+        let story = SessionStory(about: "p95", last: "The badge renders on web and tests pass.")
+        XCTAssertNil(StoryWords.hover(tab(), story: story))
+        XCTAssertNil(StoryWords.hover(tab(status: .working), story: story))
+        XCTAssertNil(StoryWords.hover(tab(status: .idle), story: story))
+        XCTAssertNil(StoryWords.hover(tab(kind: .shell, status: .needsYou), story: story))
     }
 
-    func testHoverAddsTheStateAndKeepsNamesCapitalized() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let waiting = StoryWords.hover(tab(status: .needsYou), story: SessionStory(last: "README is updated.", lastAt: now),
-                                       now: now, calendar: utc)
-        XCTAssertEqual(waiting, "Where it stopped, just now: README is updated. Waiting for you.")
-        XCTAssertEqual(StoryWords.hover(tab(status: .working), story: SessionStory(about: "x"), now: now),
-                       "Working now.")
-        XCTAssertEqual(StoryWords.hover(tab(status: .idle), story: SessionStory(about: "x"), now: now), "Nothing said yet.")
-    }
-
-    func testHoverWithoutAStoryKeepsTheSampleWords() {
-        XCTAssertEqual(StoryWords.hover(tab(), story: nil),
-                       "Where it stopped, yesterday 18:40: the sample's words. Next: merge PR #217.")
-        XCTAssertEqual(StoryWords.hover(tab(kind: .shell), story: SessionStory(last: "x")),
-                       "Where it stopped, yesterday 18:40: the sample's words. Next: merge PR #217.")
+    func testHoverSaysWhatAWaitingAgentAsks() {
+        let waiting = tab(status: .needsYou)
+        let story = SessionStory(last: "Should I merge PR #217?")
+        XCTAssertEqual(StoryWords.hover(waiting, story: story, ask: "Run rm -rf build"), "Run rm -rf build")
+        XCTAssertEqual(StoryWords.hover(waiting, story: story), "Should I merge PR #217?")
+        XCTAssertEqual(StoryWords.hover(waiting, story: nil, ask: "  "), "the sample's words.")
     }
 
     func testTitleIsAboutOnlyWhileTheTabHasItsFirstName() {

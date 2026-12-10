@@ -1,7 +1,8 @@
 import CoralHistory
 import SwiftUI
 
-/// About and Last (screen 2): resting on a row (or a rail square) shows what the tab is and where it stopped.
+/// Screen 2: resting on a row (or a rail square) shows what the tab is, what a waiting agent asks, and what this turn
+/// changed.
 /// Floats over the canvas from the sidebar's (or the rail's) right edge.
 struct HoverCard: View {
     let tab: TabItem
@@ -10,6 +11,10 @@ struct HoverCard: View {
     var story: SessionStory?
     /// Agents start agents (Figma AS6): who started it, when, and with what task; nil for a tab no agent started.
     var started: StartedRows.Hover? = nil
+    /// What a waiting agent asks, from its open ask card ("Run rm -rf build"); nil without one.
+    var ask: String? = nil
+    /// What this turn changed, from the changes read with git; nil before the read, or when it changed nothing.
+    var changes: ChangeSet? = nil
     let open: () -> Void
     let rename: () -> Void
 
@@ -29,11 +34,20 @@ struct HoverCard: View {
                     .font(TypeScale.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
-                Text(StoryWords.hover(tab, story: story))
-                    .font(TypeScale.body)
-                    .lineSpacing(3)
-                    .foregroundStyle(Theme.textStrong)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let words = StoryWords.hover(tab, story: story, ask: ask) {
+                    Text(words)
+                        .font(TypeScale.body)
+                        .lineSpacing(3)
+                        .foregroundStyle(Theme.textStrong)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
+                if let changes, !changes.files.isEmpty {
+                    facts(changes)
+                        .transition(.opacity)
+                }
             }
             if let started { startedLines(started).transition(.opacity) }
             HStack(spacing: 6) {
@@ -51,6 +65,8 @@ struct HoverCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.popoverHairline, lineWidth: 1))
         // The words arrive a moment after the card when the file was read late: they fade in, never jump.
         .animation(Motion.hover, value: story)
+        .animation(Motion.hover, value: ask)
+        .animation(Motion.hover, value: changes.map { "\($0.fileCount) \($0.counts)" })
         .animation(Motion.status, value: tab.inBackground)
         .animation(Motion.status, value: started)
     }
@@ -79,6 +95,19 @@ struct HoverCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// This turn's changes: "4 files  +120 −31", counts in the diff colors.
+    private func facts(_ set: ChangeSet) -> some View {
+        HStack(spacing: 8) {
+            Text(set.fileCount)
+                .font(TypeScale.caption)
+                .foregroundStyle(Theme.textSecondary)
+            CountsText(added: set.added, removed: set.removed, font: TypeScale.caption)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("This turn changed \(set.fileCount), \(set.added) lines added, \(set.removed) removed")
     }
 
     /// "core-api · Codex · wt/latency-badge".

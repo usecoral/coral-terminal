@@ -135,24 +135,24 @@ final class ModWindowActionsK3PlusTests: XCTestCase {
     // MARK: Removing a project
 
     /// The model takes a project out only once its tabs are closed, never Home; the open one goes to the next by use;
-    /// it waits in `removedForUndo` (the database keeps it and its closed tabs) until Undo brings it back at its place
-    /// with its groups, or its step is let go.
+    /// it waits in `removedForUndo` (the database keeps it and its closed tabs) until Undo brings it back at its place,
+    /// or its step is let go. Its groups went as their last tabs closed.
     func testRemoveIsSoftUntilItsUndoGoes() throws {
         let model = WorkspaceModel(source: SampleWorkspace())
         XCTAssertNil(model.removeProject("data-pipeline"), "its tabs are still open")
         for tab in model.tabs(in: "data-pipeline") { model.closeTab(tab.id) }
+        XCTAssertNil(model.group("nightly"), "its last tab closed, the group went with it")
         model.selectProject("data-pipeline")
         let removed = try XCTUnwrap(model.removeProject("data-pipeline"))
         XCTAssertFalse(model.projects.contains { $0.id == "data-pipeline" })
         XCTAssertFalse(model.groups.contains { $0.projectID == "data-pipeline" })
         XCTAssertEqual(model.removedForUndo.map(\.project.id), ["data-pipeline"], "kept for the database while Undo can bring it back")
-        XCTAssertEqual(model.removedForUndo.first?.groups.map(\.id), ["nightly"])
+        XCTAssertEqual(model.removedForUndo.first?.groups.map(\.id), [], "no empty group comes back with it")
         XCTAssertNotEqual(model.selectedProjectID, "data-pipeline")
         XCTAssertEqual(removed.index, 2)
         XCTAssertTrue(model.restoreProject(removed))
         XCTAssertTrue(model.removedForUndo.isEmpty)
         XCTAssertEqual(model.projects.map(\.id), ["core-api", "web-app", "data-pipeline", "support-tools"])
-        XCTAssertTrue(model.groups.contains { $0.id == "nightly" })
         XCTAssertEqual(model.selectedProjectID, "data-pipeline")
         XCTAssertFalse(model.restoreProject(removed), "it is back already")
 
