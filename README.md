@@ -1,6 +1,5 @@
 # Coral Terminal
 
-
 **Juggle agents, not context.**
 
 Coral Terminal is a free Mac terminal for people who run several coding agents at once: Claude Code, Codex, GitHub Copilot and OpenCode. Each project gets its own tabs and agents, and every tab shows whether its agent is working, done or waiting on you. When one asks something, you answer it right there.
