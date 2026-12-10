@@ -134,9 +134,10 @@ private let skill = PartGuide.skill(folder: host.folder, command: "/Applications
     // of Coral's own tab strip and the line saying they draw only there, 3 lines and 545 bytes (measured).
     // P3.10's three drawing rules (a loop's rest, a loop's padding, words on a fill), 3 lines; its three blocks, 3.
     // V1.4's "SVG pictures", 4 lines. The line sending an agent to CORAL.md first (2026-11-19), 2 lines and 400 bytes. Sharing from an agent (7428ca81, 6be173fe, 2026-11-19), 2 lines and 1,396 bytes (measured).
-    // SW2's "Claude's working words" (docs/36 §6.2), 13 lines and 1.6 KB.
+    // SW2's "Claude's working words" (docs/36 §6.2), 13 lines and 1.6 KB. A tab's `startedBy` and `startedTask`
+    // (c3d411d6), 2 lines and 160 bytes.
     #expect(guide.split(separator: "\n", omittingEmptySubsequences: false).count < 256 + 5 + 6 + 6 + 9 + 10 + 3 + 6 + 7 + 8 + 8 + 2 + 8 + 7 + 1 + 7 + 1 + 5 + 3 + 3 + 3 + 4 + 2 + 2 + 13)
-    #expect(guide.utf8.count < 25_800 + 1_000 + 800 + 1_000 + 1_400 + 1_700 + 2_000 + 1_500 + 1_700 + 2_300 + 1_300 + 500 + 1_800 + 1_000 + 700 + 1_500 + 500 + 700 + 1_050 + 600 + 400 + 1_400 + 1_600)
+    #expect(guide.utf8.count < 25_800 + 1_000 + 800 + 1_000 + 1_400 + 1_700 + 2_000 + 1_500 + 1_700 + 2_300 + 1_300 + 500 + 1_800 + 1_000 + 700 + 1_500 + 500 + 700 + 1_050 + 600 + 400 + 1_400 + 1_600 + 160)
 }
 
 /// The agent's kinds and states are the Agent row's own inputs, so a view can hand one to the other.
@@ -273,8 +274,9 @@ private let skill = PartGuide.skill(folder: host.folder, command: "/Applications
     // Lane B's actions 1.9 KB and 2 lines; Lane E's "Files" 1 KB; Lane F's screens 800 bytes; Lane D's key commands 1 KB;
     // Lane A's projects and tabs 1.4 KB; K9's notices 1.7 KB; K3+'s herdr names and what is left out 2 KB; I3's marks
     // and sends 1.5 KB; K10's starting agents 1.7 KB; K11's network 2.3 KB; K10+'s sending text 1.3 KB; K13's editor 500 bytes; K8's conversations and usage 1.8 KB.
-    // K12a's machines 1 KB; K3++ 700 bytes; K14's asks 1.5 KB; Put away 500 bytes; K3+++ 700 bytes.
-    #expect(guide.utf8.count < 28_300 + 1_000 + 800 + 1_000 + 1_400 + 1_700 + 2_000 + 1_500 + 1_700 + 2_300 + 1_300 + 500 + 1_800 + 1_000 + 700 + 1_500 + 500 + 700 + 1_050 + 600 + 1_400 + 500 + 1_600)
+    // K12a's machines 1 KB; K3++ 700 bytes; K14's asks 1.5 KB; Put away 500 bytes; K3+++ 700 bytes. `startedBy` and
+    // `startedTask` (c3d411d6) 160 bytes.
+    #expect(guide.utf8.count < 28_300 + 1_000 + 800 + 1_000 + 1_400 + 1_700 + 2_000 + 1_500 + 1_700 + 2_300 + 1_300 + 500 + 1_800 + 1_000 + 700 + 1_500 + 500 + 700 + 1_050 + 600 + 1_400 + 500 + 1_600 + 160)
 }
 
 @Test func theChipIsAPrimitiveWithItsToneAndItsTypes() {
