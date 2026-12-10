@@ -68,7 +68,7 @@ enum CoralBuiltIns {
               detail: "paste (⌘V), drop or attach images and files; the agent gets their paths with the task"),
         .init(name: "Restore agents", place: "after a restart", detail: "brings back the agents that were running"),
         .init(name: "Agents start agents", place: "Claude Code and Codex in Coral's tabs get them as MCP tools (the coral-terminal server: start_agent, send_to_agent, wait_for_agents, read_agent_reply, stop_agents, list_my_agents, organize_group); any agent can run coral-terminal start|send|wait|read|stop|list|group in its tab (coral-terminal help); Settings › Agents › Agents can start agents",
-              detail: "an agent starts other agents in this project, messages them, waits for them and reads their replies; they join its group; off until the person turns it on, and Coral asks once per project"),
+              detail: "an agent starts other agents in this project, messages them, waits for them and reads their replies; they join its group; use it instead of running codex exec, claude -p or another agent's CLI in a shell, so the person sees the agent and answers its asks; off until the person turns it on, and Coral asks once per project"),
         .init(name: "History", place: "⌘K › History", detail: "every change to the person's Coral, with Undo and Restore"),
         .init(name: "Share", place: "right-click a mod, a layout made here (⌃⇧L list, Settings › Appearance) or a theme file › Share…, or any agent runs coral-terminal mods share <id | layouts/<name> | themes/<name>>",
               detail: "puts a mod, layout or theme in a public GitHub repo with the person's own gh, for Coral's gallery, after a key scan, Coral's check and their yes; Coral draws the picture"),

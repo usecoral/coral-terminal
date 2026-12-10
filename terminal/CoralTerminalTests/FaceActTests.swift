@@ -377,6 +377,16 @@ final class FaceActTests: XCTestCase {
         return ((result["content"] as? [[String: Any]])?.first)?["text"] as? String
     }
 
+    /// Told only what the tools do, Claude Code ran `codex exec` in its own shell instead (2026-12-10): the words must
+    /// say to use them in place of another agent's CLI.
+    func testMCPWordsSendAgentsToStartAgentInsteadOfACLI() throws {
+        XCTAssertTrue(FaceMCP.instructions.contains("instead of running `codex exec`, `claude -p`"))
+        let start = try XCTUnwrap(FaceMCP.tools.first { $0["name"] as? String == "start_agent" })
+        let words = try XCTUnwrap(start["description"] as? String)
+        XCTAssertTrue(words.contains("instead of running `codex exec`, `claude -p`"))
+        for agent in ["Codex", "Claude Code", "OpenCode"] { XCTAssertTrue(words.contains(agent), agent) }
+    }
+
     func testMCPInitializesAndListsItsTools() throws {
         let initialized = try reply(mcp(["jsonrpc": "2.0", "id": 1, "method": "initialize",
                                          "params": ["protocolVersion": "2025-06-18", "capabilities": [:], "clientInfo": ["name": "t", "version": "1"]]]))

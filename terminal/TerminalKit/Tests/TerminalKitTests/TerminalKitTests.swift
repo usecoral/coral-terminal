@@ -106,6 +106,13 @@ final class FrameTests: XCTestCase {
             .shellPick(ShellPickRequest(session: session, list: 3, index: 1)),
             .shareAsk(ShareRequest(id: session, thing: "layouts/quiet", asker: "Codex in Ghostty")),
             .shareReply(ShareReply(id: session, outcome: .shared)),
+            .faceAct(FaceAct(id: session, verb: .start, args: ["agent": "claude", "task": "Fix the flaky test"])),
+            .faceAct(FaceAct(id: other, verb: .wait, targets: ["c7", "c12"])),
+            .faceActReply(FaceActReply(id: session, code: .ok, lines: ["Started Claude 2"], final: true)),
+            .faceActRelay(FaceActRelay(id: session, verb: .send, args: ["text": "go on"], caller: other,
+                                       targets: [session])),
+            .faceActAnswer(FaceActAnswer(id: session, code: .notFromTab, lines: ["Run it from a tab"], sessions: [other])),
+            .faceConfig(FaceConfig(enabled: true)),
         ]
     }
 
@@ -307,7 +314,7 @@ final class FrameTests: XCTestCase {
     /// nothing newer than a client's greeting (RelayTests), and a watch or a list needs a host of its version. If one
     /// got through anyway, it would fail as clearly as any unknown type.
     func testTypesAfterThisVersionAreRejectedClearly() throws {
-        XCTAssertEqual(FrameType.allCases.map(\.rawValue), Array(1...48))
+        XCTAssertEqual(FrameType.allCases.map(\.rawValue), Array(1...53))
         XCTAssertEqual(FrameType.allCases.filter { $0.sinceVersion == 1 }.map(\.rawValue), Array(1...9))
         XCTAssertEqual(FrameType.allCases.filter { $0.sinceVersion == 2 }.map(\.rawValue), [10, 11])
         XCTAssertEqual(FrameType.allCases.filter { $0.sinceVersion == 3 }.map(\.rawValue), Array(12...15))
