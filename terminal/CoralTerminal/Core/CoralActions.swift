@@ -235,7 +235,7 @@ enum CoralAction: Hashable, Sendable {
     static let sourceCode = "https://github.com/usecoral/coral-terminal"
     /// Flip at launch, when the repo goes public: until then the row shows only in Debug, so
     /// no release links to a page people can't open.
-    static let sourceIsPublic = false
+    static let sourceIsPublic = true
     static var showsSourceCode: Bool {
         #if DEBUG
         true

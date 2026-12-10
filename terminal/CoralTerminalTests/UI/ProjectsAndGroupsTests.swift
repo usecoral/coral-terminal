@@ -145,6 +145,19 @@ final class ProjectsAndGroupsTests: XCTestCase {
         XCTAssertNil(model.group(group.id), "emptied by Close tabs…, it goes")
     }
 
+    func testClosingAGroupsLastTabRemovesTheGroup() throws {
+        let (model, actions) = sample()
+        let group = try XCTUnwrap(model.groups.first)
+        let members = model.tabs(inGroup: group.id).map(\.id)
+        XCTAssertFalse(members.isEmpty)
+        for id in members.dropLast() {
+            actions.perform(.tabClose(id))
+            XCTAssertNotNil(model.group(group.id), "a group with tabs left stays")
+        }
+        actions.perform(.tabClose(members.last!))
+        XCTAssertNil(model.group(group.id), "its last tab closed one by one, the group goes")
+    }
+
     func testCloseGroupAskNamesWhoIsStillWorking() {
         func tab(_ name: String, _ status: AgentStatus, kind: AgentKind = .claudeCode) -> TabItem {
             TabItem(id: name, projectID: "p", groupID: "g", title: name, kind: kind, agentName: name, model: nil,

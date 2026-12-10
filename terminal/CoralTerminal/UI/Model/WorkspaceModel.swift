@@ -1546,12 +1546,18 @@ final class WorkspaceModel {
                     setOpenTab(next, in: project)
                 }
             }
-            tabs.remove(at: i)
+            let group = tabs.remove(at: i).groupID
             asks[id] = nil
             servers[id] = nil
             launches[id] = nil
             listOrder.removeAll { $0 == id }
             putAwayTabs[id] = nil
+            // Its last tab closed, the group goes too, as one emptied by a move does. Reopened, the tab comes back loose.
+            if let group, !tabs.contains(where: { $0.groupID == group }) {
+                groups.removeAll { $0.id == group }
+                collapsedGroups.remove(group)
+                if renamingGroupID == group { renamingGroupID = nil }
+            }
         }
         // Back to the agent, whose session ends with the tab: their ends find nothing to take down.
         if let card = held.removeValue(forKey: id) { releaseHeldAsk?(card.askID) }
