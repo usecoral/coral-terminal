@@ -1,0 +1,53 @@
+{
+  "card": "Q4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17386-6922-7482-a47c-3096bd4db1b3",
+    "turn_id": "01a17386-69ac-7211-bdc9-db557c48be04",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PostToolUse",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "request_user_input",
+    "tool_input": {
+      "questions": [
+        {
+          "header": "Badge",
+          "id": "badge",
+          "question": "What should the badge show?",
+          "options": [
+            {
+              "label": "p95 latency",
+              "description": "Display the p95 latency metric."
+            },
+            {
+              "label": "Requests per second",
+              "description": "Display throughput as requests per second."
+            }
+          ]
+        },
+        {
+          "header": "Link",
+          "id": "link",
+          "question": "Where should the badge link to?",
+          "options": [
+            {
+              "label": "The bench results page",
+              "description": "Make the badge open the benchmark results page."
+            },
+            {
+              "label": "Nowhere",
+              "description": "Keep the badge non-clickable."
+            }
+          ]
+        }
+      ]
+    },
+    "tool_response": "{\"answers\":{\"link\":{\"answers\":[\"The README Speed section\"]},\"badge\":{\"answers\":[\"p95 latency\",\"user_note: Round to whole ms.\"]}}}",
+    "tool_use_id": "call_f8ff853f5c1f49858c5d8cd2ce24c8bc"
+  }
+}

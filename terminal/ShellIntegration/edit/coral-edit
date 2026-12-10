@@ -1,0 +1,70 @@
+#!/bin/sh
+# Coral Terminal's editor (T5.18, Figma FE5): Coral's shells set EDITOR to this when you set neither EDITOR nor
+# VISUAL. It opens the file in the pane on the right of the tab it runs in and waits: Done exits 0, Cancel exits 1.
+# With Coral not reading its folder, the setting off, outside a Coral tab, or a file it can't take: vi, as if EDITOR
+# were unset. It never waits on an app that stopped answering.
+#
+# POSIX sh, and only /bin and /usr/bin tools (a GNU stat first on PATH reads its flags another way). The request is
+# a file in the app's own folder ($CORAL_TERMINAL_HOOKS/edit, this user's only): "1", the tab's session, the file's
+# full path, one per line. The app takes it by renaming <id>.req to <id>.taken, touches <id>.wait while the pane
+# waits, and answers in <id>.done: "ok", "cancel" or "fallback".
+
+fallback() { exec vi "$@"; }
+
+[ $# -ge 1 ] || fallback "$@"
+eval "file=\${$#}"
+hooks=${CORAL_TERMINAL_HOOKS-}
+dir=${hooks:+$hooks/edit}
+tab=${CORAL_TERMINAL_TAB-}
+if [ "${TERM_PROGRAM-}" != CoralTerminal ] || [ -z "$dir" ] || [ ! -d "$dir" ] || [ ! -O "$dir" ] || [ -L "$dir" ] \
+    || [ ! -e "$hooks/edit-on" ] || [ -z "$tab" ] || [ ! -f "$file" ]; then
+  fallback "$@"
+fi
+case $file in
+  /*) path=$file ;;
+  *) path=$(/bin/pwd -P)/$file ;;
+esac
+case $path in
+  *'
+'*) fallback "$@" ;;
+esac
+
+# Seconds since a file was last touched; a large number when it isn't there.
+age() {
+  seen=$(/usr/bin/stat -f %m "$1" 2>/dev/null) || { echo 999999; return; }
+  echo $(( $(/bin/date +%s) - seen ))
+}
+# The app touches "alive" every few seconds while it runs.
+[ "$(age "$dir/alive")" -lt 30 ] || fallback "$@"
+
+id=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \n')
+[ -n "$id" ] || fallback "$@"
+req=$dir/$id.req
+answer=$dir/$id.done
+umask 077
+printf '1\n%s\n%s\n' "$tab" "$path" > "$req.tmp" && /bin/mv -f "$req.tmp" "$req" || { /bin/rm -f "$req.tmp"; fallback "$@"; }
+# Stopped (Ctrl-C, the command killed): the pane stops waiting too.
+trap '/bin/rm -f "$req" "$answer"; : > "$dir/$id.gone"; exit 130' INT TERM HUP
+
+i=0
+while [ ! -e "$answer" ]; do
+  /bin/sleep 0.2
+  i=$((i + 1))
+  # Not taken within 5 s: the app isn't reading its folder. Taking it back is a rename, so the app can't also take it.
+  if [ $i -eq 25 ] && /bin/mv "$req" "$dir/$id.withdrawn" 2>/dev/null; then
+    /bin/rm -f "$dir/$id.withdrawn"
+    trap - INT TERM HUP
+    fallback "$@"
+  fi
+  # Taken: the app touches <id>.wait while its pane waits. A minute without it (the app quit, restarted or lost
+  # this edit): stop, never wait forever.
+  if [ $i -gt 25 ] && [ $((i % 25)) -eq 0 ] && [ ! -e "$answer" ] && [ "$(age "$dir/$id.wait")" -ge 60 ]; then
+    /bin/rm -f "$dir/$id.taken" "$dir/$id.wait"
+    printf 'coral-edit: Coral Terminal stopped answering. Nothing was changed.\n' >&2
+    exit 1
+  fi
+done
+said=$(/bin/cat "$answer" 2>/dev/null)
+/bin/rm -f "$answer" "$dir/$id.wait" "$dir/$id.taken"
+[ "$said" = fallback ] && fallback "$@"
+[ "$said" = ok ]

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  coral-pty-host as the app's SMAppService agent (T0.5). Debug builds replace the release label, which starts the
+  label and the Mach name, with CORAL_PTY_HOST_LABEL (project.yml, "Embed LaunchAgent plist").
+
+  MachServices: launchd advertises the name in the user's gui domain and starts the job on the first message (no
+  RunAtLoad, no KeepAlive); only this job can check in under it while it is loaded. ".app" is for the app, and its
+  listener requires the app's signature. (".attach", coral-attach's, went with it in T4.1.)
+
+  ProcessType Interactive: without it launchd throttles the job's CPU and I/O, wrong for a process every keystroke
+  goes through.
+
+  ExitTimeOut 30: launchd's default kills the job about 20 s after SIGTERM. Turned off in Login Items, the host holds
+  its sessions for the app's answer (20 s) and hands them over within 28 s of the signal (T0.13).
+
+  No EnvironmentVariables: the host builds each shell's environment from an allowlist plus what the app sends.
+  The host knows it was started as this job from XPC_SERVICE_NAME (launchd sets it to the label) and its parent.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>app.usecoral.Terminal.pty-host</string>
+	<key>BundleProgram</key>
+	<string>Contents/Helpers/coral-pty-host</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>app.usecoral.Terminal</string>
+	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>app.usecoral.Terminal.pty-host.app</key>
+		<true/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>KeepAlive</key>
+	<false/>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>ExitTimeOut</key>
+	<integer>30</integer>
+</dict>
+</plist>

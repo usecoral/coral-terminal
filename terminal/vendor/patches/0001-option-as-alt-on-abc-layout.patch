@@ -1,0 +1,33 @@
+diff --git a/src/input/keyboard.zig b/src/input/keyboard.zig
+index d2882a23a..d12b85cfd 100644
+--- a/src/input/keyboard.zig
++++ b/src/input/keyboard.zig
+@@ -15,6 +15,7 @@ pub const Layout = enum {
+     // The remaining should be fairly self-explanatory:
+     us_standard,
+     us_international,
++    abc,
+ 
+     /// Map an Apple keyboard layout ID to a value in this enum. The layout
+     /// ID can be retrieved using Carbon's TIKeyboardLayoutGetInputSourceProperty
+@@ -27,6 +28,8 @@ pub const Layout = enum {
+             return .us_standard;
+         } else if (std.mem.eql(u8, id, "com.apple.keylayout.USInternational")) {
+             return .us_international;
++        } else if (std.mem.eql(u8, id, "com.apple.keylayout.ABC")) {
++            return .abc;
+         }
+ 
+         return null;
+@@ -47,8 +50,11 @@ pub const Layout = enum {
+             // On US standard, the option key is typically used as alt
+             // and not as a modifier for other codepoints. For example,
+             // option-B = ∫ but usually the user wants alt-B.
++            // ABC is the U.S. layout under the name macOS gives it outside the U.S.
++            // (Israel, much of Europe and Asia): same keys, same option-B = ∫.
+             .us_standard,
+             .us_international,
++            .abc,
+             => .true,
+ 
+             .unknown,

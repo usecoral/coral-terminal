@@ -1,0 +1,15 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "serverRequest/resolved",
+    "params": {
+      "threadId": "01a17376-4590-77f0-bd52-fb0cc6751bc7",
+      "requestId": 0
+    },
+    "emittedAtMs": 1792938528629
+  }
+}

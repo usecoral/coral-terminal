@@ -1,0 +1,14 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server reply",
+  "payload": {
+    "id": 0,
+    "result": {
+      "permissions": {}
+    }
+  },
+  "note": "Verified live: granting nothing ({permissions:{}}) is a decline; the model said write access was denied and made no file. A grant would echo the granted subset in permissions (fileSystem/network) plus scope 'turn' or 'session' (schema; not run)."
+}

@@ -1,0 +1,25 @@
+{
+  "card": "P1",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "turn": {
+        "id": "01a1737c-90e9-70e1-a8aa-dbfb531b15a9",
+        "rootTurnId": "01a1737c-90e9-70e1-a8aa-dbfb531b15a9",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1792938905,
+        "completedAt": 1792938911,
+        "durationMs": 5973
+      }
+    },
+    "emittedAtMs": 1792938911808
+  }
+}

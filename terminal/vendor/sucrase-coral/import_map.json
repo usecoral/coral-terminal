@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "ts-interface-checker": "./ts-interface-checker.js",
+    "@jridgewell/gen-mapping": "./gen-mapping.js",
+    "lines-and-columns": "./lines-and-columns.js"
+  }
+}

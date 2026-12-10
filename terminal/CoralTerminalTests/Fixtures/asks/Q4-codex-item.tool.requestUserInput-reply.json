@@ -1,0 +1,26 @@
+{
+  "card": "Q4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server reply",
+  "payload": {
+    "id": 0,
+    "result": {
+      "answers": {
+        "badge": {
+          "answers": [
+            "p95 latency",
+            "user_note: Round to whole ms."
+          ]
+        },
+        "link": {
+          "answers": [
+            "The README Speed section"
+          ]
+        }
+      }
+    }
+  },
+  "note": "Verified live: answers keyed by question id, each a list of strings. A note rides as an extra 'user_note: ...' string (the prefix Codex's own TUI uses); own words (isOther) are just the text. The model received this JSON verbatim as the tool output (PostToolUse tool_response) and used the note."
+}

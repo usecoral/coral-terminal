@@ -1,0 +1,192 @@
+diff --git a/src/config/Config.zig b/src/config/Config.zig
+index 19667ab70..aacdc8154 100644
+--- a/src/config/Config.zig
++++ b/src/config/Config.zig
+@@ -1491,6 +1491,12 @@ link: RepeatableLink = .{},
+ /// Available since: 1.2.0
+ @"link-previews": LinkPreviews = .true,
+ 
++/// When set, every web address (http or https) on screen is drawn in this
++/// color, all the time, not only while hovered. Selected, searched and
++/// inverse cells keep their own colors. Unset (the default) leaves links in
++/// the text's own color.
++@"link-url-color": ?Color = null,
++
+ /// Whether to start the window in a maximized state. This setting applies
+ /// to new windows and does not apply to tabs, splits, etc. However, this setting
+ /// will apply to all new windows, not just the first one.
+diff --git a/src/config/url.zig b/src/config/url.zig
+index 463ea9bfc..3ad43a29d 100644
+--- a/src/config/url.zig
++++ b/src/config/url.zig
+@@ -106,6 +106,13 @@ const bare_relative_path_branch =
+     path_chars ++ "+" ++
+     no_trailing_colon;
+ 
++/// Web addresses only (http and https), for `link-url-color`: the scheme
++/// branch's rules with just those two schemes.
++pub const web_regex =
++    "(?:https?://)" ++
++    "(?:" ++ ipv6_url_pattern ++ "|" ++ scheme_url_chars ++ "+" ++ optional_bracketed_word_suffix ++ ")+" ++
++    no_trailing_punctuation;
++
+ pub const regex =
+     scheme_url_branch ++
+     "|" ++
+@@ -515,3 +522,39 @@ test "url regex" {
+         } else |_| {}
+     }
+ }
++
++test "web regex" {
++    const testing = std.testing;
++
++    try oni.testing.ensureInit();
++    var re = try oni.Regex.init(
++        web_regex,
++        .{},
++        oni.Encoding.utf8,
++        oni.Syntax.default,
++        null,
++    );
++    defer re.deinit();
++
++    const cases = [_]struct { input: []const u8, expect: ?[]const u8 }{
++        .{ .input = "see https://www.figma.com/design/RrY/Coral?node-id=1593-5021 now", .expect = "https://www.figma.com/design/RrY/Coral?node-id=1593-5021" },
++        .{ .input = "(http://example.com).", .expect = "http://example.com" },
++        .{ .input = "at https://example.com.", .expect = "https://example.com" },
++        .{ .input = "mail mailto:a@b.c", .expect = null },
++        .{ .input = "open src/config/url.zig", .expect = null },
++        .{ .input = "go to /usr/local/bin", .expect = null },
++    };
++    for (cases) |case| {
++        var reg = re.search(case.input, .{}) catch |err| switch (err) {
++            error.Mismatch => {
++                try testing.expect(case.expect == null);
++                continue;
++            },
++            else => return err,
++        };
++        defer reg.deinit();
++        const start: usize = @intCast(reg.starts()[0]);
++        const end: usize = @intCast(reg.ends()[0]);
++        try testing.expectEqualStrings(case.expect.?, case.input[start..end]);
++    }
++}
+diff --git a/src/renderer/generic.zig b/src/renderer/generic.zig
+index df70aa3c7..e1639cfbf 100644
+--- a/src/renderer/generic.zig
++++ b/src/renderer/generic.zig
+@@ -617,6 +617,10 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             bg_image_fit: configpkg.BackgroundImageFit,
+             bg_image_repeat: bool,
+             links: link.Set,
++            /// `link-url-color` and the web-address matcher it colors, which is
++            /// empty while the option is unset.
++            link_url_color: ?terminal.color.RGB,
++            url_links: link.Set,
+             vsync: bool,
+             colorspace: configpkg.Config.WindowColorspace,
+             blending: configpkg.Config.AlphaBlending,
+@@ -657,6 +661,16 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     config.link.links.items,
+                 );
+ 
++                // Every web address, always, for `link-url-color`.
++                const url_links = try link.Set.fromConfig(
++                    alloc,
++                    if (config.@"link-url-color" != null) &.{.{
++                        .regex = configpkg.url.web_regex,
++                        .action = .{ .open = {} },
++                        .highlight = .{ .always = {} },
++                    }} else &.{},
++                );
++
+                 return .{
+                     .background_opacity = @max(0, @min(1, config.@"background-opacity")),
+                     .background_opacity_cells = config.@"background-opacity-cells",
+@@ -692,6 +706,8 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     .bg_image_fit = config.@"background-image-fit",
+                     .bg_image_repeat = config.@"background-image-repeat",
+                     .links = links,
++                    .link_url_color = if (config.@"link-url-color") |c| c.toTerminalRGB() else null,
++                    .url_links = url_links,
+                     .vsync = config.@"window-vsync",
+                     .colorspace = config.@"window-colorspace",
+                     .blending = config.@"alpha-blending",
+@@ -705,6 +721,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             pub fn deinit(self: *DerivedConfig) void {
+                 const alloc = self.arena.allocator();
+                 self.links.deinit(alloc);
++                self.url_links.deinit(alloc);
+                 self.arena.deinit();
+             }
+         };
+@@ -1578,6 +1595,23 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                 log.warn("error searching for regex links err={}", .{err});
+             };
+ 
++            // The web addresses to draw in `link-url-color`. Only dirty rows are
++            // rebuilt, so the screen is searched only when something changed.
++            var url_cells: terminal.RenderState.CellSet = .empty;
++            if (self.config.link_url_color != null and
++                self.terminal_state.dirty != .false)
++            {
++                self.config.url_links.renderCellMap(
++                    arena_alloc,
++                    &url_cells,
++                    &self.terminal_state,
++                    null,
++                    .{},
++                ) catch |err| {
++                    log.warn("error searching for web addresses err={}", .{err});
++                };
++            }
++
+             // Clear our highlight state and update.
+             if (self.search_matches_dirty or self.terminal_state.dirty != .false) {
+                 self.search_matches_dirty = false;
+@@ -1656,6 +1690,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                         .blink_visible = cursor_blink_visible,
+                     }),
+                     &critical.links,
++                    &url_cells,
+                 ) catch |err| {
+                     // This means we weren't able to allocate our buffer
+                     // to update the cells. In this case, we continue with
+@@ -2632,6 +2667,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             preedit: ?renderer.State.Preedit,
+             cursor_style_: ?renderer.CursorStyle,
+             links: *const terminal.RenderState.CellSet,
++            url_cells: *const terminal.RenderState.CellSet,
+         ) Allocator.Error!void {
+             const state: *terminal.RenderState = &self.terminal_state;
+ 
+@@ -2747,6 +2783,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+                     selection,
+                     highlights,
+                     links,
++                    url_cells,
+                 ) catch |err| {
+                     // This should never happen except under exceptional
+                     // scenarios. In this case, we don't want to corrupt
+@@ -2931,6 +2968,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+             selection: ?[2]terminal.size.CellCountInt,
+             highlights: *const std.ArrayList(terminal.RenderState.Highlight),
+             links: *const terminal.RenderState.CellSet,
++            url_cells: *const terminal.RenderState.CellSet,
+         ) !void {
+             const state = &self.terminal_state;
+ 
+@@ -3184,6 +3222,11 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
+ 
+                         .false => if (style.flags.inverse)
+                             final_bg
++                        else if (self.config.link_url_color) |color|
++                            if (url_cells.contains(.{
++                                .x = @intCast(x),
++                                .y = @intCast(y),
++                            })) color else fg_style
+                         else
+                             fg_style,
+                     };

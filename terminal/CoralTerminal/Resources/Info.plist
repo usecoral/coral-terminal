@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Coral Terminal$(CORAL_DEBUG_NAME_SUFFIX)$(CORAL_DEV_NAME_SUFFIX)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Coral Terminal$(CORAL_DEBUG_NAME_SUFFIX)$(CORAL_DEV_NAME_SUFFIX)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.usecoral.Terminal</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>coral-terminal</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CoralCrashKey</key>
+	<string>$(CORAL_RELAY_KEY)</string>
+	<key>CoralCrashURL</key>
+	<string>https://$(CORAL_RELAY_HOST)</string>
+	<key>CoralDevTag</key>
+	<string>$(CORAL_DEV_TAG)</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use AppleScript.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use Bluetooth.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use your calendars.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use the camera.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use your contacts.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string></string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>A program running in Coral Terminal wants to reach your local network.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>A program running in Coral Terminal wants to know your location.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use the microphone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use motion data.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use your photos.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use your reminders.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A program running in Coral Terminal wants to use speech recognition.</string>
+	<key>NSSystemAdministrationUsageDescription</key>
+	<string>A program running in Coral Terminal wants to make a change that needs an administrator.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://usecoral.app/terminal/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>MTUWFsS1Gh5kuSZ4HUdeYAycIaHYQGSlpqQPJ81pVVk=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>14400</integer>
+</dict>
+</plist>

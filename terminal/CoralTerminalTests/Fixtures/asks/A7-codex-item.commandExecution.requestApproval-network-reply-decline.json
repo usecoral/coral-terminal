@@ -1,0 +1,14 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server reply",
+  "payload": {
+    "id": 0,
+    "result": {
+      "decision": "decline"
+    }
+  },
+  "note": "Verified live: the command did not run and the model said the request was denied; no PostToolUse hook fired."
+}

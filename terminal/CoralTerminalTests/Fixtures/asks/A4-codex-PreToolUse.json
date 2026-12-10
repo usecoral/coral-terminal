@@ -1,0 +1,21 @@
+{
+  "card": "A4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17373-cc9b-7842-ba9b-4ed318589752",
+    "turn_id": "01a17373-cd6f-7872-af69-1b7fa268bfd3",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PreToolUse",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "mcp__form__form",
+    "tool_input": {
+      "reason": "file the slow search issue"
+    },
+    "tool_use_id": "exec-87f92bec-9e4e-42be-bf3f-5812d10e286d"
+  }
+}

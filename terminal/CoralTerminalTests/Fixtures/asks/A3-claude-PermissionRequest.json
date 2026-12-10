@@ -1,0 +1,38 @@
+{
+  "card": "A3",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "1960e286-8e01-458c-8e22-36665ec89485",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/1960e286-8e01-458c-8e22-36665ec89485.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/1960e286-8e01-458c-8e22-36665ec89485/scratchpad",
+    "prompt_id": "677e7dc0-0459-4663-b068-bccf4e5b25b2",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "WebFetch",
+    "tool_input": {
+      "url": "https://example.com",
+      "prompt": "What is the title of this page? Reply with the title only."
+    },
+    "permission_suggestions": [
+      {
+        "type": "addRules",
+        "destination": "localSettings",
+        "rules": [
+          {
+            "toolName": "WebFetch",
+            "ruleContent": "domain:example.com"
+          }
+        ],
+        "behavior": "allow"
+      }
+    ]
+  },
+  "note": "Declined with Esc in Claude Code's own dialog (no network use): Claude Code interrupted the turn ('What should Claude do instead?') and no further hook fired, not even Stop."
+}

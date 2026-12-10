@@ -1,0 +1,30 @@
+{
+  "card": "P1",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server client request",
+  "payload": {
+    "id": 100,
+    "method": "turn/start",
+    "params": {
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "input": [
+        {
+          "type": "text",
+          "text": "Implement the plan."
+        }
+      ],
+      "effort": "low",
+      "collaborationMode": {
+        "mode": "default",
+        "settings": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "low",
+          "developer_instructions": null
+        }
+      }
+    }
+  },
+  "note": "Verified live: approving a plan is a new turn in mode 'default' with the text 'Implement the plan.' (the text Codex's own TUI sends for 'Yes, implement this plan'); the model left plan mode and tried to write (the read-only sandbox refused). The TUI's other yes, 'Yes, clear context and implement', starts a fresh thread whose prompt begins 'A previous agent produced the plan below...' (from the binary; not run)."
+}

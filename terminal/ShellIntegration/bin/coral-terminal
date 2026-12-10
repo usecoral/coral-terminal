@@ -1,0 +1,5 @@
+#!/bin/sh
+# Coral Terminal: the agent face (`coral-terminal state`, `start`, `wait`, `read` …) by name in Coral's tabs. This
+# folder is first on PATH while the agents' hooks are on; the real CLI sits in the app's Helpers. exec, so the
+# process the host checks is the bundled coral-terminal itself, with the agent's tool shell as its parent.
+exec "${0%/*}/../../../Helpers/coral-terminal" "$@"

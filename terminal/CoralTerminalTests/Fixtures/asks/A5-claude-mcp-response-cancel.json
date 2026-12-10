@@ -1,0 +1,14 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "mcp server log",
+  "payload": {
+    "result": {
+      "action": "cancel"
+    },
+    "jsonrpc": "2.0",
+    "id": 1001
+  }
+}

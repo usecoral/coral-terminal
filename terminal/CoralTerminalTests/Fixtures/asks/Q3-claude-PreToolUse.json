@@ -1,0 +1,47 @@
+{
+  "card": "Q3",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "55db2ed7-d3cb-4273-bf7b-0d067663038f",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/55db2ed7-d3cb-4273-bf7b-0d067663038f.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/55db2ed7-d3cb-4273-bf7b-0d067663038f/scratchpad",
+    "prompt_id": "15bd3261-0e5b-4a82-8d9e-75b45705f5bf",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Where should search results go?",
+          "header": "Layout",
+          "options": [
+            {
+              "label": "Command palette",
+              "description": "Results appear in a floating overlay, opened and dismissed from the keyboard.",
+              "preview": "+----------------------------------+\n|  > search query_              |\n+----------------------------------+\n|  Result one                      |\n|  Result two                      |\n|  Result three                    |\n+----------------------------------+"
+            },
+            {
+              "label": "Side panel",
+              "description": "Results open in a panel beside the main content, which stays visible.",
+              "preview": "+---------------------+----------+\n|                     | Results  |\n|   Main content      | - Item 1 |\n|                     | - Item 2 |\n|                     | - Item 3 |\n+---------------------+----------+"
+            },
+            {
+              "label": "Full page",
+              "description": "Results take over the whole screen as a dedicated page.",
+              "preview": "+--------------------------------+\n|  Search: [ query          ] [Go] |\n+--------------------------------+\n|  Result one                    |\n|  Result two                    |\n|  Result three                  |\n|  Result four                   |\n|  Result five                   |\n+--------------------------------+"
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    },
+    "tool_use_id": "toolu_01EceHqhCpWJqXL5TfGQ2H5r"
+  }
+}

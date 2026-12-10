@@ -1,0 +1,41 @@
+{
+  "card": "A4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "mcpServer/elicitation/request",
+    "id": 0,
+    "params": {
+      "threadId": "01a17373-cc9b-7842-ba9b-4ed318589752",
+      "turnId": "01a17373-cd6f-7872-af69-1b7fa268bfd3",
+      "serverName": "form",
+      "mode": "form",
+      "_meta": {
+        "codex_approval_kind": "mcp_tool_call",
+        "persist": [
+          "session",
+          "always"
+        ],
+        "tool_description": "Ask the user to fill a short issue form (title, team, notify) and return their answer.",
+        "tool_params": {
+          "reason": "file the slow search issue"
+        },
+        "tool_params_display": [
+          {
+            "name": "reason",
+            "value": "file the slow search issue",
+            "display_name": "reason"
+          }
+        ]
+      },
+      "message": "Allow the form MCP server to run tool \"form\"?",
+      "requestedSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  },
+  "note": "Codex asks to run an MCP tool as an elicitation with _meta.codex_approval_kind = mcp_tool_call, an empty requestedSchema and the tool's arguments in _meta.tool_params(_display). Hook-only Codex TUI users see their own dialog instead."
+}

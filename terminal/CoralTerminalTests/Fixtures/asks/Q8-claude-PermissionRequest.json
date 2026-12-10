@@ -1,0 +1,40 @@
+{
+  "card": "Q8",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "b4972a46-5431-41de-892f-089381474cce",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/b4972a46-5431-41de-892f-089381474cce.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/b4972a46-5431-41de-892f-089381474cce/scratchpad",
+    "prompt_id": "54a4355d-5779-439c-b8cd-7275e24eab6d",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Which one should I build?",
+          "header": "Build choice",
+          "options": [
+            {
+              "label": "Cache hot queries",
+              "description": "p95 181 ms, +40 MB. Faster p95, but adds memory use."
+            },
+            {
+              "label": "Rewrite ranking",
+              "description": "p95 193 ms, +0 MB. Slightly slower p95, with no added memory."
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    }
+  },
+  "note": "The hook carries only the question. The table and drawing above it are the assistant's text message just before the tool_use in the session file (Q8-claude-transcript-message.json)."
+}

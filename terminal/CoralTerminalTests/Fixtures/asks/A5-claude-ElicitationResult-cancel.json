@@ -1,0 +1,19 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "d463f97b-c101-4e55-b6bc-c1edab06588a",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/d463f97b-c101-4e55-b6bc-c1edab06588a.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/d463f97b-c101-4e55-b6bc-c1edab06588a/scratchpad",
+    "prompt_id": "4dba0e88-cf54-44c5-8043-ae4f6c187070",
+    "hook_event_name": "ElicitationResult",
+    "mcp_server_name": "form",
+    "mode": "form",
+    "action": "cancel"
+  },
+  "note": "Esc in Claude Code's own form."
+}

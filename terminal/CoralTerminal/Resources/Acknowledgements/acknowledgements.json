@@ -1,0 +1,440 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "id": "ghostty",
+      "name": "Ghostty",
+      "group": "engine",
+      "holder": "Mitchell Hashimoto, Ghostty contributors",
+      "license": "MIT",
+      "role": "The terminal engine",
+      "source": "https://github.com/ghostty-org/ghostty",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_ghostty_app_new"
+        }
+      ]
+    },
+    {
+      "id": "zig",
+      "name": "Zig standard library",
+      "group": "engine",
+      "holder": "Zig contributors",
+      "license": "MIT",
+      "role": "The language Ghostty is written in, and its runtime",
+      "source": "https://github.com/ziglang/zig",
+      "evidence": [
+        {
+          "kind": "member",
+          "match": "compiler_rt.o"
+        }
+      ]
+    },
+    {
+      "id": "libxev",
+      "name": "libxev",
+      "group": "engine",
+      "holder": "Mitchell Hashimoto",
+      "license": "MIT",
+      "role": "Event loop",
+      "source": "https://github.com/mitchellh/libxev",
+      "evidence": [
+        {
+          "kind": "zig",
+          "match": "watcher.async."
+        }
+      ]
+    },
+    {
+      "id": "zigObjc",
+      "name": "zig-objc",
+      "group": "engine",
+      "holder": "Mitchell Hashimoto",
+      "license": "MIT",
+      "role": "Talking to macOS from Zig",
+      "source": "https://github.com/mitchellh/zig-objc",
+      "evidence": [
+        {
+          "kind": "zig",
+          "match": "block.Block("
+        }
+      ]
+    },
+    {
+      "id": "uucode",
+      "name": "uucode",
+      "group": "engine",
+      "holder": "Jacob Sandlund",
+      "license": "MIT",
+      "role": "Unicode tables",
+      "source": "https://github.com/jacobsandlund/uucode",
+      "evidence": [
+        {
+          "kind": "string",
+          "match": "uucode"
+        }
+      ]
+    },
+    {
+      "id": "vaxis",
+      "name": "libvaxis",
+      "group": "engine",
+      "holder": "Tim Culverhouse",
+      "license": "MIT",
+      "role": "Terminal UI parts",
+      "source": "https://github.com/rockorager/libvaxis",
+      "evidence": [
+        {
+          "kind": "zig",
+          "match": "Vaxis."
+        }
+      ]
+    },
+    {
+      "id": "itijah",
+      "name": "itijah",
+      "group": "engine",
+      "holder": "itijah contributors",
+      "license": "MIT",
+      "role": "Right-to-left text",
+      "source": "https://github.com/DiaaEddin/itijah",
+      "evidence": [
+        {
+          "kind": "zig",
+          "match": "core.embedding."
+        }
+      ]
+    },
+    {
+      "id": "z2d",
+      "name": "z2d",
+      "group": "engine",
+      "holder": "Chris Marchesi",
+      "license": "MPL 2.0",
+      "role": "Drawing box and block characters",
+      "source": "https://github.com/vancluever/z2d",
+      "evidence": [
+        {
+          "kind": "zig",
+          "match": "compositor."
+        }
+      ]
+    },
+    {
+      "id": "freetype",
+      "name": "FreeType",
+      "group": "engine",
+      "holder": "The FreeType Project",
+      "license": "FTL",
+      "role": "Fonts in the inspector",
+      "source": "https://freetype.org",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_FT_Init_FreeType"
+        }
+      ]
+    },
+    {
+      "id": "libpng",
+      "name": "libpng",
+      "group": "engine",
+      "holder": "The PNG Reference Library Authors",
+      "license": "libpng",
+      "role": "Images",
+      "source": "http://www.libpng.org/pub/png/libpng.html",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_png_create_read_struct"
+        }
+      ]
+    },
+    {
+      "id": "zlib",
+      "name": "zlib",
+      "group": "engine",
+      "holder": "Jean-loup Gailly and Mark Adler",
+      "license": "zlib",
+      "role": "Compression",
+      "source": "https://zlib.net",
+      "evidence": [
+        {
+          "kind": "string",
+          "match": "inflate 1."
+        }
+      ]
+    },
+    {
+      "id": "oniguruma",
+      "name": "Oniguruma",
+      "group": "engine",
+      "holder": "K.Kosako",
+      "license": "BSD 2-Clause",
+      "role": "Link matching",
+      "source": "https://github.com/kkos/oniguruma",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_onig_new"
+        }
+      ]
+    },
+    {
+      "id": "glslang",
+      "name": "glslang",
+      "group": "engine",
+      "holder": "The Khronos Group and others",
+      "license": "BSD 3-Clause and others",
+      "role": "Shaders",
+      "source": "https://github.com/KhronosGroup/glslang",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "__ZN7glslang"
+        }
+      ]
+    },
+    {
+      "id": "spirvCross",
+      "name": "SPIRV-Cross",
+      "group": "engine",
+      "holder": "Arm Limited and others",
+      "license": "Apache 2.0",
+      "role": "Shaders",
+      "source": "https://github.com/KhronosGroup/SPIRV-Cross",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "spvc_"
+        }
+      ]
+    },
+    {
+      "id": "simdutf",
+      "name": "simdutf",
+      "group": "engine",
+      "holder": "The simdutf authors",
+      "license": "MIT",
+      "role": "Fast text decoding",
+      "source": "https://github.com/simdutf/simdutf",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "simdutf"
+        }
+      ]
+    },
+    {
+      "id": "highway",
+      "name": "Highway",
+      "group": "engine",
+      "holder": "The Highway Project Authors",
+      "license": "BSD 3-Clause",
+      "role": "Fast vector code",
+      "source": "https://github.com/google/highway",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "__ZN3hwy"
+        }
+      ]
+    },
+    {
+      "id": "wuffs",
+      "name": "Wuffs",
+      "group": "engine",
+      "holder": "The Wuffs Authors",
+      "license": "MIT",
+      "role": "Images",
+      "source": "https://github.com/google/wuffs",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "wuffs_"
+        }
+      ]
+    },
+    {
+      "id": "imgui",
+      "name": "Dear ImGui",
+      "group": "engine",
+      "holder": "Omar Cornut",
+      "license": "MIT",
+      "role": "The inspector, with its ProggyClean font",
+      "source": "https://github.com/ocornut/imgui",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "__ZN5ImGui"
+        }
+      ]
+    },
+    {
+      "id": "dearBindings",
+      "name": "dear_bindings",
+      "group": "engine",
+      "holder": "Ben Carter",
+      "license": "MIT",
+      "role": "Dear ImGui from C",
+      "source": "https://github.com/dearimgui/dear_bindings",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_ImGui_Begin"
+        }
+      ]
+    },
+    {
+      "id": "hack",
+      "name": "Hack",
+      "group": "fonts",
+      "holder": "Source Foundry Authors; Bitstream, Inc.",
+      "license": "MIT, Bitstream Vera",
+      "role": "The terminal font",
+      "source": "https://github.com/source-foundry/Hack",
+      "evidence": [
+        {
+          "kind": "path",
+          "match": "Contents/Resources/Fonts/Hack-Regular.ttf"
+        }
+      ]
+    },
+    {
+      "id": "jetbrainsMono",
+      "name": "JetBrains Mono",
+      "group": "fonts",
+      "holder": "The JetBrains Mono Project Authors",
+      "license": "OFL 1.1",
+      "role": "The engine's own font, under the others",
+      "source": "https://github.com/JetBrains/JetBrainsMono",
+      "evidence": [
+        {
+          "kind": "utf16",
+          "match": "JetBrains Mono"
+        }
+      ]
+    },
+    {
+      "id": "nerdFont",
+      "name": "Symbols Nerd Font",
+      "group": "fonts",
+      "holder": "Ryan L McIntyre",
+      "license": "MIT",
+      "role": "Icons in the prompt",
+      "source": "https://github.com/ryanoasis/nerd-fonts",
+      "evidence": [
+        {
+          "kind": "string",
+          "match": "Symbols Nerd Font"
+        }
+      ]
+    },
+    {
+      "id": "grdb",
+      "name": "GRDB",
+      "group": "app",
+      "holder": "Gwendal Roué",
+      "license": "MIT",
+      "role": "The database",
+      "source": "https://github.com/groue/GRDB.swift",
+      "evidence": [
+        {
+          "kind": "path",
+          "match": "Contents/Resources/GRDB_GRDB.bundle"
+        }
+      ]
+    },
+    {
+      "id": "sparkle",
+      "name": "Sparkle",
+      "group": "app",
+      "holder": "Andy Matuschak and others",
+      "license": "MIT",
+      "role": "Updates",
+      "source": "https://github.com/sparkle-project/Sparkle",
+      "evidence": [
+        {
+          "kind": "path",
+          "match": "Contents/Frameworks/Sparkle.framework"
+        }
+      ]
+    },
+    {
+      "id": "hugeicons",
+      "name": "Hugeicons",
+      "group": "app",
+      "holder": "Hugeicons",
+      "license": "MIT",
+      "role": "Icons",
+      "source": "https://github.com/hugeicons/hugeicons-react",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "s13CoralTerminal8HugeIcon"
+        }
+      ]
+    },
+    {
+      "id": "libgit2",
+      "name": "libgit2",
+      "group": "app",
+      "holder": "The libgit2 contributors",
+      "license": "GPL 2.0 with a linking exception",
+      "role": "History of your changes",
+      "source": "https://github.com/libgit2/libgit2",
+      "evidence": [
+        {
+          "kind": "symbol",
+          "match": "_git_repository_free"
+        }
+      ]
+    },
+    {
+      "id": "quickjs",
+      "name": "QuickJS (quickjs-ng)",
+      "group": "mods",
+      "holder": "Fabrice Bellard, Charlie Gordon, quickjs-ng contributors",
+      "license": "MIT",
+      "role": "Runs mods, in a sandbox of their own",
+      "source": "https://github.com/quickjs-ng/quickjs",
+      "evidence": [
+        {
+          "kind": "xpc",
+          "match": "_JS_NewRuntime"
+        }
+      ]
+    },
+    {
+      "id": "sucrase",
+      "name": "Sucrase",
+      "group": "mods",
+      "holder": "Sucrase contributors",
+      "license": "MIT",
+      "role": "Reads a mod's TypeScript and JSX",
+      "source": "https://github.com/alangpierce/sucrase",
+      "evidence": [
+        {
+          "kind": "path",
+          "match": "Contents/XPCServices/coral-parts.xpc/Contents/Resources/sucrase.js"
+        }
+      ]
+    },
+    {
+      "id": "acorn",
+      "name": "acorn",
+      "group": "mods",
+      "holder": "acorn contributors",
+      "license": "MIT",
+      "role": "Reads a herdr mod's code before it runs",
+      "source": "https://github.com/acornjs/acorn",
+      "evidence": [
+        {
+          "kind": "path",
+          "match": "Contents/XPCServices/coral-parts.xpc/Contents/Resources/acorn.js"
+        }
+      ]
+    }
+  ]
+}

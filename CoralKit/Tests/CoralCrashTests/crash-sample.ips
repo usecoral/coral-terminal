@@ -1,0 +1,248 @@
+{"app_name": "Coral", "timestamp": "2026-10-11 11:36:51.00 +0300", "app_version": "0.1.0", "slice_uuid": "89e24b1a-dc62-3b05-b8b2-f5c212fab2b5", "build_version": "7", "platform": 1, "bundleID": "app.usecoral.Coral", "share_with_app_devs": 0, "is_first_party": 0, "bug_type": "309", "os_version": "macOS 26.5.2 (25F84)", "roots_installed": 0, "name": "Coral", "incident_id": "FACEFEED-0000-4000-8000-111111111111"}
+{
+  "uptime": 2600000,
+  "procRole": "Foreground",
+  "version": 2,
+  "userID": 501,
+  "deployVersion": 210,
+  "modelCode": "Mac16,10",
+  "coalitionID": 487130,
+  "osVersion": {
+    "train": "macOS 26.5.2",
+    "build": "25F84",
+    "releaseType": "User"
+  },
+  "captureTime": "2026-10-11 11:36:51.2562 +0300",
+  "codeSigningMonitor": 2,
+  "incident": "FACEFEED-0000-4000-8000-111111111111",
+  "pid": 14644,
+  "translated": false,
+  "cpuType": "ARM-64",
+  "procLaunch": "2026-10-11 11:30:18.9444 +0300",
+  "procName": "Coral",
+  "procPath": "/Users/jappleseed/Applications/Coral.app/Contents/MacOS/Coral",
+  "bundleInfo": {
+    "CFBundleShortVersionString": "0.1.0",
+    "CFBundleVersion": "7",
+    "CFBundleIdentifier": "app.usecoral.Coral"
+  },
+  "storeInfo": {
+    "deviceIdentifierForVendor": "BEEFBEEF-0000-4000-8000-111111111111",
+    "thirdParty": true
+  },
+  "parentProc": "Terminal",
+  "parentPid": 901,
+  "coalitionName": "app.usecoral.Coral",
+  "crashReporterKey": "F00DF00D-0000-4000-8000-111111111111",
+  "machineSerial": "C02XK0AAJGH5",
+  "hostname": "Janes-MacBook-Pro.local",
+  "computerName": "Jane's MacBook Pro",
+  "codeSigningID": "app.usecoral.Coral",
+  "codeSigningTeamID": "L5LZ6NU65K",
+  "bootSessionUUID": "C0FFEE00-0000-4000-8000-111111111111",
+  "sleepWakeUUID": "DECAFBAD-0000-4000-8000-111111111111",
+  "sip": "enabled",
+  "exception": {
+    "codes": "0x0000000000000001, 0x0000000000000010",
+    "rawCodes": [
+      1,
+      16
+    ],
+    "type": "EXC_BAD_ACCESS",
+    "signal": "SIGSEGV",
+    "subtype": "KERN_INVALID_ADDRESS at 0x0000000000000010"
+  },
+  "termination": {
+    "flags": 0,
+    "code": 11,
+    "namespace": "SIGNAL",
+    "indicator": "Segmentation fault: 11",
+    "byProc": "exc handler",
+    "byPid": 14644
+  },
+  "asi": {
+    "dyld": [
+      "dyld config: DYLD_LIBRARY_PATH=/Users/jappleseed/secret-project/lib OPENAI_API_KEY=sk-live-planted-secret"
+    ],
+    "libswiftCore.dylib": [
+      "Coral/AgentStore.swift:88: Fatal error: prompt 'refactor acme billing' in /Users/jappleseed/acme-client"
+    ]
+  },
+  "environment": {
+    "HOME": "/Users/jappleseed",
+    "USER": "jappleseed",
+    "OPENAI_API_KEY": "sk-live-planted-secret"
+  },
+  "arguments": [
+    "/Users/jappleseed/Applications/Coral.app/Contents/MacOS/Coral",
+    "--project",
+    "acme-client"
+  ],
+  "faultingThread": 0,
+  "threads": [
+    {
+      "triggered": true,
+      "id": 79951598,
+      "queue": "com.apple.main-thread",
+      "name": "jappleseed-main",
+      "threadState": {
+        "x": [
+          {
+            "value": 17592186044416
+          }
+        ],
+        "pc": {
+          "value": 4337857024
+        }
+      },
+      "frames": [
+        {
+          "imageOffset": 193024,
+          "imageIndex": 0,
+          "symbol": "closure #1 in IslandController.resize(to:)",
+          "symbolLocation": 400,
+          "sourceFile": "/Users/jappleseed/coral/app/Coral/Island/IslandController.swift",
+          "sourceLine": 42
+        },
+        {
+          "imageOffset": 88123,
+          "imageIndex": 2,
+          "symbol": "ViewGraph.updateOutputs(at:)",
+          "symbolLocation": 120
+        },
+        {
+          "imageOffset": 220011,
+          "imageIndex": 1,
+          "symbol": "-[NSWindow setFrame:display:]",
+          "symbolLocation": 64
+        },
+        {
+          "imageOffset": 4444,
+          "imageIndex": 3,
+          "symbol": "steal_prompt_text_from_acme_client_project",
+          "symbolLocation": 12
+        },
+        {
+          "imageOffset": 15520,
+          "imageIndex": 4,
+          "symbol": "_dispatch_main_queue_drain",
+          "symbolLocation": 300
+        },
+        {
+          "imageOffset": 0,
+          "imageIndex": 6
+        }
+      ]
+    },
+    {
+      "id": 79951599,
+      "name": "acme-client-sync",
+      "queue": "com.jappleseed.acme-client.queue",
+      "frames": [
+        {
+          "imageOffset": 99999,
+          "imageIndex": 4,
+          "symbol": "_dispatch_workloop_worker_thread",
+          "symbolLocation": 640
+        },
+        {
+          "imageOffset": 1234,
+          "imageIndex": 5,
+          "symbol": "SPUUpdater.checkForUpdates",
+          "symbolLocation": 8
+        }
+      ]
+    }
+  ],
+  "usedImages": [
+    {
+      "source": "P",
+      "arch": "arm64",
+      "base": 4337664000,
+      "size": 9175040,
+      "uuid": "0a6b1d7e-8b27-3c4f-9d4d-1f0c2b7c9a11",
+      "path": "/Users/jappleseed/Applications/Coral.app/Contents/MacOS/Coral",
+      "name": "Coral",
+      "CFBundleIdentifier": "app.usecoral.Coral",
+      "CFBundleShortVersionString": "0.1.0",
+      "CFBundleVersion": "7"
+    },
+    {
+      "source": "P",
+      "arch": "arm64e",
+      "base": 6631366656,
+      "size": 4583424,
+      "uuid": "6a1c2e9f-0000-3e1a-9b2a-111111111111",
+      "path": "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+      "name": "AppKit",
+      "CFBundleIdentifier": "com.apple.AppKit"
+    },
+    {
+      "source": "P",
+      "arch": "arm64e",
+      "base": 6617120768,
+      "size": 5603328,
+      "uuid": "6a1c2e9f-0000-3e1a-9b2a-222222222222",
+      "path": "/System/Library/Frameworks/SwiftUI.framework/Versions/A/SwiftUI",
+      "name": "SwiftUI"
+    },
+    {
+      "source": "P",
+      "arch": "arm64",
+      "base": 4345118720,
+      "size": 622592,
+      "uuid": "bb741778-b3f5-3cde-a371-28ceaf684ffc",
+      "path": "/Users/jappleseed/Library/Application Support/SecretAgentHelper/inject.dylib",
+      "name": "SecretAgentHelper.dylib"
+    },
+    {
+      "source": "P",
+      "arch": "arm64e",
+      "base": 6605651968,
+      "size": 290816,
+      "uuid": "6a1c2e9f-0000-3e1a-9b2a-333333333333",
+      "path": "/usr/lib/system/libdispatch.dylib",
+      "name": "libdispatch.dylib"
+    },
+    {
+      "source": "P",
+      "arch": "arm64",
+      "base": 4340989952,
+      "size": 1048576,
+      "uuid": "c4b603c0-bf15-3954-90c0-7c3889a3ad78",
+      "path": "/Users/jappleseed/Applications/Coral.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle",
+      "name": "Sparkle"
+    },
+    {
+      "size": 0,
+      "source": "A",
+      "base": 0,
+      "uuid": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "sharedCache": {
+    "base": 6603538432,
+    "size": 5047205888,
+    "uuid": "d7397d7f-8df9-3920-81a7-c0a144be9c51"
+  },
+  "vmSummary": "ReadOnly portion of Libraries: Total=1.8G /Users/jappleseed",
+  "legacyInfo": {
+    "threadTriggered": {
+      "queue": "com.apple.main-thread"
+    }
+  },
+  "lastExceptionBacktrace": [
+    {
+      "imageOffset": 1000,
+      "imageIndex": 0,
+      "symbol": "AgentStore.add(_:)",
+      "symbolLocation": 4
+    },
+    {
+      "imageOffset": 4448,
+      "imageIndex": 3,
+      "symbol": "exfiltrate",
+      "symbolLocation": 0
+    }
+  ]
+}

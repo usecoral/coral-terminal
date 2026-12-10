@@ -1,0 +1,26 @@
+{
+  "card": "P1",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "8efbad8c-376a-48f2-8b0b-7994375c218d",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/8efbad8c-376a-48f2-8b0b-7994375c218d.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/8efbad8c-376a-48f2-8b0b-7994375c218d/scratchpad",
+    "prompt_id": "158cb6bd-ddb1-4ec9-9f30-3ead98bdb165",
+    "permission_mode": "plan",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+      "plan": "# תוכנית: הוספת הקובץ notes.txt\n\n1. ליצור בתיקייה הנוכחית את הקובץ notes.txt.\n2. לכתוב בקובץ notes.txt שורה אחת עם הטקסט: שלום.\n3. לוודא את התוכן באמצעות הפקודה cat notes.txt.\n\n| קובץ | פעולה |\n|------|-------|\n| notes.txt | יצירה |\n",
+      "planFilePath": "/tmp/work/.plans/plan-adding-a-file-frolicking-cocke.md"
+    },
+    "tool_use_id": "toolu_01BwRVaZdVjrFg2CSokcfzm6"
+  },
+  "note": "Plan mode, plansDirectory .plans. The plan Markdown is Hebrew: a # heading, a numbered list and a table with Hebrew headers; notes.txt and cat notes.txt sit inside Hebrew sentences."
+}

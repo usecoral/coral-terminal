@@ -1,0 +1,14 @@
+.{
+    .name = .itijah_check, // the fingerprint is tied to this name
+    .version = "0.0.0",
+    .fingerprint = 0xc706d68c90e12e82,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .uucode = .{
+            // Same as Ghostty's pin (build.zig.zon), so the bidi data is what ships.
+            .url = "https://deps.files.ghostty.org/uucode-ea62149739404a73c202b48a33bf6dd2af4bd9b0.tar.gz",
+            .hash = "uucode-0.2.0-ZZjBPoGFVgCiflJNFc6Io8xzC67B6PA5bUkk4LT0kCxg",
+        },
+    },
+    .paths = .{""},
+}

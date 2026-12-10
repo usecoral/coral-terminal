@@ -1,0 +1,20 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "mcp server log",
+  "payload": {
+    "result": {
+      "action": "accept",
+      "content": {
+        "notify": false,
+        "title": "Search p95 over 200 ms",
+        "team": "search"
+      }
+    },
+    "jsonrpc": "2.0",
+    "id": 1001
+  },
+  "note": "The JSON-RPC response Claude Code sent the MCP server for elicitation/create after Accept."
+}

@@ -1,0 +1,15 @@
+name: Mod request
+description: A mod, layout or theme you'd like to exist, or a power mods need.
+labels: [mods]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What it would do
+    validations:
+      required: true
+  - type: textarea
+    id: powers
+    attributes:
+      label: What it needs to reach
+      description: Commands it runs, sites it calls, what it reads. Mods ask for each of these on their card.

@@ -1,0 +1,15 @@
+{
+  "card": "Q4",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "serverRequest/resolved",
+    "params": {
+      "threadId": "01a17386-6922-7482-a47c-3096bd4db1b3",
+      "requestId": 0
+    },
+    "emittedAtMs": 1792939590885
+  }
+}

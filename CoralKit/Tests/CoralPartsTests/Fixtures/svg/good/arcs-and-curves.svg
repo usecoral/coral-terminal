@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 120 120" preserveAspectRatio="xMinYMid meet">
+  <path d="M10 50 A40 40 0 1 1 90 50 A40 20 30 0 0 10 50z" fill="#4dabf7" fill-opacity=".5" stroke="#1864ab"/>
+  <path d="M0,0 Q50,100 100,0 T 200,0 S250,50 300,0 C 320 -20 340 20 360 0" fill="none" stroke="#e8590c" transform="scale(.3) translate(0 200)"/>
+  <polygon points="50,5 61,40 98,40 68,62 79,96 50,75 21,96 32,62 2,40 39,40" fill="gold" stroke="hsl(0,0%,0%)" stroke-width="0" opacity="0.5"/>
+  <rect x="5" y="80" width="20" height="10" ry="3" style="fill: teal; stroke: none !important"/>
+</svg>

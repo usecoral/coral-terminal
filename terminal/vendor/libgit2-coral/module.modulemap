@@ -1,0 +1,5 @@
+// Coral's own file, not libgit2's (terminal/vendor/LIBGIT2.md): libgit2 as the Swift module CGit2.
+module CGit2 {
+    header "coral_git2.h"
+    export *
+}

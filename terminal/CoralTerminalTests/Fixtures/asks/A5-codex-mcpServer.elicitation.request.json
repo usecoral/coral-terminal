@@ -1,0 +1,53 @@
+{
+  "card": "A5",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "mcpServer/elicitation/request",
+    "id": 1,
+    "params": {
+      "threadId": "01a17373-cc9b-7842-ba9b-4ed318589752",
+      "turnId": "01a17373-cd6f-7872-af69-1b7fa268bfd3",
+      "serverName": "form",
+      "mode": "form",
+      "_meta": null,
+      "message": "File an issue for the slow search? Fill in the details.",
+      "requestedSchema": {
+        "type": "object",
+        "properties": {
+          "notify": {
+            "type": "boolean",
+            "title": "Notify the team",
+            "default": true
+          },
+          "team": {
+            "type": "string",
+            "title": "Team",
+            "enum": [
+              "platform",
+              "search",
+              "web"
+            ],
+            "enumNames": [
+              "Platform",
+              "Search",
+              "Web"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The issue title"
+          }
+        },
+        "required": [
+          "title",
+          "team"
+        ]
+      }
+    }
+  },
+  "note": "Codex 0.162 has no Elicitation hook (HookEventName has none); an MCP form reaches a client only over app-server. Codex sorted the schema's properties by name (the server sent title, team, notify); _meta is null for a real form, which is how it differs from the A4 tool approval."
+}

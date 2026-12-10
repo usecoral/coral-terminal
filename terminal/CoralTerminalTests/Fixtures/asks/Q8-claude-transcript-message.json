@@ -1,0 +1,82 @@
+{
+  "card": "Q8",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "transcript",
+  "payload": {
+    "parentUuid": "4b064154-da44-4d46-8180-ae3a9506712f",
+    "isSidechain": false,
+    "message": {
+      "model": "claude-haiku-5-5",
+      "id": "msg_011CgP8wdzE6UjTSFmZ3UJcG",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "| Option | p95 latency | Memory cost |\n|---|---|---|\n| Cache hot queries | 181 ms | +40 MB |\n| Rewrite ranking | 193 ms | +0 MB |\n\n```\nrequest -> [cache lookup] --hit----------------> response\n                |\n              miss\n                v\n          ranker -> store result in cache -> response\n```"
+        }
+      ],
+      "container": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 11102,
+        "cache_read_input_tokens": 28497,
+        "output_tokens": 641,
+        "output_tokens_details": {
+          "thinking_tokens": 338
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 11102,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 641,
+            "cache_read_input_tokens": 28497,
+            "cache_creation_input_tokens": 11102,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 11102
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "apiBlockIndex": 1,
+    "requestId": "req_011CgP8wdjc743wsJPC4uWH2",
+    "requestRef": "7d9d2c0d-0e7f-44fe-8129-3a958c69e018",
+    "requestedModel": "claude-haiku-5-5",
+    "type": "assistant",
+    "uuid": "28b57870-04e3-4125-8b98-244fd8cfe067",
+    "timestamp": "2026-10-25T14:47:09.159Z",
+    "advisorModel": "claude-opus-5-5",
+    "effort": "medium",
+    "perTurnEffort": "medium",
+    "session_id": "b4972a46-5431-41de-892f-089381474cce",
+    "userType": "external",
+    "entrypoint": "cli",
+    "cwd": "/tmp/work",
+    "sessionId": "b4972a46-5431-41de-892f-089381474cce",
+    "version": "2.1.310",
+    "gitBranch": "HEAD"
+  },
+  "note": "The session-file line (transcript_path) of the assistant text that came right before the AskUserQuestion tool_use; a separate line from the tool_use line. The *_tokens fields are usage counts, not credentials."
+}

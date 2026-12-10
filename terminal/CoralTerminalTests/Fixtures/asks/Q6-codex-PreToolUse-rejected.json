@@ -1,0 +1,35 @@
+{
+  "card": "Q6",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a17385-bdcc-70e3-9d6d-277b539d7ac7",
+    "turn_id": "01a17385-be52-7f50-bbe4-d73ddfd43fdb",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PreToolUse",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "request_user_input",
+    "tool_input": {
+      "questions": [
+        {
+          "id": "license",
+          "header": "License",
+          "question": "Which license should the README name?",
+          "options": []
+        },
+        {
+          "id": "token",
+          "header": "Token",
+          "question": "Paste the deploy token",
+          "options": []
+        }
+      ]
+    },
+    "tool_use_id": "call_ebccdf18ddda46b48ca85276cedf460a"
+  },
+  "note": "Codex 0.162 plan mode: request_user_input with a question that has no options was rejected by Codex itself (the model said 'the tool requires at least one option for each question'); no app-server request followed. The model's tool arguments have no isSecret field either, so the model can't make a secret question."
+}

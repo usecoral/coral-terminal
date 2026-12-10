@@ -1,0 +1,40 @@
+{
+  "card": "Q8",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "0d4e4171-fa48-4232-b123-95ef2f5b9f17",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/0d4e4171-fa48-4232-b123-95ef2f5b9f17.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/0d4e4171-fa48-4232-b123-95ef2f5b9f17/scratchpad",
+    "prompt_id": "639a18a2-01bf-40b7-ad8f-aa2e35963c30",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "איזו מהן לבנות?",
+          "header": "בחירה",
+          "options": [
+            {
+              "label": "מטמון שאילתות",
+              "description": "p95 181 ms, תוספת של 40 MB"
+            },
+            {
+              "label": "שכתוב ranker.ts",
+              "description": "p95 193 ms, ללא תוספת זיכרון"
+            }
+          ],
+          "multiSelect": false
+        }
+      ]
+    }
+  },
+  "note": "Hebrew question, header, labels and descriptions with Latin runs (p95 181 ms, ranker.ts, 40 MB). Not answered: the run was stopped at the dialog."
+}

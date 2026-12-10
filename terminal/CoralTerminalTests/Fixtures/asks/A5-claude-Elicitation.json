@@ -1,0 +1,52 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "729a7bb2-8f53-4d3f-8b06-7791e2c6e143",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/729a7bb2-8f53-4d3f-8b06-7791e2c6e143.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/729a7bb2-8f53-4d3f-8b06-7791e2c6e143/scratchpad",
+    "prompt_id": "405a7227-f562-4b6e-9e50-6b115bd8fe73",
+    "hook_event_name": "Elicitation",
+    "mcp_server_name": "form",
+    "message": "File an issue for the slow search? Fill in the details.",
+    "mode": "form",
+    "requested_schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "title": "Title",
+          "description": "The issue title"
+        },
+        "team": {
+          "type": "string",
+          "title": "Team",
+          "enum": [
+            "platform",
+            "search",
+            "web"
+          ],
+          "enumNames": [
+            "Platform",
+            "Search",
+            "Web"
+          ]
+        },
+        "notify": {
+          "type": "boolean",
+          "title": "Notify the team",
+          "default": true
+        }
+      },
+      "required": [
+        "title",
+        "team"
+      ]
+    }
+  },
+  "note": "Form mode: no elicitation_id, no tool_use_id; the only link to the tool call is session_id + mcp_server_name + order. Claude Code drew its form about 0.2 s after this hook returned."
+}

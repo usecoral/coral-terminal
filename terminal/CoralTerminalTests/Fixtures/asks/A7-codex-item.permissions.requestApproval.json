@@ -1,0 +1,38 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/permissions/requestApproval",
+    "id": 0,
+    "params": {
+      "threadId": "01a1737a-3dd9-7e90-b168-4159ac947411",
+      "turnId": "01a1737a-3e52-76b3-a30e-b8a0c738cda3",
+      "itemId": "exec-86f4b9dc-4c1c-4e22-8761-abffbea61052",
+      "environmentId": "local",
+      "startedAtMs": 1792938757129,
+      "cwd": "/tmp/work",
+      "reason": "May I get write access to this folder so I can create notes.txt?",
+      "permissions": {
+        "network": null,
+        "fileSystem": {
+          "read": null,
+          "write": [
+            "/tmp/work"
+          ],
+          "entries": [
+            {
+              "path": {
+                "type": "path",
+                "path": "/tmp/work"
+              },
+              "access": "write"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

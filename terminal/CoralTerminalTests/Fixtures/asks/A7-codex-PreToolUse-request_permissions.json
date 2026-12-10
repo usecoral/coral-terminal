@@ -1,0 +1,29 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "01a1737a-3dd9-7e90-b168-4159ac947411",
+    "turn_id": "01a1737a-3e52-76b3-a30e-b8a0c738cda3",
+    "transcript_path": null,
+    "cwd": "/tmp/work",
+    "hook_event_name": "PreToolUse",
+    "model": "gpt-6-luna",
+    "permission_mode": "default",
+    "tool_name": "request_permissions",
+    "tool_input": {
+      "permissions": {
+        "file_system": {
+          "write": [
+            "/tmp/work"
+          ]
+        }
+      },
+      "reason": "May I get write access to this folder so I can create notes.txt?"
+    },
+    "tool_use_id": "exec-86f4b9dc-4c1c-4e22-8761-abffbea61052"
+  },
+  "note": "Behind the under-development feature request_permissions_tool (off by default in 0.162; enabled for this capture with features.request_permissions_tool=true). Codex sends PreToolUse for the tool but no PermissionRequest hook: the ask itself reaches a client only over app-server. tool_input uses snake_case file_system."
+}

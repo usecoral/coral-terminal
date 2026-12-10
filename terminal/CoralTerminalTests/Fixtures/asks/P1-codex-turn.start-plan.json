@@ -1,0 +1,30 @@
+{
+  "card": "P1",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server client request",
+  "payload": {
+    "id": 3,
+    "method": "turn/start",
+    "params": {
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "input": [
+        {
+          "type": "text",
+          "text": "Plan how to add a README.md to this empty folder that says 'hello'. Do not ask me questions; assume defaults. Keep the plan to 3 short steps."
+        }
+      ],
+      "effort": "low",
+      "collaborationMode": {
+        "mode": "plan",
+        "settings": {
+          "model": "gpt-6-luna",
+          "reasoning_effort": "low",
+          "developer_instructions": null
+        }
+      }
+    }
+  },
+  "note": "What this spike sent to start a turn in plan mode (collaborationMode mode 'plan'; null developer_instructions = Codex's built-in plan prompt)."
+}

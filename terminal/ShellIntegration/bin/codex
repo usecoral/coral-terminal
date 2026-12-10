@@ -1,0 +1,3 @@
+#!/bin/sh
+# Coral Terminal: codex with Coral's hooks (T3.5). See ../agent-launch.sh.
+exec /bin/sh "${0%/*}/../agent-launch.sh" "$0" codex "$@"

@@ -1,0 +1,43 @@
+{
+  "card": "Q1",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook reply",
+  "payload": {
+    "hookSpecificOutput": {
+      "hookEventName": "PermissionRequest",
+      "decision": {
+        "behavior": "allow",
+        "updatedInput": {
+          "questions": [
+            {
+              "question": "How should search close the last 14 ms?",
+              "header": "Speed fix",
+              "options": [
+                {
+                  "label": "Cache hot queries",
+                  "description": "Serve repeated queries from a cache so common searches skip the slow path."
+                },
+                {
+                  "label": "Rewrite the ranking step",
+                  "description": "Replace the ranking logic itself to make that step faster for every query."
+                }
+              ],
+              "multiSelect": false
+            }
+          ],
+          "answers": {
+            "How should search close the last 14 ms?": "Cache hot queries"
+          },
+          "annotations": {
+            "How should search close the last 14 ms?": {
+              "notes": "Cap the cache at 40 MB."
+            }
+          }
+        }
+      }
+    }
+  },
+  "note": "Verified live: printed by the PermissionRequest hook; Claude Code closed its own dialog ('Allowed by PermissionRequest hook'), PostToolUse carried the same answers and annotations, and the model quoted the note. Same shape as AgentHookReply.answers plus an 'annotations' object keyed by question text ({notes} only; Claude's own dialog adds 'preview' when the question has previews)."
+}

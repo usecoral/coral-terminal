@@ -1,0 +1,77 @@
+{
+  "card": "Q1",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "cb5c1797-1b4d-4c68-a707-106c2929652f",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/cb5c1797-1b4d-4c68-a707-106c2929652f.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/cb5c1797-1b4d-4c68-a707-106c2929652f/scratchpad",
+    "prompt_id": "0bdf7e16-4456-448c-8018-2aaf802e131c",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "How should search close the last 14 ms?",
+          "header": "Speed fix",
+          "options": [
+            {
+              "label": "Cache hot queries",
+              "description": "Serve repeated queries from a cache so common searches skip the slow path."
+            },
+            {
+              "label": "Rewrite the ranking step",
+              "description": "Replace the ranking logic itself to make that step faster for every query."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "How should search close the last 14 ms?": "Cache hot queries"
+      },
+      "annotations": {
+        "How should search close the last 14 ms?": {
+          "notes": "Cap the cache at 40 MB."
+        }
+      }
+    },
+    "tool_response": {
+      "questions": [
+        {
+          "question": "How should search close the last 14 ms?",
+          "header": "Speed fix",
+          "options": [
+            {
+              "label": "Cache hot queries",
+              "description": "Serve repeated queries from a cache so common searches skip the slow path."
+            },
+            {
+              "label": "Rewrite the ranking step",
+              "description": "Replace the ranking logic itself to make that step faster for every query."
+            }
+          ],
+          "multiSelect": false
+        }
+      ],
+      "answers": {
+        "How should search close the last 14 ms?": "Cache hot queries"
+      },
+      "annotations": {
+        "How should search close the last 14 ms?": {
+          "notes": "Cap the cache at 40 MB."
+        }
+      }
+    },
+    "tool_use_id": "toolu_014WTwbhddeBTqYtgntSBYtw",
+    "duration_ms": 0
+  },
+  "note": "After the hook reply above (not Claude's dialog)."
+}

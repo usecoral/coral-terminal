@@ -1,0 +1,18 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "kind": "mod",
+  "version": "1.0.0",
+  "api": 1,
+  "slots": ["pane"],
+  "powers": {
+    "runs": [
+      { "argv": ["gh", "pr", "list", "--head", "{b:branch}", "--state", "all", "--json", "number,title,state,isDraft,headRefName,headRepositoryOwner,reviewDecision,statusCheckRollup,url,headRefOid", "--limit", "5"],
+        "every": "20s", "cwd": "tab", "while": "open" },
+      { "argv": ["gh", "run", "view", "--job", "{job:int 0..9007199254740991}", "--log-failed"],
+        "every": "1h", "cwd": "tab", "while": "open" }
+    ],
+    "opens": ["links"],
+    "agents": ["send"]
+  }
+}

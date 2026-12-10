@@ -1,0 +1,22 @@
+diff --git a/src/termio/Thread.zig b/src/termio/Thread.zig
+index 79cdf8936..6d3fef055 100644
+--- a/src/termio/Thread.zig
++++ b/src/termio/Thread.zig
+@@ -306,8 +306,15 @@ fn drainMailbox(
+     // ENOUGH to not mess up throughput on producers.
+     var redraw: bool = false;
+     while (mailbox.pop(global.io())) |message| {
+-        // If we have a message we always redraw
+-        redraw = true;
++        // If we have a message we always redraw, except for the start of
++        // synchronized output, which pauses rendering anyway. The output
++        // that carried it already queued a render while holding the
++        // renderer state lock (processOutputLocked), so the renderer sees
++        // the whole batch. A redraw here would wake the renderer a second
++        // time per batch, and with the display link parked while idle every
++        // wake draws a frame: agents that wrap each screen update in mode
++        // 2026 (Claude Code does) would draw two frames per update.
++        if (message != .start_synchronized_output) redraw = true;
+ 
+         log.debug("mailbox message={s}", .{@tagName(message)});
+         switch (message) {

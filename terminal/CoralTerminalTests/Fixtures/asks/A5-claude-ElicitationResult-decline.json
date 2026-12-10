@@ -1,0 +1,19 @@
+{
+  "card": "A5",
+  "agent": "claude",
+  "agentVersion": "2.1.310",
+  "captured": "2026-10-25",
+  "source": "hook stdin",
+  "payload": {
+    "session_id": "729a7bb2-8f53-4d3f-8b06-7791e2c6e143",
+    "transcript_path": "/Users/me/.claude/projects/-tmp-work/729a7bb2-8f53-4d3f-8b06-7791e2c6e143.jsonl",
+    "cwd": "/tmp/work",
+    "scratchpad_dir": "/private/tmp/claude-501/-tmp-work/729a7bb2-8f53-4d3f-8b06-7791e2c6e143/scratchpad",
+    "prompt_id": "405a7227-f562-4b6e-9e50-6b115bd8fe73",
+    "hook_event_name": "ElicitationResult",
+    "mcp_server_name": "form",
+    "mode": "form",
+    "action": "decline"
+  },
+  "note": "Declined: Down x3, Right (to Decline), Enter. No content."
+}

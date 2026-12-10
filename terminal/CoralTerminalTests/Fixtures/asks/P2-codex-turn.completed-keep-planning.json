@@ -1,0 +1,35 @@
+{
+  "card": "P2",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "01a1737c-9072-7221-8d60-b8d2de12ea7d",
+      "turn": {
+        "id": "01a1737d-4aa1-7b73-a661-47e1d43a6c90",
+        "rootTurnId": "01a1737d-4aa1-7b73-a661-47e1d43a6c90",
+        "items": [
+          {
+            "type": "agentMessage",
+            "id": "msg_0b2b2e6d469b91fa016ade13cada9c8191b8819cdebd5d6ca6",
+            "text": "The plan needs one change: create `README.md` with two lines, `hello` and `world`.",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null
+          }
+        ],
+        "itemsView": "summary",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1792938953,
+        "completedAt": 1792938955,
+        "durationMs": 1603
+      }
+    },
+    "emittedAtMs": 1792938955005
+  }
+}

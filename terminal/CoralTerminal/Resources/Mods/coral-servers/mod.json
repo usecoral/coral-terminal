@@ -1,0 +1,9 @@
+{
+  "id": "coral-servers",
+  "name": "Running servers",
+  "kind": "mod",
+  "version": "1.0.0",
+  "api": 1,
+  "slots": ["topbar"],
+  "powers": { "reads": ["workspace"] }
+}

@@ -1,0 +1,47 @@
+{
+  "card": "A7",
+  "agent": "codex",
+  "agentVersion": "0.162.0-alpha.17.2",
+  "captured": "2026-10-25",
+  "source": "app-server",
+  "payload": {
+    "method": "item/commandExecution/requestApproval",
+    "id": 0,
+    "params": {
+      "kind": "command",
+      "threadId": "01a17376-4590-77f0-bd52-fb0cc6751bc7",
+      "turnId": "01a17376-4612-7c72-a2be-52cb43ec0296",
+      "itemId": "exec-34720223-5813-4c79-9b1d-d856fc12fc06",
+      "startedAtMs": 1792938501615,
+      "environmentId": "local",
+      "reason": "May I run curl with network access to fetch the response headers from https://example.com?",
+      "command": "/bin/zsh -lc 'curl -sI https://example.com'",
+      "cwd": "/tmp/work",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "curl -sI https://example.com"
+        }
+      ],
+      "proposedExecpolicyAmendment": [
+        "curl",
+        "-sI",
+        "https://example.com"
+      ],
+      "availableDecisions": [
+        "accept",
+        {
+          "acceptWithExecpolicyAmendment": {
+            "execpolicy_amendment": [
+              "curl",
+              "-sI",
+              "https://example.com"
+            ]
+          }
+        },
+        "cancel"
+      ]
+    }
+  },
+  "note": "Default Codex 0.162: network access arrives as an ordinary escalation (reason, command, proposedExecpolicyAmendment) with no networkApprovalContext. availableDecisions lists accept, acceptWithExecpolicyAmendment and cancel, but 'decline' (not listed) was accepted."
+}
