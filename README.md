@@ -1,4 +1,4 @@
-# Coral Terminal
+# Coral Terminal!
 
 **Juggle agents, not context.**
 
