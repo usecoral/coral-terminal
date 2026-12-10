@@ -14,6 +14,14 @@ terminal/tools/release.sh <version> <build>
 
 The script stops when `terminal/`, `CoralKit/` or `hook/` have uncommitted changes (`--allow-dirty` skips that, for trying the script out), when GhosttyKit isn't built (`terminal/scripts/build-ghosttykit.sh`), and when the release has no /log entry.
 
+## Before building: the public repo
+
+The app's code is public at github.com/usecoral/coral-terminal (GPL-3.0), and every DMG ships from code that is there.
+
+1. If pull requests were merged on GitHub since the last sync, bring them in first: `terminal/tools/sync-public.sh <public clone> --bring-in`. A plain sync refuses until they are.
+2. Sync and push: `terminal/tools/sync-public.sh <public clone> "<subject>" --push`. Wait for the public repo's CI to pass, then build the DMG from that same commit here.
+3. The sync publishes everything committed under `terminal/`, `hook/` and `CoralKit/`, from any session. The export stops on pointers to private files; private plans written as prose in comments or commit messages it can't catch, so keep them out.
+
 ## What it does
 
 1. Archives the Release build signed for the team, with the version and build passed in.
@@ -47,7 +55,8 @@ curl -sIL https://usecoral.app/downloads/CoralTerminal-<version>-<build>.dmg | h
 ```
 
 4. Turn the site on (S.5). In the site's Vercel Production env, set `CORAL_TERMINAL_DMG_URL` to `https://usecoral.app/downloads/CoralTerminal-<version>-<build>.dmg` (never the store's own URL) and `CORAL_TERMINAL_VERSION` to `<version>`, then redeploy. One switch does three things: `/terminal` swaps the waitlist for Download for Mac (Send to my Mac on phones), the eyebrow reads "New", and Coral Terminal's /log entries show on /log and in the nav (`LOG` in `site/lib/log.ts`; the release notes read `ALL_LOG`, so they work before the switch). Set the entry's `date` to the release day first. After the deploy, run `site/scripts/indexnow.mjs`.
-5. X post for @coralagents, after the release is live. **Ask first:** offer the release's changes from its /log entry and ask whether to make a post and which changes get a card. Build nothing until the answer comes. Then use the `x-posts` skill.
+5. Tag the public repo at the synced commit, `v<version>-<build>` (e.g. `v0.2.1-19`), and make a GitHub Release from the tag with the DMG attached and the /log entry as its notes: the GPL wants the source of every shipped build findable.
+6. X post for @coralagents, after the release is live. **Ask first:** offer the release's changes from its /log entry and ask whether to make a post and which changes get a card. Build nothing until the answer comes. Then use the `x-posts` skill.
 
 ## Updates in the app
 
