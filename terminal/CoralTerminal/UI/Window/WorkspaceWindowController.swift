@@ -653,6 +653,10 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         window.contentView = content
         window.setContentSize(NSSize(width: 1320, height: 812))
         window.center()
+        // A window opens filling its screen (menu bar and Dock still showing), not full screen. Zoomed from the
+        // centered size, so the system keeps that one: a double-click on the top bar (or the green button) goes back
+        // to it, and again to fill.
+        window.zoom(nil)
         applyChrome()
         // A look may give the window a color in one appearance and not the other: glass or solid is decided again
         // when the window turns light or dark.
@@ -2572,12 +2576,12 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             store.tab(tab, runs: nil)
             guard exit == 0, let ran, let project, ui.commandOffer == nil else { return }
             Task { @MainActor [weak self] in
-                guard await store.shouldOffer(ran, project: project), let self, self.ui.commandOffer == nil,
+                guard let count = await store.shouldOffer(ran, project: project), let self, self.ui.commandOffer == nil,
                       self.model.tabs.contains(where: { $0.id == tab }) else { return }
                 store.offerShown()
                 withAnimation(Motion.standard) {
                     self.ui.commandOffer = .init(tab: tab, text: ran.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                 project: project)
+                                                 project: project, count: count)
                 }
             }
         default:

@@ -486,7 +486,6 @@ final class AgentActs {
         let args = act.relay.args
         let mode: AgentTrees.ReadMode = args["mode"] == "turn" ? .turn(Int(args["turn"] ?? "") ?? 1) : .last
         let max = AgentTrees.replyMax(args["max"])
-        guard let session = controller.agentSession(tab) else { return act.answer(.no, [Self.noReply]) }
         let typed: String?
         switch AgentTrees.readAnchor(database()?.faceMessages(to: tab.id) ?? []) {
         case .notTyped: return act.answer(.no, [AgentTrees.notTypedYet])
@@ -496,17 +495,33 @@ final class AgentActs {
         let kind = tab.kind
         let sender = ModSender.agent(tab: tab.id, name: tab.agentName)
         Task { @MainActor in
-            let reply = await Task.detached(priority: .userInitiated) { () -> String? in
-                guard let file = SessionFiles().file(kind: kind, id: session.id, folder: session.folder),
-                      let entries = ConversationReader.page(transcriptAt: file.path, before: nil, limit: 2_000)?.entries
-                else { return nil }
-                return AgentTrees.reply(in: entries, mode: mode, after: typed)
-            }.value
-            guard let reply else { return act.answer(.no, [Self.noReply]) }
-            act.bytes = reply.utf8.count
-            act.answer(.ok, [Self.framed(reply, from: sender, max: max)])
+            // The session id and the reply can both land a moment after the turn ends (`AgentTrees.replyPending`), so a
+            // `read` right after `wait … done` looks again for a few seconds before it answers.
+            let deadline = Date().addingTimeInterval(Self.replyGrace)
+            while true {
+                let session = controller.agentSession(tab)
+                let found = await Task.detached(priority: .userInitiated) { () -> (reply: String?, pending: Bool) in
+                    guard let session,
+                          let file = SessionFiles().file(kind: kind, id: session.id, folder: session.folder),
+                          let entries = ConversationReader.page(transcriptAt: file.path, before: nil, limit: 2_000)?.entries
+                    else { return (nil, true) }
+                    return (AgentTrees.reply(in: entries, mode: mode, after: typed),
+                            mode == .last && AgentTrees.replyPending(in: entries))
+                }.value
+                if let reply = found.reply, !found.pending || Date() >= deadline {
+                    act.bytes = reply.utf8.count
+                    return act.answer(.ok, [Self.framed(reply, from: sender, max: max)])
+                }
+                if Date() >= deadline || (found.reply == nil && !found.pending) {
+                    return act.answer(.no, [Self.noReply])
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
         }
     }
+
+    /// How long `read` looks again for a reply the agent hasn't written yet.
+    static let replyGrace: TimeInterval = 8
 
     /// The reply in Coral's frame, as one line that fits the host's cap.
     static func framed(_ reply: String, from sender: ModSender, max: Int) -> String {

@@ -200,11 +200,17 @@ struct RunPanel: View {
     }
 }
 
-/// "./run_bot.sh restart · ran 3 times this week · Save command · Not now" (Figma SC4).
+/// "./run_bot.sh restart · ran 3 times this week · ☐ Don't ask again · Save command · Not now" (Figma SC4).
+/// With Don't ask again ticked, either button also turns the offer off (`neverAgain`).
 struct CommandOfferBar: View {
     let text: String
+    var count: Int = 3
     let save: () -> Void
     let notNow: () -> Void
+    var neverAgain: () -> Void = {}
+
+    @State private var dontAsk = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 10) {
@@ -215,9 +221,22 @@ struct CommandOfferBar: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: 320, alignment: .leading)
-            Text("ran 3 times this week").font(.system(size: 12.5)).foregroundStyle(Theme.textSecondary)
-            CTButton("Save command", style: .coral, action: save)
-            CTButton("Not now", action: notNow)
+            Text("ran \(count) times this week").font(.system(size: 12.5)).foregroundStyle(Theme.textSecondary)
+            Button {
+                withAnimation(reduceMotion ? nil : Motion.standard) { dontAsk.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Checkbox(on: dontAsk)
+                    Text("Don't ask again").font(.system(size: 12.5)).foregroundStyle(Theme.textSecondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Don't ask again")
+            .accessibilityValue(dontAsk ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
+            CTButton("Save command", style: .coral) { finish(save) }
+            CTButton("Not now") { finish(notNow) }
         }
         .padding(.leading, 14)
         .padding(.trailing, 10)
@@ -228,6 +247,11 @@ struct CommandOfferBar: View {
         }
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.popoverHairline, lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("You ran \(text) 3 times this week. Save it as a command?")
+        .accessibilityLabel("You ran \(text) \(count) times this week. Save it as a command?")
+    }
+
+    private func finish(_ action: () -> Void) {
+        if dontAsk { neverAgain() }
+        action()
     }
 }

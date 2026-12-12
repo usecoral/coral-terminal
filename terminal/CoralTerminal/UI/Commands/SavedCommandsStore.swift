@@ -194,23 +194,61 @@ final class SavedCommandsStore {
 
     // MARK: The offer (SC4)
 
-    /// After `run` finished well in a tab of the project at `project`: whether to offer saving it. Ran 3 times in
-    /// the project within 7 days, not saved, not said Not now to, and no offer in the last day.
-    func shouldOffer(_ run: Run, project: String) async -> Bool {
-        guard offerOn, let database = database() else { return false }
+    /// After `run` finished well in a tab of the project at `project`: how many times it ran this week when it
+    /// should be offered for saving, else nil. Ran 3 times in the project within 7 days, worth saving
+    /// (`worthOffering`), not saved, not said Not now to, and no offer in the last day.
+    func shouldOffer(_ run: Run, project: String) async -> Int? {
+        guard offerOn, let database = database() else { return nil }
         let text = run.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 400, !isSaved(text, project: project),
-              !HistorySecrets.looksSecret(text) else { return false }
+        guard Self.worthOffering(text), !isSaved(text, project: project),
+              !HistorySecrets.looksSecret(text) else { return nil }
         if let last = UserDefaults.standard.object(forKey: Self.offerShownKey) as? Date,
-           Date().timeIntervalSince(last) < 24 * 3600 { return false }
+           Date().timeIntervalSince(last) < 24 * 3600 { return nil }
         // Coral keeps the run a moment after it finishes (T1.9's record, off the main thread).
         try? await Task.sleep(for: .milliseconds(600))
         let since = Date().addingTimeInterval(-7 * 24 * 3600)
-        let result = await Task.detached(priority: .utility) { () -> Bool in
-            guard (try? database.offerDismissed(text, project: project)) != true else { return false }
-            return ((try? database.runCount(of: text, inProject: project, since: since)) ?? 0) >= 3
+        return await Task.detached(priority: .utility) { () -> Int? in
+            guard (try? database.offerDismissed(text, project: project)) != true else { return nil }
+            let count = (try? database.runCount(of: text, inProject: project, since: since)) ?? 0
+            return count >= 3 ? count : nil
         }.value
-        return result
+    }
+
+    /// Agents Coral starts itself (New agent), so a saved line for them repeats what Coral has. Also their
+    /// common wrappers.
+    nonisolated static let agentCommands: Set<String> = [
+        "claude", "codex", "opencode", "copilot", "agy", "gemini", "aider", "amp", "cursor-agent", "goose",
+        "crush", "qwen", "droid", "kiro-cli", "auggie", "cline",
+    ]
+
+    /// Everyday commands that are clear and quick to type, whatever follows them.
+    nonisolated static let everydayCommands: Set<String> = [
+        "cd", "ls", "ll", "la", "pwd", "clear", "exit", "logout", "cat", "less", "more", "open", "code", "vim", "vi",
+        "nvim", "nano", "man", "which", "echo", "history", "top", "htop", "mkdir", "rm", "rmdir", "touch", "mv", "cp",
+        "y", "n", "yes", "no", "z", "source", ".", "export", "brew", "whoami", "date", "reset", "tmux",
+    ]
+
+    /// Whether a line is worth saving: retyping it costs something. Never an agent's start line (`claude -c`),
+    /// an everyday command (`cd src`, `git status`), or a short line with nothing after the command (`ls`, `y`).
+    /// Otherwise: a pipe, `&&` or `;`, a script by its path, or arguments and at least 12 characters.
+    nonisolated static func worthOffering(_ line: String) -> Bool {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 400 else { return false }
+        var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        // Skip leading VAR=value and the wrappers that don't change what runs.
+        while let first = words.first,
+              (first.contains("=") && !first.hasPrefix("=")) || ["sudo", "npx", "bunx", "pnpx", "env", "command", "exec",
+                                                                 "time", "nohup"].contains(first) {
+            words.removeFirst()
+        }
+        guard let head = words.first else { return false }
+        let name = (head as NSString).lastPathComponent.lowercased()
+        if agentCommands.contains(name) { return false }
+        // A pipe or chain is work to retype, even from an everyday command (`cat log | grep error`).
+        if ["|", "&&", "||", ";"].contains(where: { text.contains($0) }) { return true }
+        if everydayCommands.contains(name) || (name == "git" && words.count <= 2) { return false }
+        if head.contains("/") { return true }
+        return words.count >= 2 && text.count >= 12
     }
 
     func offerShown() {
@@ -219,5 +257,10 @@ final class SavedCommandsStore {
 
     func notNow(_ text: String, project: String) {
         try? database()?.dismissOffer(of: text, project: project)
+    }
+
+    /// "Don't ask again" on the offer: turns the offer off (Settings › Commands turns it back on).
+    func neverOffer() {
+        offerOn = false
     }
 }

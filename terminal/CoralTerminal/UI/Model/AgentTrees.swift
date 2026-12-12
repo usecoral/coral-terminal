@@ -359,6 +359,14 @@ enum AgentTrees {
         }
     }
 
+    /// Whether the transcript's newest turn has no reply in it yet. Right after an agent's turn ends (its Stop hook,
+    /// which ends a `wait`), the agent may not have written the reply to its transcript: seen live on 2026-12-11, about
+    /// 5 s for Claude Code. `read` waits a moment for it instead of answering "No reply yet" or an older turn's reply.
+    static func replyPending(in entries: [ConversationEntry]) -> Bool {
+        guard let newest = turns(entries).last else { return true }
+        return newest.reply.isEmpty
+    }
+
     /// `--max`: the default when absent, at most `replyCap`.
     static func replyMax(_ word: String?) -> Int {
         guard let word, let n = Int(word), n > 0 else { return replyBytes }

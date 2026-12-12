@@ -129,6 +129,20 @@ final class SavedCommandsTests: XCTestCase {
 
     // MARK: The offer and history
 
+    func testOffersOnlyLinesWorthSaving() {
+        for line in ["claude", "claude -c", "claude --resume abc123", "codex", "agy", "/opt/homebrew/bin/claude",
+                     "npx opencode", "FOO=1 claude", "sudo codex", "ls", "y", "npm", "make", "cd src",
+                     "cd ~/projects/coral", "git status", "git pull", "clear", "vim README.md", "  ", ""] {
+            XCTAssertFalse(SavedCommandsStore.worthOffering(line), line)
+        }
+        for line in ["./run_bot.sh restart", "./deploy.sh", "docker compose up -d", "npm run dev -- --port 3001",
+                     "git log --oneline -20", "cat log.txt | grep error", "make clean && make", "~/bin/sync",
+                     "PORT=3001 npm run dev"] {
+            XCTAssertTrue(SavedCommandsStore.worthOffering(line), line)
+        }
+        XCTAssertFalse(SavedCommandsStore.worthOffering(String(repeating: "a ", count: 300)), "over 400 characters")
+    }
+
     func testRunCountsInTheProjectOnly() throws {
         let now = Date()
         for (text, folder, ago) in [("./run_bot.sh restart", "/p/ibd50", 60.0), ("./run_bot.sh restart", "/p/ibd50/src", 3600),

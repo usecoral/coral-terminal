@@ -296,7 +296,7 @@ enum SettingsIndex {
         .init("savedCommands.page", .savedCommands, "Saved commands",
               extra: ["commands", "aliases", "alias", "scripts", "run", "snippets", "workflows", "favorites"]),
         .init("savedCommands.offer", .savedCommands, "Offer to save a line I run often",
-              detail: "After the same line runs 3 times in a project in a week. At most once a day.",
+              detail: "After a longer line runs 3 times in a project in a week. Never agent starts or quick commands like ls.",
               extra: ["suggest", "repeat", "history", "offer"]),
         .init("savedCommands.aliases", .savedCommands, "Aliases work in Coral Terminal tabs",
               detail: "Coral never changes your shell's own files. Copy as Alias Line takes one to another terminal.",

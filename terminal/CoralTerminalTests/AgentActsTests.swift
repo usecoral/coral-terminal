@@ -446,6 +446,17 @@ final class AgentActsTests: XCTestCase {
         XCTAssertEqual(AgentTrees.reply(in: mine, mode: .last, after: nil), "part one\n\npart two")
     }
 
+    /// A turn just ended but its reply isn't in the transcript yet (live test, 2026-12-11): `read` waits for it.
+    func testReplyPendingUntilTheNewestTurnHasAReply() {
+        XCTAssertTrue(AgentTrees.replyPending(in: []))
+        XCTAssertTrue(AgentTrees.replyPending(in: [entry(.prompt, "task")]))
+        XCTAssertFalse(AgentTrees.replyPending(in: [entry(.prompt, "task"), entry(.reply, "MCP-OK")]))
+        // An older turn's reply doesn't count while the newest has none: read must not hand that back early.
+        let older = [entry(.prompt, "a"), entry(.reply, "A"), entry(.turnEnd, ""), entry(.prompt, "b")]
+        XCTAssertTrue(AgentTrees.replyPending(in: older))
+        XCTAssertEqual(AgentTrees.reply(in: older, mode: .last, after: nil), "A")
+    }
+
     func testReadTurnCountsFromTheEnd() {
         let entries = [entry(.prompt, "a"), entry(.reply, "A"), entry(.prompt, "b"), entry(.prompt, "c"), entry(.reply, "C")]
         XCTAssertEqual(AgentTrees.reply(in: entries, mode: .turn(1), after: nil), "C")

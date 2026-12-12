@@ -786,12 +786,14 @@ struct WorkspaceView: View {
     @ViewBuilder
     private var commandOfferBar: some View {
         if let offer = ui.commandOffer, offer.tab == model.selectedTabID {
-            CommandOfferBar(text: offer.text) {
+            CommandOfferBar(text: offer.text, count: offer.count) {
                 ui.commandOffer = nil
                 ui.openCommands?(nil, offer.text)
             } notNow: {
                 SavedCommandsStore.shared.notNow(offer.text, project: offer.project)
                 withAnimation(Motion.standard) { ui.commandOffer = nil }
+            } neverAgain: {
+                SavedCommandsStore.shared.neverOffer()
             }
             .padding(.bottom, 28)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))

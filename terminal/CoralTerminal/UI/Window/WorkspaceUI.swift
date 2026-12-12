@@ -1378,6 +1378,8 @@ final class WorkspaceUI {
         var tab: String
         var text: String
         var project: String
+        /// Times it ran in the project this week.
+        var count: Int = 3
     }
 
     func openRun() {

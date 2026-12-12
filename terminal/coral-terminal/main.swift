@@ -78,7 +78,27 @@ func openHost(version: Int) throws -> HostConnection {
     try openHost(at: hostPlace(), version: version)
 }
 
-/// Where this bundle's host may listen for the face, worked out once (the MCP server's calls run off the main thread).
+/// `openHost`, and once more half a second later when something listens but the connection failed: a host can be
+/// mid hand-over (T0.13) or busy for a moment. An older host's version refusal isn't retried.
+func openHostOnceMore(at place: HostPlace, version: Int) throws -> HostConnection {
+    do {
+        return try openHost(at: place, version: version)
+    } catch HostConnectionError.host(let text) where text.contains("session host is version") {
+        throw HostConnectionError.host(text)
+    } catch where !nothingListens(error) {
+        usleep(500_000)
+        return try openHost(at: place, version: version)
+    }
+}
+
+/// True when no socket of this bundle's host exists or none accepts: Coral Terminal isn't running.
+func nothingListens(_ error: Error) -> Bool {
+    if case .system(let call, let code)? = error as? SocketError { return call == "connect" && (code == ENOENT || code == ECONNREFUSED) }
+    return false
+}
+
+/// Where this bundle's host may listen for the face, worked out once per call (the MCP server's calls run off the main
+/// thread, so the server works it out on the main thread before each one).
 struct HostPlace: Sendable {
     let paths: [String]
     let listener: String
@@ -172,11 +192,17 @@ enum ActEnd: Sendable {
 func performAct(_ act: FaceAct, at place: HostPlace, lines: ([String]) -> Void) -> ActEnd {
     let connection: HostConnection
     do {
-        connection = try openHost(at: place, version: FrameType.faceAct.sinceVersion)
+        connection = try openHostOnceMore(at: place, version: FrameType.faceAct.sinceVersion)
     } catch HostConnectionError.host(let text) where text.contains("session host is version") {
         return .failed(1, "Coral Terminal's session host is older than this command: quit Coral Terminal and open it again")
-    } catch {
+    } catch where nothingListens(error) {
         return .failed(FaceExit.noWindow.rawValue, "Coral Terminal isn't running: open it, then ask again")
+    } catch {
+        // Something listens but the connection failed. Saying "isn't running" here sent people looking in the wrong
+        // place (2026-12-11: a long-lived MCP server failed every call while Coral ran); the real reason helps.
+        return .failed(FaceExit.noWindow.rawValue,
+                       "Coral Terminal's session host didn't take this (\(error)). Ask again; if it keeps failing, "
+                       + "restart Coral's tools for this agent (in Claude Code: /mcp, then reconnect coral-terminal)")
     }
     defer { connection.close() }
     // The host answers in its own time (a wait, the person's consent card for a start); this is only a backstop.
@@ -221,7 +247,6 @@ func runMCP(_ args: [String]) -> Never {
     }
     #endif
     guard args.isEmpty else { fail("mcp takes nothing more: an agent starts it as its MCP server") }
-    let place = hostPlace()
     let info = NSDictionary(contentsOfFile: bundlePath() + "/Contents/Info.plist") as? [String: Any]
     let version = info?["CFBundleShortVersionString"] as? String ?? "0"
     let tab = ProcessInfo.processInfo.environment["CORAL_TERMINAL_TAB"]
@@ -241,6 +266,9 @@ func runMCP(_ args: [String]) -> Never {
                 out.write(FaceMCP.failed(id: id, "Too many at once"))
                 continue
             }
+            // Worked out again for every call, not once at start: an MCP server lives as long as its agent (days), and
+            // the host's sockets can move under it (an app update, a host hand-over).
+            let place = hostPlace()
             running.enter()
             Thread.detachNewThread {
                 defer {
