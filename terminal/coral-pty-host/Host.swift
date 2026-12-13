@@ -596,8 +596,14 @@ final class Host {
             session.statusAnswered = (group, now)
             session.type(ProgramStatus.answer)
         case .report(let status):
-            // A report names its program: it must be the agent in front, so one agent can't speak as another.
-            guard let app = status.app, AgentStates.reportApps[app] == agent else { return }
+            // A report names its program: it must be the agent in front, so one agent can't speak as another. Only
+            // the clear of a record may leave it out (Codex's `state=clear:id=startup/hooks`): it ends what that
+            // agent's own record set, and nothing more (`AgentStates.record`).
+            if let app = status.app {
+                guard AgentStates.reportApps[app] == agent else { return }
+            } else {
+                guard status.state == .clear, status.id != nil else { return }
+            }
             let now = ContinuousClock.now
             var window = session.statusWindow ?? (now, 0)
             if now - window.start >= Self.statusBudgetWindow { window = (now, 0) }

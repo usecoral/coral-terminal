@@ -90,6 +90,64 @@ final class ProgramStatusTests: XCTestCase {
         XCTAssertEqual(states.entries[tab]?.state, .working)
     }
 
+    /// MS0.1: Codex's hooks review before its first prompt, as Codex 0.174 says it (`blocked` with an id, then `clear`
+    /// once answered, then root reports). A started Codex held there must show Needs you, not idle.
+    func testABlockedRecordNeedsYouUntilItClears() {
+        XCTAssertEqual(report(.blocked, id: "startup/hooks", agent: .codex, now: 100), .needsYou)
+        XCTAssertNil(report(.blocked, id: "startup/hooks", agent: .codex, now: 110), "the same ask again")
+        XCTAssertEqual(report(.clear, id: "startup/hooks", agent: .codex, now: 200), .idle, "back to what it was")
+        XCTAssertEqual(states.entries[tab]?.blockedRecords, [])
+        XCTAssertEqual(report(.working, agent: .codex, now: 300), .working)
+    }
+
+    func testClearingAParentClearsItsChildren() {
+        report(.working, agent: .codex)
+        XCTAssertEqual(report(.blocked, id: "startup/hooks", agent: .codex), .needsYou)
+        XCTAssertNil(report(.blocked, id: "startup/trust", agent: .codex))
+        XCTAssertNil(report(.clear, id: "start", agent: .codex), "not a parent: a segment must match whole")
+        XCTAssertNil(report(.idle, id: "startup/trust", agent: .codex), "one still waits")
+        XCTAssertEqual(states.entries[tab]?.state, .needsYou)
+        XCTAssertEqual(report(.clear, id: "startup", agent: .codex), .working)
+    }
+
+    /// A root report while a record waits: the tab still needs you, and goes back to the newest root state after.
+    func testARootReportWhileBlockedIsWhatItGoesBackTo() {
+        report(.blocked, id: "startup/hooks", agent: .codex)
+        XCTAssertNil(report(.working, agent: .codex))
+        XCTAssertEqual(states.entries[tab]?.state, .needsYou)
+        XCTAssertEqual(report(.clear, id: "startup/hooks", agent: .codex), .working)
+    }
+
+    /// An ask the hooks already raised keeps the tab's state as it is when the record clears.
+    func testABlockedRecordOnAnAskChangesNothing() {
+        report(.blocked, agent: .codex)
+        XCTAssertNil(report(.blocked, id: "call_1", agent: .codex))
+        XCTAssertNil(report(.clear, id: "call_1", agent: .codex))
+        XCTAssertEqual(states.entries[tab]?.state, .needsYou)
+    }
+
+    func testAHookEndsBlockedRecords() {
+        report(.blocked, id: "startup/hooks", agent: .codex, now: 100)
+        XCTAssertEqual(states.apply(session: tab, agent: .codex, event: "UserPromptSubmit", payload: [:], mono: 200,
+                                    blocking: false)?.state, .working)
+        XCTAssertEqual(states.entries[tab]?.blockedRecords, [])
+        XCTAssertNil(report(.clear, id: "startup/hooks", agent: .codex, now: 300))
+        XCTAssertEqual(states.entries[tab]?.state, .working)
+    }
+
+    func testBlockedRecordsAreCapped() {
+        for i in 0..<AgentStates.maxBlockedRecords { report(.blocked, id: "r\(i)", agent: .codex) }
+        report(.blocked, id: "one-more", agent: .codex)
+        XCTAssertEqual(states.entries[tab]?.blockedRecords.count, AgentStates.maxBlockedRecords)
+        XCTAssertFalse(states.entries[tab]?.blockedRecords.contains("one-more") ?? true)
+    }
+
+    func testAnotherAgentsRecordClearsNothing() {
+        report(.blocked, id: "startup/hooks", agent: .codex)
+        XCTAssertNil(report(.clear, id: "startup/hooks", agent: .claudeCode))
+        XCTAssertEqual(states.entries[tab]?.state, .needsYou)
+    }
+
     func testAnotherAgentTakesTheTabOver() {
         report(.working, agent: .claudeCode)
         let entry = states.report(session: tab, agent: .codex, status: .init(state: .working), now: 2_000)
@@ -208,6 +266,21 @@ final class ProgramStatusTests: XCTestCase {
         XCTAssertEqual(entry?.agent, .codex)
         XCTAssertEqual(entry?.hooked, false)
         XCTAssertEqual(entry?.state, .working)
+    }
+
+    /// MS0.1, as seen live on 2026-12-13: Codex started with a task reports Working while its MCP servers start, then
+    /// runs SessionStart and UserPromptSubmit. The SessionStart must not end that turn (a lead's `wait` heard "done").
+    func testTheFirstSessionStartDoesntEndAReportedTurn() {
+        _ = states.report(session: tab, agent: .codex, status: .init(state: .idle), now: 100)
+        _ = states.report(session: tab, agent: .codex, status: .init(state: .working), now: 200)
+        let start = states.apply(session: tab, agent: .codex, event: "SessionStart", payload: [:], mono: 300, blocking: false)
+        XCTAssertNil(start)
+        XCTAssertEqual(states.entries[tab]?.state, .working)
+        XCTAssertEqual(states.entries[tab]?.hooked, true)
+        XCTAssertNil(states.apply(session: tab, agent: .codex, event: "UserPromptSubmit", payload: [:], mono: 400, blocking: false))
+        XCTAssertEqual(states.apply(session: tab, agent: .codex, event: "Stop", payload: [:], mono: 500, blocking: false)?.state, .done)
+        XCTAssertEqual(states.apply(session: tab, agent: .codex, event: "SessionStart", payload: [:], mono: 600, blocking: false)?.state,
+                       .idle, "a later SessionStart (a new session) is at rest")
     }
 
     /// A hook older than a report still says hooks reach the session.

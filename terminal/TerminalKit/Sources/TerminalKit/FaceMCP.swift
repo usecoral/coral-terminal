@@ -103,8 +103,13 @@ public enum FaceMCP {
     public static func result(id: JSONID, tool: String, code: FaceExit, lines: [String]) -> String {
         let text = lines.joined(separator: "\n")
         let isError = code != .ok && !(tool == "wait_for_agents" && code == .no && lines.last?.hasPrefix("timeout ") == true)
-        return toolResult(id, text: text.isEmpty ? (code == .ok ? "ok" : "failed") : text, isError: isError)
+        // An empty list is an answer, not a bare "ok" (MS0.1: a started Codex read "ok" as a stub).
+        let empty = code != .ok ? "failed" : tool == "list_my_agents" ? noAgents : "ok"
+        return toolResult(id, text: text.isEmpty ? empty : text, isError: isError)
     }
+
+    /// `list_my_agents` when this tab started none, or none of them is open.
+    public static let noAgents = "No agents started from this tab"
 
     /// A tool call that couldn't reach Coral (no host, a lost connection): the words, as an error.
     public static func failed(id: JSONID, _ words: String) -> String {
@@ -160,7 +165,7 @@ public enum FaceMCP {
             "max_bytes": ["type": "integer", "minimum": 1],
          ], required: ["agent_id"])],
         ["name": "stop_agents",
-         "description": "Stop agents you started (like Ctrl-C in their tabs). Their tabs stay open.",
+         "description": "Stop agents you started (like Ctrl-C in their tabs). Their tabs stay open. Each says stopped once its agent left, or interrupted when it is still open (call again to end it).",
          "inputSchema": schema(["agent_ids": agentIDs], required: ["agent_ids"])],
         ["name": "list_my_agents",
          "description": "List the agents you started from this tab, with their state.",

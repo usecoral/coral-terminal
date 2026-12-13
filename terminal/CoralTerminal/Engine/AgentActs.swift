@@ -49,6 +49,19 @@ final class AgentActs {
     private(set) var keepLoose: Set<String> = []
     /// Tabs this started and when, while their agent may still be loading (`AgentTrees.isBooting`).
     private var booting: [String: Date] = [:]
+    /// Tabs whose agent left (the host said gone) and said nothing since: the tab's status shows that as idle, but
+    /// `stop` and `list` tell it apart (MS0.2). Ids only; a closed tab's id stays until relaunch.
+    private var ended: Set<String> = []
+
+    /// Every agent state the host sends for a tab (`WorkspaceWindowController`'s agent state handler).
+    func heard(_ state: AgentHookState, of tab: String) {
+        if state == .gone { ended.insert(tab) } else { ended.remove(tab) }
+    }
+
+    func hasEnded(_ tab: String) -> Bool { ended.contains(tab) }
+
+    /// How long `stop` waits for its agents to leave before it answers, in 100 ms steps.
+    static let stopSteps = 20
 
     /// Wired at launch, where the other link handlers are: the acts' handler, the setting's change, the card's window.
     static func register() {
@@ -540,8 +553,16 @@ final class AgentActs {
         switch targets(act, controller: controller, caller: caller) {
         case .failure(let refusal): act.refuse(refusal)
         case .success(let found):
-            controller.stopTabs(found.map(\.tab.id))
-            act.answer(.ok, found.indices.map { "stopped {s\($0)}" }, sessions: found.map(\.session))
+            let ids = found.map(\.tab.id)
+            controller.stopTabs(ids)
+            // Answer once each agent left, or after 2 s, saying which: a `list` right after then agrees with it.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for _ in 0..<Self.stopSteps where !ids.allSatisfy(self.hasEnded) {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                act.answer(.ok, AgentTrees.stopLines(ended: ids.map(self.hasEnded)), sessions: found.map(\.session))
+            }
         }
     }
 
@@ -558,7 +579,9 @@ final class AgentActs {
         }
         let shown = Array(mine.prefix(FaceActCaps.targets))
         act.targets = shown.map(\.0.id)
-        var lines = shown.enumerated().map { AgentTrees.listLine(index: $0.offset, tab: $0.element.0) }
+        var lines = shown.enumerated().map {
+            AgentTrees.listLine(index: $0.offset, tab: $0.element.0, ended: hasEnded($0.element.0.id))
+        }
         if mine.count > shown.count { lines.append("\(mine.count - shown.count) more") }
         act.answer(.ok, lines, sessions: shown.map(\.1))
     }

@@ -233,6 +233,16 @@ final class AgentStatesTests: XCTestCase {
         XCTAssertEqual(apply("Notification", ["notification_type": "idle_prompt"]), .idle)
     }
 
+    /// A shell left running after the Stop: Claude Code waits at its prompt a minute later, still at work.
+    func testAnIdleNotificationDuringBackgroundWorkChangesNothing() {
+        XCTAssertEqual(apply("UserPromptSubmit"), .working)
+        XCTAssertNil(apply("Stop", ["background_tasks": [["id": "s1", "type": "shell", "status": "running"]]]))
+        XCTAssertNil(apply("Notification", ["notification_type": "idle_prompt"]))
+        XCTAssertEqual(states.entries[tab]?.state, .working)
+        XCTAssertEqual(states.entries[tab]?.background, true)
+        XCTAssertEqual(apply("Stop"), .done, "the shell ended and the agent's next turn ended")
+    }
+
     func testAnAgentNeedingInputNeedsYou() {
         XCTAssertEqual(apply("UserPromptSubmit"), .working)
         XCTAssertEqual(apply("Notification", ["notification_type": "agent_needs_input"]), .needsYou)

@@ -96,8 +96,7 @@ extension Icon {
             let side: CGFloat = 13, k = side / 24
             ctx.translateBy(x: (rect.width - side) / 2, y: (rect.height - side) / 2)
             ctx.scaleBy(x: k, y: k)
-            ctx.setStrokeColor(NSColor.black.cgColor)
-            ctx.setFillColor(NSColor.black.cgColor)
+            // No color set: a template uses only alpha, and the context starts filling and stroking opaque black.
             ctx.setLineWidth(lineWidth / k)
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)

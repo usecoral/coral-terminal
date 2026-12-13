@@ -32,6 +32,13 @@ struct AgentStates {
         var turnEnded: UInt64?
         /// `tasks` came from a Stop's list, which names its subagents by Claude Code's task id, not their hook id.
         var listedByStop = false
+        /// The agent's own records (an OSC 7501 report's `id`) that wait on you, such as Codex's hooks review before
+        /// its first prompt (`startup/hooks`, MS0.1). While one does, the tab needs you. A hook's new state drops them:
+        /// the agent is past that screen.
+        var blockedRecords: Set<String> = []
+        /// What the tab was when a blocked record made it need you, given back when the last one clears. Nil when it
+        /// already needed you.
+        var beforeBlocked: AgentHookState?
 
         /// `settle` may end this turn: Working from hooks, never reported, not background work, and an agent whose
         /// spinner was measured never to pause 3 s while it works (`spikes/osc-status`).
@@ -90,6 +97,11 @@ struct AgentStates {
             if event == "SubagentStop", kept.background { return subagentEnded(agentID, session: session, &kept, mono: mono) }
             guard Self.backgroundWork(event: event, current: kept.state, background: kept.background) != nil else { return nil }
         }
+        // MS0.1: an agent started with a task reports Working while it loads (Codex starts its MCP servers first), and
+        // only then runs its SessionStart hooks, right before the task's UserPromptSubmit. That first hook is the same
+        // turn starting, not one ending: a `wait` must not hear it as done.
+        let startsTheTurn = event == "SessionStart" && !subagent && !blocking
+            && entry.map { !$0.hooked && $0.state == .working } == true
         entry?.hooked = true
         if let mono {
             // Late or repeated: a newer event already set this session.
@@ -101,8 +113,11 @@ struct AgentStates {
         }
         let next: AgentHookState? = if subagent {
             .working
+        } else if startsTheTurn {
+            nil
         } else {
-            blocking ? .needsYou : Self.state(event: event, payload: payload, current: entry?.state)
+            blocking ? .needsYou : Self.state(event: event, payload: payload, current: entry?.state,
+                                              background: entry?.background ?? false)
         }
         guard let state = next else {
             if let entry { entries[session] = entry }
@@ -198,9 +213,10 @@ struct AgentStates {
     ]
 
     /// An OSC 7501 report from `agent`, the session's foreground agent, read at `now` (the host's clock, as `mono`).
-    /// The new entry when the state changed, else nil. A child record (`id`) is a worker's, never the tab's.
+    /// The new entry when the state changed, else nil. A child record (`id`) never speaks for the tab's own state, but
+    /// one that is blocked waits on you (`record`).
     mutating func report(session: UUID, agent: HookAgent, status: ProgramStatus, now: UInt64) -> Entry? {
-        guard status.id == nil else { return nil }
+        guard status.id == nil else { return record(session: session, agent: agent, status: status, now: now) }
         // `agent` is the one in front now (`Host.programStatus`): an entry of another is left over from before it.
         let kept = entries[session].flatMap { $0.agent == agent ? $0 : nil }
         var entry = kept ?? Entry(state: .idle, agent: agent, mono: nil, hooked: false)
@@ -231,6 +247,12 @@ struct AgentStates {
             if !fresh { entries[session] = entry }
             return nil
         }
+        if !entry.blockedRecords.isEmpty, entry.beforeBlocked != nil {
+            // A record still waits on you: this is what the tab goes back to once it clears.
+            entry.beforeBlocked = target
+            entries[session] = entry
+            return nil
+        }
         let changed = fresh || entry.state != target
         // Newer than every hook started before it, so a late one from the turn it ended can't undo it.
         entry.mono = max(entry.mono ?? 0, now)
@@ -241,6 +263,50 @@ struct AgentStates {
         entry.listedByStop = false
         entries[session] = entry
         return changed ? entry : nil
+    }
+
+    /// At most this many blocked records per session; more are dropped, so a program can't grow the set without end.
+    static let maxBlockedRecords = 16
+
+    /// A child record's report (MS0.1). The spec keeps the root's state as it is, but a blocked record is still
+    /// something in this tab waiting on you: Codex says `state=blocked:kind=permission:id=startup/hooks` on its hooks
+    /// review before its first prompt, and nothing else then (no hook, no root report), so without this a started
+    /// Codex sat at that screen looking idle. Any other state for the record ends its wait; `clear` ends its children's
+    /// too. When the last one ends, the tab goes back to what it was.
+    private mutating func record(session: UUID, agent: HookAgent, status: ProgramStatus, now: UInt64) -> Entry? {
+        guard let id = status.id else { return nil }
+        let kept = entries[session].flatMap { $0.agent == agent ? $0 : nil }
+        if status.state == .blocked {
+            var entry = kept ?? Entry(state: .idle, agent: agent, mono: nil, hooked: false)
+            guard entry.blockedRecords.contains(id) || entry.blockedRecords.count < Self.maxBlockedRecords else { return nil }
+            entry.blockedRecords.insert(id)
+            guard entry.state != .needsYou else {
+                entries[session] = entry
+                return nil
+            }
+            entry.beforeBlocked = entry.state
+            entry.state = .needsYou
+            entry.mono = max(entry.mono ?? 0, now)
+            entries[session] = entry
+            return entry
+        }
+        guard var entry = kept, !entry.blockedRecords.isEmpty else { return nil }
+        entry.blockedRecords = entry.blockedRecords.filter {
+            status.state == .clear ? $0 != id && !$0.hasPrefix(id + "/") : $0 != id
+        }
+        guard entry.blockedRecords.isEmpty, let before = entry.beforeBlocked else {
+            entries[session] = entry
+            return nil
+        }
+        entry.beforeBlocked = nil
+        guard entry.state == .needsYou, before != .needsYou else {
+            entries[session] = entry
+            return nil
+        }
+        entry.state = before
+        entry.mono = max(entry.mono ?? 0, now)
+        entries[session] = entry
+        return entry
     }
 
     /// How long a hooked agent's turn may go with no output and no hook before it counts as over.
@@ -297,8 +363,10 @@ struct AgentStates {
         return (envelope["event"] as? String).flatMap { copilotEvents[$0] }
     }
 
-    /// The state a routine event sets, or nil when it says nothing about it. `current` is the session's state now.
-    static func state(event: String?, payload: [String: Any], current: AgentHookState? = nil) -> AgentHookState? {
+    /// The state a routine event sets, or nil when it says nothing about it. `current` is the session's state now;
+    /// `background`: it works on from a Stop that left tasks running.
+    static func state(event: String?, payload: [String: Any], current: AgentHookState? = nil,
+                      background: Bool = false) -> AgentHookState? {
         guard let event else { return nil }
         if workingEvents.contains(event) { return .working }
         switch event {
@@ -311,8 +379,9 @@ struct AgentStates {
                 return .needsYou
             case "idle_prompt":
                 // Waiting for a prompt. After a Stop the agent is already done; still at work means the turn was
-                // interrupted and no Stop came.
-                return current == .working ? .idle : nil
+                // interrupted and no Stop came. Background work (a shell left running) waits at the prompt too, a
+                // minute after its Stop: the agent still works, and the task's end wakes it.
+                return current == .working && !background ? .idle : nil
             default:
                 return nil
             }

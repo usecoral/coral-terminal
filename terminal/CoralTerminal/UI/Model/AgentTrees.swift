@@ -303,9 +303,16 @@ enum AgentTrees {
         }
     }
 
-    /// One `list --mine` line: `{sN} AGENT STATE`, then ` pr:<n>` when one is known.
-    static func listLine(index: Int, tab: TabItem, pr: Int? = nil) -> String {
-        "{s\(index)} \(agentWord(tab.kind)) \(stateWord(tab.status))" + (pr.map { " pr:\($0)" } ?? "")
+    /// One `list --mine` line: `{sN} AGENT STATE`, then ` pr:<n>` when one is known. `ended`: the agent left its tab
+    /// (the host said gone), which the tab's status shows as idle; the line says `ended`.
+    static func listLine(index: Int, tab: TabItem, pr: Int? = nil, ended: Bool = false) -> String {
+        "{s\(index)} \(agentWord(tab.kind)) \(ended ? "ended" : stateWord(tab.status))" + (pr.map { " pr:\($0)" } ?? "")
+    }
+
+    /// `stop`'s lines, one per target in order (MS0.2): `stopped` once its agent left the tab, else `interrupted` (it
+    /// took the Ctrl-C and is still open: a turn ended, or Claude Code at rest waits for a second one).
+    static func stopLines(ended: [Bool]) -> [String] {
+        ended.enumerated().map { "\($0.element ? "stopped" : "interrupted") {s\($0.offset)}" }
     }
 
     // MARK: Replies

@@ -419,6 +419,26 @@ final class AgentActsTests: XCTestCase {
         XCTAssertEqual(AgentTrees.listLine(index: 2, tab: tab("b", status: .needsYou), pr: 44), "{s2} cc ask pr:44")
         XCTAssertEqual(AgentTrees.listLine(index: 1, tab: tab("c", kind: .openCode, status: .done)), "{s1} oc done")
         XCTAssertEqual(AgentTrees.listLine(index: 3, tab: tab("d", kind: .antigravity)), "{s3} ag idle")
+        XCTAssertEqual(AgentTrees.listLine(index: 4, tab: tab("e", kind: .codex), ended: true), "{s4} cx ended")
+    }
+
+    /// MS0.2: `stop` says which agents left their tab and which only took the interrupt.
+    func testStopLinesSayWhichAgentsLeft() {
+        XCTAssertEqual(AgentTrees.stopLines(ended: [true, false]), ["stopped {s0}", "interrupted {s1}"])
+        XCTAssertEqual(AgentTrees.stopLines(ended: []), [])
+    }
+
+    /// A gone agent counts as ended until its tab says anything else (a new agent started there).
+    func testAnAgentThatLeftIsEndedUntilTheTabSaysMore() {
+        let acts = AgentActs()
+        XCTAssertFalse(acts.hasEnded("t"))
+        acts.heard(.done, of: "t")
+        XCTAssertFalse(acts.hasEnded("t"))
+        acts.heard(.gone, of: "t")
+        XCTAssertTrue(acts.hasEnded("t"))
+        XCTAssertFalse(acts.hasEnded("u"))
+        acts.heard(.idle, of: "t")
+        XCTAssertFalse(acts.hasEnded("t"))
     }
 
     // MARK: Replies

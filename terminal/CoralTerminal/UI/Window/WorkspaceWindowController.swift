@@ -2823,6 +2823,7 @@ extension WorkspaceWindowController: AgentLinkListener {
             // An ask keeps it: a background subagent's ask, once answered, goes back to the list.
             if e.state != .working, e.state != .needsYou { actions.setBackground(nil, of: tab) }
             actions.setHostState(e.state, of: tab, since: since)
+            AgentActs.shared.heard(e.state, of: tab)
             if e.state == .gone {
                 AntigravityPromptWatch.shared.forget(tab: tab)
                 starter.handoffs?.agentGone(tab)

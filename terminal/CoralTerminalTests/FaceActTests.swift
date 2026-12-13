@@ -508,6 +508,10 @@ final class FaceActTests: XCTestCase {
         XCTAssertTrue(try parsed(FaceMCP.result(id: .number(.init(1)), tool: "start_agent", code: .no, lines: ["The person said no"])).isError)
         XCTAssertTrue(try parsed(FaceMCP.result(id: .number(.init(1)), tool: "start_agent", code: .notFromTab, lines: ["Not from a Coral tab"])).isError)
         XCTAssertTrue(try parsed(FaceMCP.failed(id: .string("x"), "Coral Terminal isn't running")).isError)
+        let none = try parsed(FaceMCP.result(id: .number(.init(1)), tool: "list_my_agents", code: .ok, lines: []))
+        XCTAssertEqual(none.text, FaceMCP.noAgents, "an empty list says so, not a bare ok")
+        XCTAssertFalse(none.isError)
+        XCTAssertEqual(try parsed(FaceMCP.result(id: .number(.init(1)), tool: "stop_agents", code: .ok, lines: [])).text, "ok")
     }
 
     /// How Claude Code and Codex start a stdio MCP server: Claude Code spawns it straight (no shell, the same
