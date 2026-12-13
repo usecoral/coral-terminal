@@ -9,6 +9,7 @@ final class SettingsModelTests: XCTestCase {
     private func assertDefaults(_ s: TerminalSettings, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(s.onLaunch, .lastProject, file: file, line: line)
         XCTAssertFalse(s.openAtLogin, file: file, line: line)
+        XCTAssertTrue(s.menuBarIcon, file: file, line: line)
         XCTAssertEqual(s.newTabOpens, .terminal, file: file, line: line)
         XCTAssertNil(s.homeStartFolder, file: file, line: line)
         XCTAssertEqual(s.repoOffersOff, [], file: file, line: line)
@@ -48,6 +49,7 @@ final class SettingsModelTests: XCTestCase {
     private func changeAll(_ s: TerminalSettings) {
         s.onLaunch = .overview
         s.openAtLogin = true
+        s.menuBarIcon = false
         s.newTabOpens = .sameAsOpenTab
         s.homeStartFolder = "/Users/x/code"
         s.repoOffersOff = ["/Users/x/code/old"]
@@ -100,6 +102,7 @@ final class SettingsModelTests: XCTestCase {
         let s = TerminalSettings(database: db)
         XCTAssertEqual(s.onLaunch, .overview)
         XCTAssertTrue(s.openAtLogin)
+        XCTAssertFalse(s.menuBarIcon)
         XCTAssertEqual(s.newTabOpens, .sameAsOpenTab)
         XCTAssertEqual(s.homeStartFolder, "/Users/x/code")
         XCTAssertEqual(s.repoOffersOff, ["/Users/x/code/old"])
@@ -208,7 +211,7 @@ final class SettingsModelTests: XCTestCase {
 
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
-        XCTAssertEqual(TerminalSettings.allKeys.count, 36)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 37)
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(5), 50, "a stored value outside the menu falls to the nearest mark")

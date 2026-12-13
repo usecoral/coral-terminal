@@ -45,6 +45,8 @@ enum SettingsEffects {
         watch { settings.theme } then: { apply(themeOverride ?? settings.theme, animated: true) }
         syncOpenAtLogin(settings)
         watch { settings.openAtLogin } then: { setOpenAtLogin(settings.openAtLogin, settings) }
+        MenuBarItem.shared.set(shown: settings.menuBarIcon)
+        watch { settings.menuBarIcon } then: { MenuBarItem.shared.set(shown: settings.menuBarIcon) }
         watch { settings.crashReports } then: { CrashAsk.shared.setAsking(settings.crashReports == .ask) }
         // T1.9: Coral's shell scripts read these at each prompt.
         syncSuggestionFiles(settings)

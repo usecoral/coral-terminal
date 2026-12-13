@@ -134,6 +134,8 @@ enum SettingsIndex {
         // ST1 General
         .init(K.onLaunch, .general, "On launch", extra: ["start", "startup", "open", "overview", "last project"]),
         .init(K.openAtLogin, .general, "Open at login", extra: ["login item", "startup", "boot", "launch"]),
+        .init(K.menuBarIcon, .general, "Show in menu bar",
+              extra: ["menu bar", "menubar", "status bar", "status item", "icon", "tray", "top bar"]),
         .init(K.newTabOpens, .general, "+ and ⌘T open",
               extra: ["new tab", "plus", "command t", "cmd t", "terminal", "shell", "last agent"]),
         .init(K.homeStartFolder, .general, "New Terminals in Home start in",

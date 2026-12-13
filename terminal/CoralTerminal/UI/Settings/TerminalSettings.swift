@@ -24,6 +24,7 @@ final class TerminalSettings {
     enum Key {
         static let onLaunch = "general.onLaunch"
         static let openAtLogin = "general.openAtLogin"
+        static let menuBarIcon = "general.menuBarIcon"
         static let newTabOpens = "general.newTabOpens"
         static let homeStartFolder = "general.homeStartFolder"
         static let repoOffersOff = "general.repoOffersOff"
@@ -62,7 +63,7 @@ final class TerminalSettings {
 
     /// Every key, in the order the window shows them.
     nonisolated static let allKeys: [String] = [
-        Key.onLaunch, Key.openAtLogin, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
+        Key.onLaunch, Key.openAtLogin, Key.menuBarIcon, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
         Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.tabsPlacement, Key.layoutChoice,
         Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.cursorShape, Key.cursorBlink,
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
@@ -117,6 +118,10 @@ final class TerminalSettings {
     /// SettingsEffects keeps it in step with the SMAppService login item.
     var openAtLogin: Bool = false {
         didSet { if openAtLogin != oldValue { save(openAtLogin, Key.openAtLogin) } }
+    }
+    /// Coral's icon in the Mac's menu bar (`MenuBarItem`).
+    var menuBarIcon: Bool = true {
+        didSet { if menuBarIcon != oldValue { save(menuBarIcon, Key.menuBarIcon) } }
     }
     var newTabOpens: NewTabOpens = .terminal {
         didSet { if newTabOpens != oldValue { save(newTabOpens, Key.newTabOpens) } }
@@ -485,6 +490,7 @@ final class TerminalSettings {
         quiet = true
         onLaunch = .lastProject
         openAtLogin = false
+        menuBarIcon = true
         newTabOpens = .terminal
         homeStartFolder = nil
         repoOffersOff = []
@@ -538,6 +544,7 @@ final class TerminalSettings {
         defer { quiet = false }
         if let v = read(Key.onLaunch, OnLaunch.self) { onLaunch = v }
         if let v = read(Key.openAtLogin, Bool.self) { openAtLogin = v }
+        if let v = read(Key.menuBarIcon, Bool.self) { menuBarIcon = v }
         if let v = read(Key.newTabOpens, NewTabOpens.self) { newTabOpens = v }
         if let v = read(Key.homeStartFolder, String.self), v.hasPrefix("/") { homeStartFolder = v }
         if let v = read(Key.repoOffersOff, [String].self) {

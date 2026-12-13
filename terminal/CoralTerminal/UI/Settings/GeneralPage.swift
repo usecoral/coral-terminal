@@ -33,6 +33,8 @@ struct GeneralPage: View {
                     SettingsDivider()
                 }
                 SettingsToggleRow(id: K.openAtLogin, isOn: animated($settings.openAtLogin))
+                SettingsDivider()
+                SettingsToggleRow(id: K.menuBarIcon, isOn: animated($settings.menuBarIcon))
             }
             SettingsSection("New agents") {
                 SettingsRow(K.newTabOpens) { newTabMenu }
