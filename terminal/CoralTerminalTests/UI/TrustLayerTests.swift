@@ -21,8 +21,8 @@ final class TrustLayerTests: XCTestCase {
         + #"\bColor\.black\s*$|(NS)?Color\(white: *0(\.0+)?\s*,"#
     /// A shadow's color is not a dim.
     private static let shadowColor = #"\.shadow\(color: *(Color)?\.black\.opacity\([^)]*\)"#
-    /// Black tokens that aren't dims, line by line: shadows, text on amber, masks, the Secure Input badge, and the
-    /// trust layer's own scrim, which only `UI/Trust` may use (`callers`).
+    /// Black tokens that aren't dims, line by line: shadows, text on amber, masks, the Secure Input badge, the menu bar
+    /// icon, and the trust layer's own scrim, which only `UI/Trust` may use (`callers`).
     private static let notDims: Set<String> = [
         "Theme.swift: static let toastShadow = Color.black.opacity(0.22)",
         "Theme.swift: static let knobShadow = Color.black.opacity(0.2)",
@@ -30,6 +30,8 @@ final class TrustLayerTests: XCTestCase {
         "Theme.swift: static let scrim = Color.black",
         "Theme.swift: static let mask = Color.black",
         "Theme.swift: static let secureBadgeNS = NSColor.black.withAlphaComponent(0.45)",
+        // The menu bar icon's dimmed cursor dot (AppIcon.icon's cursor-dim at 45%), inside a template image.
+        "MenuBarItem.swift: NSColor(white: 0, alpha: alpha).setFill()",
     ]
 
     /// The trust layer's entry points and the only files outside it that may use each. A new caller is a change

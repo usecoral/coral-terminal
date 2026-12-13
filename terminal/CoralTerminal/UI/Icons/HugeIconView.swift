@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Draws a `HugeIcon` at `size` points in the current foreground style. The paths scale from the 24pt grid;
@@ -82,5 +83,32 @@ struct Icon: View {
         let parsed = icon.shapes.map { (Path(SVGPath.parse($0.d)), $0) }
         cache[icon] = parsed
         return parsed
+    }
+}
+
+extension Icon {
+    /// `icon` as an AppKit menu image: 16 pt with the 13 pt glyph centered, as macOS draws a menu's own icons, and a
+    /// template so the menu tints it like its text (white when the row is highlighted).
+    @MainActor static func menuImage(_ icon: HugeIcon, lineWidth: CGFloat = 1.5) -> NSImage {
+        let shapes = paths(icon)
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let side: CGFloat = 13, k = side / 24
+            ctx.translateBy(x: (rect.width - side) / 2, y: (rect.height - side) / 2)
+            ctx.scaleBy(x: k, y: k)
+            ctx.setStrokeColor(NSColor.black.cgColor)
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.setLineWidth(lineWidth / k)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            for (path, shape) in shapes {
+                let cg = path.cgPath
+                if shape.fill { ctx.addPath(cg); ctx.fillPath() }
+                if shape.stroke { ctx.addPath(cg); ctx.strokePath() }
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }

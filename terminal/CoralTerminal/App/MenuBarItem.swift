@@ -1,7 +1,7 @@
 import AppKit
 
 /// Coral's icon in the Mac's menu bar (Settings › General › Show in menu bar): the app icon's dotted prompt, and a
-/// menu of the ways in that work with no window open, each with its icon as Raycast's has. Every row runs what the
+/// menu of the ways in that work with no window open, each with a Hugeicon as Raycast's rows have icons. Every row runs what the
 /// app menu's own row runs, so the two never differ.
 @MainActor
 final class MenuBarItem: NSObject, NSMenuDelegate {
@@ -28,29 +28,29 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
     private func makeMenu() -> NSMenu {
         let menu = NSMenu(title: "Coral Terminal")
         menu.delegate = self
-        func row(_ title: String, _ symbol: String?, _ action: Selector, _ key: String = "",
+        func row(_ title: String, _ icon: HugeIcon?, _ action: Selector, _ key: String = "",
                  image: NSImage? = nil) -> NSMenuItem {
             let row = NSMenuItem(title: title, action: action, keyEquivalent: key)
             row.target = self
-            row.image = image ?? symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            row.image = image ?? icon.map { Icon.menuImage($0) }
             return row
         }
-        let updates = row("Check for Updates…", "arrow.triangle.2.circlepath", #selector(checkForUpdates(_:)))
+        let updates = row("Check for Updates…", .refresh, #selector(checkForUpdates(_:)))
         updatesRow = updates
         [
-            row("Open Coral Terminal", "macwindow", #selector(openWindow(_:))),
+            row("Open Coral Terminal", .terminal, #selector(openWindow(_:))),
             .separator(),
-            row("Send Feedback…", "bubble.left", #selector(sendFeedback(_:))),
-            row("Coral Terminal Help", "book", #selector(openHelp(_:))),
-            row("What's New", "sparkles", #selector(whatsNew(_:))),
+            row("Send Feedback…", .message, #selector(sendFeedback(_:))),
+            row("Coral Terminal Help", .book, #selector(openHelp(_:))),
+            row("What's New", .sparkles, #selector(whatsNew(_:))),
             .separator(),
             row("Follow Us on X", nil, #selector(followOnX(_:)), image: AppDelegate.XLogo.menuImage),
             .separator(),
-            row("About Coral Terminal", "info.circle", #selector(about(_:))),
+            row("About Coral Terminal", .informationCircle, #selector(about(_:))),
             updates,
-            row("Settings…", "gearshape", #selector(settings(_:)), ","),
+            row("Settings…", .settings, #selector(settings(_:)), ","),
             .separator(),
-            row("Quit Coral Terminal", "power", #selector(quit(_:)), "q"),
+            row("Quit Coral Terminal", .power, #selector(quit(_:)), "q"),
         ].forEach(menu.addItem)
         return menu
     }
@@ -128,7 +128,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
             let offsetX = (rect.width - 528 * scale) / 2 - 256 * scale
             let offsetY = (rect.height - 488 * scale) / 2 - 268 * scale
             func dot(_ x: CGFloat, _ y: CGFloat, _ alpha: CGFloat = 1) {
-                NSColor.black.withAlphaComponent(alpha).setFill()
+                NSColor(white: 0, alpha: alpha).setFill()
                 let c = NSPoint(x: offsetX + x * scale, y: offsetY + y * scale)
                 NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)).fill()
             }
