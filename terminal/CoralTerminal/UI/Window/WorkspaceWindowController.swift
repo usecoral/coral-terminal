@@ -39,6 +39,7 @@ final class WorkspaceWindow: NSWindow {
 final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     /// Chat's file fallback for agent states (T0.12), so a live check can see what it decided.
     private static let chatLog = Logger(subsystem: "app.usecoral.Terminal", category: "chat-turns")
+    private static let sendLog = Logger(subsystem: "app.usecoral.Terminal", category: "agent-sends")
     /// Checks the files of agent tabs no hook reached (`watchUnhookedTurns`).
     private var turnTimer: Timer?
     /// T0.15: when each started agent tab was first seen with no hook from its agent.
@@ -110,6 +111,14 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
 
     static var all: [WorkspaceWindowController] { Array(controllers) }
 
+    /// A trust card went up in this window while another of Coral's windows (Settings) has the keys: this one comes
+    /// in front so the card isn't hidden behind it. Never pulls Coral in front of another app.
+    func bringForwardForCard() {
+        guard NSApp.isActive, !window.isKeyWindow else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     /// Coral's "Show terminal" (`FocusLink`): selects the tab whose terminal is host session `session`, in its
     /// project, brings that window forward and gives the tab the keys. False when no window holds it.
     @discardableResult
@@ -142,10 +151,12 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         open(actions: CoralActions(source: source))
     }
 
-    /// A window on `actions`' workspace. `prepare` runs before the window shows, while no surface is made yet.
+    /// A window on `actions`' workspace. `surfaces` runs on the window's surface store before any view is made: the
+    /// window's first layout makes the open tab's terminal, so a session to reattach (`SurfaceStore.restore`) given
+    /// any later would lose to a new shell, and the agent in it would run on unseen in the host (MS0.2b).
     @discardableResult
     static func open(actions: CoralActions,
-                     prepare: (WorkspaceWindowController) -> Void = { _ in }) -> WorkspaceWindowController {
+                     surfaces: (SurfaceStore) -> Void = { _ in }) -> WorkspaceWindowController {
         if quitObserver == nil {
             quitObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
@@ -242,6 +253,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         consent.places = { WorkspaceWindowController.current?.ui.herdrPlaces() ?? [] }
         consent.isKeyWindow = { id in WorkspaceWindowController.all.first { ObjectIdentifier($0.ui) == id }?.window.isKeyWindow ?? false }
         consent.announce = { words in WorkspaceWindowController.current?.ui.announce(words) }
+        consent.bringForward = { id in WorkspaceWindowController.all.first { ObjectIdentifier($0.ui) == id }?.bringForwardForCard() }
         // A view's action that asks first (docs/39 section 3.3): it arms only in the key window, and is said there.
         ModActionAsks.shared.isKeyWindow = { id in WorkspaceWindowController.all.first { AnyHashable(ObjectIdentifier($0.ui)) == id }?.window.isKeyWindow ?? false }
         ModActionAsks.shared.announce = { words, id in WorkspaceWindowController.all.first { AnyHashable(ObjectIdentifier($0.ui)) == id }?.ui.announce(words) }
@@ -269,14 +281,13 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         #endif
         // `layout.json` named another layout while Coral was closed: the first window says it (`show`).
         if let before = TerminalSettings.shared.takeSwitchWhileClosed() { switchWhileClosed = before }
-        let controller = WorkspaceWindowController(actions: actions)
+        let controller = WorkspaceWindowController(actions: actions, surfaces: surfaces)
         controllers.insert(controller)
-        prepare(controller)
         controller.show()
         return controller
     }
 
-    private init(actions: CoralActions) {
+    private init(actions: CoralActions, surfaces: (SurfaceStore) -> Void = { _ in }) {
         self.actions = actions
         let model = actions.workspace
         window = WorkspaceWindow(
@@ -299,6 +310,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         typedAgents = TypedAgents(actions: actions)
         servers = ServerWatch(actions: actions)
         super.init()
+        // First, before the content view below makes the open tab's terminal.
+        surfaces(store)
         actions.window = self
         ui.allowAsks.window = self
         // A tab picked while the layout shows no block of the open tab (P8.11): the block comes back.
@@ -2852,6 +2865,8 @@ extension WorkspaceWindowController: AgentLinkListener {
                 ui.liveChat = typing
                 ui.liveChatRevision += 1
             }
+            // A tab whose Chat was read before its link came up follows its agent now.
+            ui.chats.linksChanged()
         case .agentForeground(let e):
             guard let tab = store.tab(forSession: e.session) else { return false }
             typedAgents.foreground(e, tab: tab)
@@ -2994,7 +3009,10 @@ extension WorkspaceWindowController {
         let followed = ui.chats.liveTab(tab.id).flatMap { ui.chats.sessionID(for: tab.id, $0) }
         // Claude Code's own pick, or the session any agent resumed (T4.3).
         let started = launch.state == .started && (launch.kind == .claudeCode || launch.resumes != nil) ? launch.sessionID : nil
-        guard let id = followed ?? typedAgents.sessionID(of: tab, launch: launch) ?? started else { return nil }
+        // An agent reattached after a relaunch: the id saved with its tab, until its next hook says (MS0.2b: a Codex
+        // child read "No reply yet" after a host hand-over took the reported ids with it).
+        let reattached = launch.state == .started && launch.typed ? launch.sessionID : nil
+        guard let id = followed ?? typedAgents.sessionID(of: tab, launch: launch) ?? started ?? reattached else { return nil }
         return (id, launch.workingFolder)
     }
 
@@ -3124,16 +3142,25 @@ extension WorkspaceWindowController {
     /// queued messages.
     private func typeModSend(_ text: String, tab: TabItem, expect: AgentSendQueue.AgentIdentity,
                              stillOK: @MainActor () -> Bool) async -> AgentSendQueue.Delivery {
+        // Which gate held a send, by name only (MS0.2: a Codex send was never typed and nothing said why).
+        let held = { (gate: String) in Self.sendLog.info("send to \(tab.id, privacy: .public) held: \(gate, privacy: .public)") }
         guard let launch = model.launches[tab.id], ChatLive.allows(launch, linked: chatLinked(tab.id)),
               let agent = ChatLive.hookAgent(launch.kind), let session = store.session(of: tab.id),
-              let link = AgentLink.forSession(session) else { return .failed }
-        guard sendIdentity(tab.id).same(as: expect) else { return .agentChanged }
-        guard await agentReady(tab.id, kind: launch.kind) else { return .notReady }
-        guard hasTab(tab.id), sendIdentity(tab.id).same(as: expect) else { return .agentChanged }
+              let link = AgentLink.forSession(session) else { held("no live link"); return .failed }
+        guard sendIdentity(tab.id).same(as: expect) else { held("agent changed"); return .agentChanged }
+        guard await agentReady(tab.id, kind: launch.kind) else { held("not ready"); return .notReady }
+        guard hasTab(tab.id), sendIdentity(tab.id).same(as: expect) else { held("agent changed"); return .agentChanged }
         guard let screen = store.surface(for: tab.id)?.viewportText(), ChatLive.inputEmpty(launch.kind, screen: screen)
-        else { return .notReady }
-        guard store.session(of: tab.id) == session, sendIdentity(tab.id).same(as: expect) else { return .agentChanged }
-        guard stillOK() else { return .notReady }
+        else {
+            held("prompt row not empty")
+            #if DEBUG
+            let bottom = store.surface(for: tab.id)?.viewportText().map { ChatLive.bottomLines($0, count: 6) } ?? "no screen"
+            Self.sendLog.debug("screen bottom: \(bottom, privacy: .public)")
+            #endif
+            return .notReady
+        }
+        guard store.session(of: tab.id) == session, sendIdentity(tab.id).same(as: expect) else { held("agent changed"); return .agentChanged }
+        guard stillOK() else { held("not at rest"); return .notReady }
         // Strict: the host takes hidden characters out too (an older host gets nothing).
         switch await link.type(session: session, agent: agent, text: text, strict: true) {
         case .answered(.typed):
@@ -3141,10 +3168,15 @@ extension WorkspaceWindowController {
             return .sent
         case .answered(.busy):
             // Input still waits, or the agent's bracketed paste is off (the host holds a mod's send to it): next stop.
+            held("host busy")
             return .notReady
         case .unconfirmed:
             return .unconfirmed
-        case .answered, .notSent:
+        case .answered(let other):
+            held("host said \(other)")
+            return .failed
+        case .notSent:
+            held("host not reached")
             return .failed
         }
     }
@@ -3479,10 +3511,9 @@ extension WorkspaceWindowController: CoralActionWindow {
         case .lookAppearance(let choice):
             TerminalSettings.shared.theme = choice
         case .lookTheme(let name):
-            // One of Coral's own, or a theme file that loads (in a build that places views, where theme files are
-            // listed): one that doesn't would show Coral's own and say nothing.
-            guard CoralTheme(name: name) != nil
-                    || (PartsRunnerClient.isAvailable && LookThemes.shared.theme(name, in: ui.yoursLayout.folder) != nil) else { return false }
+            // One of Coral's own, one of the gallery's, or a theme file that loads (in a build that places views, where
+            // theme files are listed): one that doesn't would show Coral's own and say nothing.
+            guard CoralTheme(name: name) != nil || LookThemes.shared.theme(name, in: ui.yoursLayout.folder) != nil else { return false }
             TerminalSettings.shared.colorTheme = name == CoralTheme.coral.rawValue ? nil : .one(name)
         case .tabMoveUp(let id):
             return moveTab(id, by: -1)

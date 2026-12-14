@@ -47,7 +47,8 @@ final class TrustLayerTests: XCTestCase {
         "Theme.secureBadgeNS": [],
         "TrustWindowLayer": ["WorkspaceView.swift"],
         "TrustPageSheet": ["PermissionsPage.swift", "TerminalSettingsPage.swift"],
-        "trustSheet": ["Composer.swift", "SavedPromptsPage.swift"],
+        // TG2, TG4: More themes and a theme link's Add sheet, over Settings › Appearance.
+        "trustSheet": ["Composer.swift", "SavedPromptsPage.swift", "AppearancePage.swift", "ThemeCards.swift"],
         "TrustSheets": ["ModFiles.swift", "PrivacyActions.swift", "SettingsEffects.swift", "TerminalSettingsSheets.swift",
                         "SampleMenu.swift", "WorkspaceWindowController.swift",
                         // K3+: Remove from Coral… asks on the window's sheet, as closing a group does.

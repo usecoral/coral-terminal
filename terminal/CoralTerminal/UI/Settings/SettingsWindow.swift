@@ -34,7 +34,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow()
         if !window.isVisible { window.center() }
         if activate { NSApp.activate(ignoringOtherApps: true) }
-        window.makeKeyAndOrderFront(nil)
+        // A quiet Debug run (a capture) puts it under the person's windows, where a click meant for theirs can't land.
+        if !activate, QuietRun.isOn {
+            window.orderBack(nil)
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
         installMonitor()
     }
 
@@ -67,6 +72,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         state.query = ""
+        // A theme only tried goes back with the window (TG3).
+        ThemeTrial.shared.back()
+        ThemeTrial.shared.moreShown = false
     }
 
     /// Esc: a search with words is cleared, else the window closes.
@@ -278,6 +286,9 @@ struct SettingsRoot: View {
         case .mods: ModsPage()
         case .integrations: IntegrationsPage()
         case .agents: AgentsPage()
+        #if MISSIONS
+        case .missions: MissionsPage()
+        #endif
         case .notifications: NotificationsPage(settings: settings)
         case .keyboardShortcuts: KeyboardShortcutsPage(settings: settings, state: state)
         case .savedPrompts: SavedPromptsPage()

@@ -244,6 +244,30 @@ final class YoursLayout {
         return layouts[chosen] == nil || problems[chosen] != nil
     }
 
+    /// Remove… on a layout's card (Settings › Appearance): its file goes to the Trash. The one in use hands over to
+    /// Coral's own first, so `layout.json` never names a file that is gone. Coral's own two are never removed. The
+    /// record forgets it as the folder is read again (`keepRecord`).
+    enum Removal: Equatable { case removed, notFound, failed }
+
+    @discardableResult
+    func remove(_ name: String, trash: ((URL) throws -> Void)? = nil) -> Removal {
+        guard available(), !Self.isOwn(name), PartFiles.isID(name) else { return .notFound }
+        readAll()
+        guard layouts[name] != nil || problems[name] != nil else { return .notFound }
+        let wasChosen = chosen == name
+        if wasChosen { choose(nil) }
+        let gone = trash.map { PartFiles.trashLayout(name, in: folder, trash: $0) } ?? PartFiles.trashLayout(name, in: folder)
+        guard gone else {
+            if wasChosen { choose(name) }
+            return .failed
+        }
+        written[name] = nil
+        writtenBytes[name] = nil
+        keptEdits.removeAll { $0 == name }
+        readAll()
+        return .removed
+    }
+
     /// The layout called `name` in the list; nil names Coral's own. Nil when there is none that loaded.
     func layout(named name: String?) -> CoralLayout? {
         guard let name else { return own }

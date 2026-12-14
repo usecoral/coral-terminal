@@ -1,0 +1,9 @@
+{
+  "name": "shelf",
+  "private": true,
+  "workspaces": ["api", "web", "cli"],
+  "scripts": {
+    "dev": "npm run dev --workspaces",
+    "test": "npm test --workspaces"
+  }
+}

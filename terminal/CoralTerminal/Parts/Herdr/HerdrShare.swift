@@ -29,15 +29,24 @@ enum HerdrShare {
     // MARK: What was pasted or dropped
 
     enum Input: Equatable, Sendable {
-        case github(owner: String, repo: String)
+        /// `spot`: where in the repo the link points, nil for the repo itself.
+        case github(owner: String, repo: String, spot: Spot? = nil)
         case folder(URL)
         case file(URL)
+
+        /// A link's place in its repo: what follows `/tree/` or `/blob/`, the ref and the path as one list of parts
+        /// (a branch's name may hold a slash, so where the ref ends is known only from the repo, `HerdrFolder.resolve`).
+        struct Spot: Equatable, Sendable {
+            let parts: [String]
+            /// `/blob/`: a link to a file, read as the share it is in.
+            let isFile: Bool
+        }
     }
 
     /// What a pasted or dropped text names, or nil (`whyNot` says why). A GitHub link: `https://github.com/o/r`,
-    /// `github.com/o/r`, with `.git` or a trailing slash, `http://` read as `https://`. A link to a branch or a file
-    /// in the repo (`/tree/<ref>/…`, `/blob/…`) is read as the repo itself: its default branch now, never that branch or
-    /// that file. A local path, absolute or from `~/`, to a folder or a `.json` file that is there now, not a link.
+    /// `github.com/o/r`, with `.git` or a trailing slash, `http://` read as `https://`. A link into the repo
+    /// (`/tree/<ref>/<folder>`, `/blob/<ref>/<file>`) keeps its place: the share that folder or file is in is read, at the
+    /// default branch's newest commit, a version tag's or a commit's, never another branch's (`HerdrFolder`). A local path, absolute or from `~/`, to a folder or a `.json` file that is there now, not a link.
     static func input(_ text: String) -> Input? {
         if case .success(let input) = parse(text) { return input }
         return nil
@@ -88,7 +97,13 @@ enum HerdrShare {
         let rest = segments.dropFirst(2)
         guard rest.isEmpty || (segments.count >= 4 && ["tree", "blob"].contains(rest.first)),
               GalleryLink.isOwner(owner), GalleryLink.isRepoName(repo) else { return .failure(Problem(repoWords)) }
-        return .success(.github(owner: owner, repo: repo))
+        guard let kind = rest.first else { return .success(.github(owner: owner, repo: repo)) }
+        let inRepo: [String] = Array(rest.dropFirst())
+        let isPlainPart: (String) -> Bool = { part in
+            part != "." && part != ".." && !part.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        }
+        guard inRepo.count <= 64, inRepo.allSatisfy(isPlainPart) else { return .failure(Problem(repoWords)) }
+        return .success(.github(owner: owner, repo: repo, spot: Input.Spot(parts: inRepo, isFile: kind == "blob")))
     }
 
     private static func local(_ path: String) -> Result<Input, Problem> {
@@ -110,8 +125,9 @@ enum HerdrShare {
     /// Where a read came from.
     enum Origin: Equatable, Sendable {
         /// The repo as GitHub names it now, and the one commit read: the default branch's newest (herdr's shares
-        /// have no convention of version tags), with the version tag that names it, if one does.
-        case github(owner: String, repo: String, commit: String, tag: String?)
+        /// have no convention of version tags), with the version tag that names it, if one does. `at`: the share's
+        /// folder in the repo when a link named one (`herdr/skillshare`), empty for the repo's root.
+        case github(owner: String, repo: String, commit: String, tag: String?, at: String = "")
         /// A folder on disk, by its name.
         case folder(String)
         /// A layout file on disk, by its name.
@@ -120,21 +136,28 @@ enum HerdrShare {
         /// "mira/dotfiles", a folder's or a file's name: what the UI says it read.
         var name: String {
             switch self {
-            case .github(let owner, let repo, _, _): "\(owner)/\(repo)"
+            case .github(let owner, let repo, _, _, let at):
+                at.isEmpty ? "\(owner)/\(repo)" : PartFinding.plain("\(owner)/\(repo)/\(at)", limit: 80)
             case .folder(let name), .file(let name): PartFinding.plain(name, limit: 60)
             }
         }
 
         /// Who made it, by GitHub's own name for the repo's owner; nil for what is on disk, whatever its files say.
         var owner: String? {
-            if case .github(let owner, _, _, _) = self { return owner }
+            if case .github(let owner, _, _, _, _) = self { return owner }
             return nil
         }
 
         /// The commit read, as the card says it (`f97686c`); nil for what is on disk.
         var shortCommit: String? {
-            if case .github(_, _, let commit, _) = self { return String(commit.prefix(7)) }
+            if case .github(_, _, let commit, _, _) = self { return String(commit.prefix(7)) }
             return nil
+        }
+
+        /// `at` with a slash after it, for a path in the repo: "" for the root.
+        var folderPrefix: String {
+            if case .github(_, _, _, _, let at) = self, !at.isEmpty { return at + "/" }
+            return ""
         }
     }
 
@@ -197,7 +220,7 @@ enum HerdrShare {
     /// Reads what `input` names. The caller discards the result's copy when done with it.
     static func open(_ input: Input, using github: any HerdrFetching = GalleryGitHub()) async throws(Problem) -> Fetched {
         switch input {
-        case .github(let owner, let repo): try await fetch(owner: owner, repo: repo, using: github)
+        case .github(let owner, let repo, let spot): try await fetch(owner: owner, repo: repo, spot: spot, using: github)
         case .folder(let url): try await readFolder(url)
         case .file(let url): try await readFile(url)
         }
@@ -206,23 +229,38 @@ enum HerdrShare {
     /// A public GitHub repo, fetched the gallery's way: the repo by its name, its default branch's newest commit from
     /// git's ref list (herdr's shares tag no versions, so a stale tag never wins over what the author shares now),
     /// that commit's tarball unpacked under `GalleryTarball`'s rules (only what a share holds is written), then read.
-    static func fetch(owner: String, repo name: String, using github: any HerdrFetching) async throws(Problem) -> Fetched {
+    /// A link into the repo (`spot`) is read at the commit it names, and a share in a folder of the repo is fetched
+    /// file by file (`HerdrFolder`), so a big repo's one share never needs the whole repo's download.
+    static func fetch(owner: String, repo name: String, spot: Input.Spot? = nil,
+                      using github: any HerdrFetching) async throws(Problem) -> Fetched {
         // herdr-app itself is far past a share's size, and its layouts live in `defaults/`: Coral reads its pinned own.
         if HerdrOwn.isHerdrApp(owner: owner, repo: name) { return try await HerdrOwn.layouts(using: github) }
         let repo: GalleryGitHub.Repo
         let commit: String
         let tag: String?
-        let tarball: Data
+        let folder: String
         do throws(GalleryGitHub.Problem) {
             repo = try await github.repo(owner: owner, name: name)
             guard !repo.isPrivate else { throw GalleryGitHub.Problem("\(repo.fullName) is private: Coral brings in public repos only") }
             let refs = try await github.refs(repo.fullName)
             guard let head = refs.head else { throw GalleryGitHub.Problem("\(repo.fullName) has no commits yet") }
-            commit = head
-            tag = refs.tag(of: head)
-            tarball = try await github.tarball(repo.fullName, commit: commit)
+            if let spot {
+                (commit, folder) = try HerdrFolder.resolve(spot, repo: repo, refs: refs)
+            } else {
+                (commit, folder) = (head, "")
+            }
+            tag = refs.tag(of: commit)
         } catch {
             throw Problem(error.words)
+        }
+        if !folder.isEmpty {
+            return try await HerdrFolder.fetch(repo, commit: commit, tag: tag, folder: folder, using: github)
+        }
+        let tarball: Data
+        do throws(GalleryGitHub.Problem) {
+            tarball = try await github.tarball(repo.fullName, commit: commit)
+        } catch {
+            throw Problem(error.words == GalleryGitHub.tooLargeWords ? tooBigWords(repo.fullName) : error.words)
         }
         let staged: ShareRepo.Staged
         do {
@@ -232,6 +270,11 @@ enum HerdrShare {
         }
         let origin = Origin.github(owner: repo.owner, repo: repo.name, commit: commit, tag: tag)
         return Fetched(read: await read(folder: staged.url, origin: origin), staged: staged)
+    }
+
+    /// A repo past what Coral downloads whole: what to paste instead.
+    static func tooBigWords(_ fullName: String) -> String {
+        "\(fullName) is too big to bring in whole. Link the folder that holds its layouts and mods."
     }
 
     /// A folder on disk: never read in place. What a share holds is copied first, as `ShareRepo` copies a repo

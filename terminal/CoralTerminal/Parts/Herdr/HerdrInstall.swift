@@ -166,6 +166,21 @@ enum HerdrInstall {
         }
     }
 
+    /// Why a read of a mod's code gave nothing, in words a person can act on: the runner's own trouble said as Coral's,
+    /// the mod's said as the mod's.
+    static func readWords(_ reply: RunnerReply) -> String {
+        switch reply.status {
+        case .unavailable: "Coral's mod runner didn't answer. Quit and reopen Coral, then try again"
+        case .disabled: "Coral stopped reading after its mod runner failed several times. Quit and reopen Coral, then try again"
+        case .timeout: "reading its code took too long"
+        case .memory: "its code needed too much memory to read"
+        case .tooLarge: "its code is too large"
+        case .exception:
+            reply.error.map { "its code has an error: \(String($0.prefix(120)))" } ?? "its code has an error"
+        case .ok, .refused, .unknownPart: "Coral couldn't read its code"
+        }
+    }
+
     /// Everything the card needs, with nothing of the mod's run but the check's own draw.
     static func prepare(_ mod: HerdrShare.Mod, in share: Copy, folder: ConfigFolder, dark: Bool, client: PartsRunnerClient,
                         pin: @MainActor (PartManifest) async -> [String: String]) async throws(Problem) -> Prepared {
@@ -184,9 +199,8 @@ enum HerdrInstall {
         }
         // Read under a name of its own: an ending there is never a mod's that runs.
         let reply = await client.read(part: "herdr-read", entry: HerdrMod.main, files: code)
-        guard reply.status == .ok, let json = reply.read, let found = HerdrPowers(json: json) else {
-            throw Problem("Coral couldn't read its code")
-        }
+        guard reply.status == .ok, let json = reply.read else { throw Problem(readWords(reply)) }
+        guard let found = HerdrPowers(json: json) else { throw Problem("Coral couldn't tell what its code would run") }
         let credit = HerdrBringIn.credit(mod.origin, modID: id)
         func manifest(_ runs: [PartPowers.Run]) throws(Problem) -> (data: Data, read: PartManifest) {
             guard let data = HerdrMod.manifest(herdr: herdr, id: id, author: credit, name: mod.title, runs: runs, reads: found.powers.reads),

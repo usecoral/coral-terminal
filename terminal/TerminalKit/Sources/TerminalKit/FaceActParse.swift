@@ -29,6 +29,9 @@ public enum FaceActParse {
         switch command {
         case "start", "send", "read", "stop", "list", "group": true
         case "wait": !args.contains("--since")
+        #if MISSIONS
+        case "mission": true
+        #endif
         default: false
         }
     }
@@ -154,6 +157,33 @@ public enum FaceActParse {
                 throw Failure("group: rename, add, remove or new, not \(op)")
             }
             try words.end()
+        #if MISSIONS
+        case .mission:
+            //     mission propose --title T --steps JSON|- [--body TEXT|-] | start-step STEP | step-done
+            //     | decide --questions JSON|- | land [--judge TEXT] | status | usage
+            let op = try words.positional("mission needs \(FaceMission.ops.joined(separator: ", "))")
+            guard FaceMission.ops.contains(op) else { throw Failure("mission: \(FaceMission.ops.joined(separator: ", ")), not \(op)") }
+            args["op"] = op
+            switch op {
+            case "start-step":
+                args["step"] = try words.positional("start-step needs STEP, a step's key")
+            case "propose", "decide", "land":
+                while let flag = words.next() {
+                    switch (op, flag) {
+                    case ("propose", "--title"): args["title"] = try words.text(for: flag)
+                    case ("propose", "--steps"): args["steps"] = try words.text(for: flag)
+                    case ("propose", "--body"): args["body"] = try words.text(for: flag)
+                    case ("decide", "--questions"): args["questions"] = try words.text(for: flag)
+                    case ("land", "--judge"): args["judge"] = try words.text(for: flag)
+                    default: throw words.unknown(flag)
+                    }
+                    try words.once(flag)
+                }
+            default:
+                break
+            }
+            try words.end()
+        #endif
         }
         // The same tab twice is once.
         var seen = Set<String>()
@@ -181,6 +211,9 @@ public enum FaceActParse {
         case .read: ["mode", "turn", "max"]
         case .stop, .list: []
         case .group: ["op", "name"]
+        #if MISSIONS
+        case .mission: ["op", "title", "steps", "body", "step", "questions", "judge"]
+        #endif
         }
         if let extra = act.args.keys.sorted().first(where: { $0 != "tab" && !allowed.contains($0) }) {
             return Failure("\(verb): unknown option \(extra)")
@@ -220,10 +253,17 @@ public enum FaceActParse {
             } else if a["name"] != nil {
                 return Failure("group \(op) takes no name")
             }
+        #if MISSIONS
+        case .mission:
+            if let failure = FaceMission.validate(a) { return failure }
+        #endif
         }
         guard act.hasRightTargets else {
             switch act.verb {
             case .start, .list: return Failure("\(verb) takes no aliases")
+            #if MISSIONS
+            case .mission: return Failure("mission takes no aliases")
+            #endif
             case .send, .read: return Failure("\(verb) needs one alias, such as c7")
             default: return Failure("\(verb) needs aliases, such as c7")
             }

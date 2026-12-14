@@ -334,6 +334,21 @@ final class TerminalDatabase: Sendable {
         migrator.registerMigration("agent_started_run") { db in try TerminalDatabase.createAgentStartedRun(db) }
         // When each message to a tab was made, so `read --last` finds the newest whatever became of it.
         migrator.registerMigration("face_message_created") { db in try TerminalDatabase.createFaceMessageCreated(db) }
+        // Missions (missions-plan.md MS1.1): missions, steps, waits-for, asks, the landing record, sources and board
+        // cards. In every build, empty until Missions writes them (MissionSchema.swift says why).
+        migrator.registerMigration("mission_v1") { db in try TerminalDatabase.createMissionV1(db) }
+        // MS1.3: the journal files Coral's mission acts under their mission, for its activity log.
+        migrator.registerMigration("mission_events") { db in try TerminalDatabase.createMissionEvents(db) }
+        // MS1.4: where an Interrupted mission resumes to.
+        migrator.registerMigration("mission_resume") { db in try TerminalDatabase.createMissionResume(db) }
+        // MS3.1: the shaper's answer, for the live card and the agents-at-once hold.
+        migrator.registerMigration("mission_shape") { db in try TerminalDatabase.createMissionShape(db) }
+        // MS3.4: the version before the newest, for the card's marks, Show version N and Undo changes.
+        migrator.registerMigration("mission_version") { db in try TerminalDatabase.createMissionVersion(db) }
+        // MS3.6: each mission's On its own mode, and when the person pressed Start (Ask first).
+        migrator.registerMigration("mission_mode") { db in try TerminalDatabase.createMissionMode(db) }
+        // MS3.7: each mission's spend of each vendor's week.
+        migrator.registerMigration("mission_spend") { db in try TerminalDatabase.createMissionSpend(db) }
         return migrator
     }
 }

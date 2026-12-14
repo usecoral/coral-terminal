@@ -355,12 +355,14 @@ struct LayoutAskSheet: View {
         }
         .padding(22)
         .frame(width: 620, alignment: .leading)
-        .frame(maxHeight: maxHeight.isFinite ? maxHeight : nil)
         .background {
             RoundedRectangle(cornerRadius: 14).fill(Theme.card)
                 .shadow(color: Theme.popoverShadow, radius: 18, y: 6)
         }
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.popoverHairline, lineWidth: 1))
+        // The card hugs what it holds; the cap only bounds it (a frame with just a max grows to the room it is
+        // offered, so the card's own fill goes inside it, never around it).
+        .frame(maxHeight: maxHeight.isFinite ? maxHeight : nil, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityLabel(Self.title(ask))
@@ -441,11 +443,33 @@ struct LayoutAskSheet: View {
                 SheetChoiceButton(title: "Not now", key: "esc", style: .plain, focused: ask.focus == .notNow && ui.layoutAskStop == nil) {
                     ui.answerLayoutAsk(use: false)
                 }
-                SheetChoiceButton(title: "Use it", key: "↵", style: .coral, focused: ask.focus == .use && ui.layoutAskStop == nil) {
-                    ui.pressLayoutUse()
+                // A herdr layout whose mods the share can run: Run is the way in, and using it without them the other.
+                if let run = Self.runTitle(ask) {
+                    SheetChoiceButton(title: "Use without them", key: nil, style: .plain, focused: ask.focus == .use && ui.layoutAskStop == nil) {
+                        ui.pressLayoutUse()
+                    }
+                    .opacity(ui.layoutArm.armedShown ? 1 : 0.55)
+                    #if MAKE_IT_YOURS
+                    SheetChoiceButton(title: run, key: "↵", style: .coral, focused: ui.layoutAskStop == WorkspaceUI.buildAllStop) {
+                        ui.runAllFromLayoutAsk()
+                    }
+                    .accessibilityHint("Coral reads their code first, then asks once for all of them")
+                    #endif
+                } else {
+                    SheetChoiceButton(title: "Use it", key: "↵", style: .coral, focused: ask.focus == .use && ui.layoutAskStop == nil) {
+                        ui.pressLayoutUse()
+                    }
+                    .opacity(ui.layoutArm.armedShown ? 1 : 0.55)
                 }
-                .opacity(ui.layoutArm.armedShown ? 1 : 0.55)
             }
+    }
+
+    /// "Run the 9 it needs…" when the card's main button runs the mods a herdr layout needs; nil when it is Use it.
+    static func runTitle(_ ask: WorkspaceUI.LayoutAsk) -> String? {
+        #if MAKE_IT_YOURS
+        if case .herdr(let source) = ask.source { return HerdrBringIn.runButton(source.runCount(ask.views)) }
+        #endif
+        return nil
     }
 
     /// Whether the NOT HERE YET box shows (a herdr layout naming mods that aren't here).
@@ -511,19 +535,8 @@ struct LayoutAskSheet: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let title = HerdrBringIn.runButton(runnable) {
-                CTButton(title) { ui.runAllFromLayoutAsk() }
-                    .fixedSize()
-                    .overlay {
-                        if ui.layoutAskStop == WorkspaceUI.buildAllStop {
-                            RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.coral.opacity(0.7), lineWidth: 1.5)
-                        }
-                    }
-                    .accessibilityLabel(runnable == 1 ? "Run the one mod it needs" : "Run the \(runnable) mods it needs")
-                    .accessibilityHint("Coral reads their code first, then asks once for all of them")
-                    .padding(.top, 2)
-                    .transition(.opacity)
-            } else if let title = HerdrBringIn.buildButton(buildable) {
+            // Run is the card's main button (the footer's); Build stays here.
+            if runnable == 0, let title = HerdrBringIn.buildButton(buildable) {
                 CTButton(title) { ui.buildAllFromLayoutAsk() }
                     .fixedSize()
                     .overlay {

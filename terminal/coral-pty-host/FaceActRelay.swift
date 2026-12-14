@@ -68,6 +68,11 @@ final class FaceActRouter {
         board.onChange = { [weak self] in self?.checkWaits() }
     }
 
+    /// Sessions the host took back across an exec hand-over (`Host.resume`), told once it took them.
+    func tookBack(_ sessions: Set<UUID>) {
+        tracker.takenBack.formUnion(sessions)
+    }
+
     /// An act from `face`, whose main agent in `caller` the host proved. `apps`: the app connections, newest first.
     func act(_ act: FaceAct, from face: Connection, caller: UUID, apps: [Connection]) {
         // From the first act on, the board follows every state change, so a wait sees each turn a child takes.
@@ -86,6 +91,7 @@ final class FaceActRouter {
             targets.append((session, alias))
         }
         if act.verb == .wait { return wait(act, targets: targets, caller: caller, from: face) }
+        if act.verb == .send { tracker.sent(to: targets.map(\.session)) }
         relay(act, targets: targets.map(\.session), caller: caller, from: face, apps: apps)
     }
 
@@ -178,6 +184,8 @@ final class FaceActRouter {
         }
         // A fresh look, so the wait starts from what is true now.
         board.refresh()
+        // A SEQ past this board's came from an image that couldn't hand its count on (`FaceWaits.clampedAfter`).
+        after = FaceWaits.clampedAfter(after, board: board.seq, until: until)
         let id = UUID()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         let seconds = min(max(timeout, Self.timeoutRange.lowerBound), Self.timeoutRange.upperBound)

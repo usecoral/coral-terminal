@@ -10,7 +10,14 @@ enum AgentEventKind: String, Codable, Sendable, CaseIterable {
     /// AS1 (docs/41 §2.5): an agent in a tab acted on other tabs through the face. The detail holds tab ids, byte counts
     /// and the outcome, never a word of a task, message or reply.
     case faceStart = "face.start", faceSend = "face.send", faceRead = "face.read", faceStop = "face.stop",
-         faceList = "face.list", faceGroup = "face.group"
+         faceList = "face.list", faceGroup = "face.group", faceMission = "face.mission"
+    /// Missions (missions-plan.md MS1.3): Coral's own acts on a mission, one event each, filed under the mission
+    /// (`agent_event.mission_id`). The detail holds ids, words Coral chose, counts and times (`MissionAct`), never a
+    /// word of a task, plan, brief, message or answer.
+    case missionSplit = "mission.split", missionStepStart = "mission.stepStart", missionReview = "mission.review",
+         missionDecision = "mission.decision", missionLock = "mission.lock", missionCheck = "mission.check",
+         missionLand = "mission.land", missionPause = "mission.pause", missionInterrupt = "mission.interrupt",
+         missionResume = "mission.resume", missionStop = "mission.stop", missionEdit = "mission.edit"
 }
 
 /// The agent journal: append only, read by session or tab, pruned by age. And notification receipts, so
@@ -60,10 +67,14 @@ extension TerminalDatabase {
 
     /// Deletes events older than `time` and returns how many. The delete guard is lifted and put back inside
     /// the same transaction, so if anything fails the guard is still there. The update guard is never lifted.
+    /// A mission's events stay as long as the mission does (its activity log, MS9); they go with it after that.
     func pruneEvents(before time: Date) throws -> Int {
         try writer.write { db in
             try db.execute(sql: "DROP TRIGGER agent_event_no_delete")
-            try db.execute(sql: "DELETE FROM agent_event WHERE time < ?", arguments: [time.timeIntervalSince1970])
+            try db.execute(sql: """
+                DELETE FROM agent_event WHERE time < ?
+                AND (mission_id IS NULL OR mission_id NOT IN (SELECT id FROM mission))
+                """, arguments: [time.timeIntervalSince1970])
             let count = db.changesCount
             try db.execute(sql: Self.noDeleteTriggerSQL)
             return count

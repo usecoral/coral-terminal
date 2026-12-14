@@ -329,6 +329,28 @@ final class ShellIntegrationTests: XCTestCase {
         XCTAssertTrue(out.text.contains("\(dir)/my 'proj'\r\n"), out.text.debugDescription)
     }
 
+    /// An alias saved while a prompt is up works at that same prompt (zsh's not-found handler reads the file again),
+    /// with its words and exit status; a name that is no alias still goes to the user's own handler.
+    func testZshRunsAnAliasSavedWhileThePromptIsUp() throws {
+        let hooks = dir + "/hooks"
+        try FileManager.default.createDirectory(atPath: hooks, withIntermediateDirectories: true)
+        try write(".zshrc", "PROMPT='coral-test> '\ncommand_not_found_handler() { echo \"user-cnf:$1\"; return 9 }\n")
+        let shell = try start("/bin/zsh", environment: [ShellIntegration.hooksKey: hooks])
+        _ = try shell.nextPrompt()
+        try CommandAliases.write([
+            CommandAliases.Alias(name: "fresh", command: #"printf '<%s>' ran"#),
+            CommandAliases.Alias(name: "five", command: "sh -c 'exit 5'"),
+        ], to: URL(fileURLWithPath: hooks))
+        let ran = try shell.run("fresh 'a b'")
+        XCTAssertTrue(ran.text.contains("<ran><a b>"), ran.text.debugDescription)
+        try CommandAliases.write([CommandAliases.Alias(name: "five", command: "sh -c 'exit 5'")],
+                                 to: URL(fileURLWithPath: hooks))
+        let status = try shell.run("five; echo s=$?")
+        XCTAssertTrue(status.text.contains("s=5"), status.text.debugDescription)
+        let other = try shell.run("nosuch; echo s=$?")
+        XCTAssertTrue(other.text.contains("user-cnf:nosuch\r\ns=9"), other.text.debugDescription)
+    }
+
     func testBashDefinesTheSavedCommandsAliasesByFolder() throws {
         let hooks = dir + "/hooks"
         try FileManager.default.createDirectory(atPath: hooks, withIntermediateDirectories: true)

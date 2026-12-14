@@ -707,7 +707,8 @@ final class LayoutListTests: XCTestCase {
         ui.closeLayoutList()
         XCTAssertNil(ui.layoutList)
         XCTAssertNil(ui.layoutPreview)
-        XCTAssertTrue(ui.layoutPreviewHoldsViews)
+        // Still drawn while it fades out; with no window drawing, the fade's end (`showLayout`) comes at once.
+        XCTAssertTrue(ui.layoutPreviewHoldsViews || ui.layout == .coral)
         XCTAssertTrue(ui.heldBlockPlaces.isEmpty)
         XCTAssertNil(store.chosen)
         let back = try await eventually { ui.layout == .coral && ui.layoutOpacity == 1 }
@@ -1648,5 +1649,75 @@ final class LayoutListTests: XCTestCase {
                         "Back to Coral's Own"])
         XCTAssertEqual(layout.items.compactMap { $0.representedObject as? String },
                        ["layout.choose", "layout.clone", "yours.ask", "layout.add", "mods.bring", "layout.reset"])
+    }
+
+    // MARK: Remove… (Settings › Appearance, the card's ×)
+
+    /// A Trash of the test's own: the file moves there, never to the person's Trash.
+    private func fakeTrash() throws -> (URL) throws -> Void {
+        let bin = root.deletingLastPathComponent().appendingPathComponent("Trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        return { try FileManager.default.moveItem(at: $0, to: bin.appendingPathComponent($0.lastPathComponent)) }
+    }
+
+    func testRemoveTakesALayoutOutOfTheListAndForgetsItWasKept() throws {
+        try put("alpha", try file(title: "Alpha"))
+        try put("beta", try file(title: "Beta"))
+        let store = store()
+        store.readAll()
+        XCTAssertTrue(store.choose("alpha", keeping: true))
+        XCTAssertTrue(store.choose("beta", keeping: true))
+        XCTAssertTrue(store.wasEverUsed("alpha"))
+
+        XCTAssertEqual(store.remove("alpha", trash: try fakeTrash()), .removed)
+        XCTAssertFalse(exists("alpha.json"))
+        XCTAssertEqual(store.entries.map(\.name), [nil, "beta"])
+        XCTAssertFalse(store.wasEverUsed("alpha"), "a file that takes the name later is not kept by this one")
+        XCTAssertEqual(store.chosen, "beta", "removing another layout leaves the one in use alone")
+    }
+
+    func testRemovingTheLayoutInUseHandsOverToCoralsOwn() throws {
+        try put("alpha", try file(title: "Alpha"))
+        let store = store()
+        var told: [String?] = []
+        store.onChoose = { told.append($0) }
+        store.readAll()
+        XCTAssertTrue(store.choose("alpha", keeping: true))
+
+        XCTAssertEqual(store.remove("alpha", trash: try fakeTrash()), .removed)
+        XCTAssertNil(store.chosen)
+        XCTAssertEqual(told.last, .some(nil), "layout.json stops naming the file that went")
+        XCTAssertFalse(store.chosenDidNotLoad)
+    }
+
+    func testCoralsOwnIsNeverRemoved() throws {
+        let store = store()
+        store.start()
+        for own in CoralLayout.builtIn.map(\.name) {
+            XCTAssertEqual(store.remove(own, trash: { _ in XCTFail("nothing of Coral's own goes") }), .notFound)
+            XCTAssertTrue(exists("\(own).json"))
+        }
+        XCTAssertEqual(store.remove("not-there", trash: { _ in XCTFail("nothing to move") }), .notFound)
+    }
+
+    func testATrashThatFailsLeavesTheLayoutInUse() throws {
+        try put("alpha", try file(title: "Alpha"))
+        let store = store()
+        store.readAll()
+        XCTAssertTrue(store.choose("alpha", keeping: true))
+
+        XCTAssertEqual(store.remove("alpha", trash: { _ in throw CocoaError(.fileWriteNoPermission) }), .failed)
+        XCTAssertTrue(exists("alpha.json"))
+        XCTAssertEqual(store.chosen, "alpha")
+        XCTAssertTrue(store.wasUsed("alpha"))
+    }
+
+    func testRemoveNeverFollowsALink() throws {
+        let outside = root.deletingLastPathComponent().appendingPathComponent("outside.json")
+        try file(title: "Outside").write(to: outside, atomically: true, encoding: .utf8)
+        _ = try XCTUnwrap(PartFiles.layoutsURL(in: folder))
+        try FileManager.default.createSymbolicLink(at: layouts.appendingPathComponent("linked.json"), withDestinationURL: outside)
+        XCTAssertFalse(PartFiles.trashLayout("linked", in: folder, trash: { _ in XCTFail("a link is never moved") }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 }

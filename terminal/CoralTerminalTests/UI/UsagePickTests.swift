@@ -38,6 +38,18 @@ final class UsagePickTests: XCTestCase {
                        .claudeCode)
     }
 
+    /// A low tool no tab runs stays in the card: Antigravity at 9% doesn't take the button from a Claude-only window.
+    func testALowToolNoTabRunsDoesNotTakeTheButton() {
+        let tools = [tool(.claudeCode, [("Session", 41)]), tool(.antigravity, [("Week", 9)])]
+        XCTAssertEqual(UsagePick.shown(tools, focused: .claudeCode, running: [.claudeCode])?.kind, .claudeCode)
+        // A plain Terminal in a Claude window shows Claude too.
+        XCTAssertEqual(UsagePick.shown(tools, focused: nil, running: [.claudeCode])?.kind, .claudeCode)
+        // Once a tab runs Antigravity, its 9% takes the button again.
+        XCTAssertEqual(UsagePick.shown(tools, focused: .claudeCode, running: [.claudeCode, .antigravity])?.kind, .antigravity)
+        // Only Terminals open: nothing runs, so the least left still shows.
+        XCTAssertEqual(UsagePick.shown(tools, focused: nil, running: [])?.kind, .antigravity)
+    }
+
     /// A Fable-only week at 0% doesn't paint the button red for an Opus tab or a plain Terminal; a Fable tab sees it.
     func testAModelWeekCountsOnlyForThatModel() {
         let claude = ToolUsage(kind: .claudeCode, plan: "Max", onCredits: false, limits: [

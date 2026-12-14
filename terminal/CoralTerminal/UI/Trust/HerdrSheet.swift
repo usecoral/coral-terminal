@@ -131,6 +131,9 @@ final class HerdrAsk: Identifiable {
     @ObservationIgnored var readCode: () -> Void = {}
     /// Which read of a mod's code this sheet waits for: an earlier one's answer is nobody's.
     @ObservationIgnored var readingID = UUID()
+    /// Where a layout's read is, said under READING ITS CODE so a long read never looks stuck: "Fetching herdr's own
+    /// mods from GitHub", then "Reading Spaces · 3 of 9". Nil before the first step.
+    var readingStep: String?
     @ObservationIgnored var copyFindings: () -> Void = {}
     @ObservationIgnored var drop: (URL) -> Void = { _ in }
     /// The window closes under it: what it holds goes, and nothing else of the window is touched (no card comes back).
@@ -487,6 +490,18 @@ struct HerdrSheet: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 7) {
+                    ProgressView().controlSize(.mini)
+                    Text(ask.readingStep ?? "Starting\u{2026}")
+                        .font(TypeScale.small)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .contentTransition(.numericText())
+                        .animation(.smooth(duration: 0.2), value: ask.readingStep)
+                }
+                .padding(.top, 4)
+                .accessibilityElement(children: .combine)
             }
         case .checking:
             ShareBox(title: "CHECKING", tone: .plain) {
@@ -533,17 +548,32 @@ struct HerdrSheet: View {
                     .lineLimit(2)
                     .transition(.opacity)
             }
-            HStack(spacing: 6) {
-                Text("or drop it here, or")
-                    .font(TypeScale.small)
-                    .foregroundStyle(Theme.textSecondary)
-                Button("Choose a file or folder…") { ask.chooseFile() }
-                    .buttonStyle(.plain)
-                    .font(TypeScale.small)
-                    .foregroundStyle(Theme.coralText)
-                    .disabled(ask.fetching)
-                    .tip("⌘O")
+            // While Coral reads, the spinner takes the drop line's place: same height, so nothing below moves.
+            ZStack(alignment: .leading) {
+                if ask.fetching {
+                    HStack(spacing: 7) {
+                        ProgressView().controlSize(.mini)
+                        Text(readingWords)
+                            .font(TypeScale.small)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .transition(.opacity)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    HStack(spacing: 6) {
+                        Text("or drop it here, or")
+                            .font(TypeScale.small)
+                            .foregroundStyle(Theme.textSecondary)
+                        Button("Choose a file or folder…") { ask.chooseFile() }
+                            .buttonStyle(.plain)
+                            .font(TypeScale.small)
+                            .foregroundStyle(Theme.coralText)
+                            .tip("⌘O")
+                    }
+                    .transition(.opacity)
+                }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: ask.fetching)
             VStack(alignment: .leading, spacing: 4) {
                 Text(HerdrBringIn.layoutNote)
                 Text(HerdrBringIn.modNote)
@@ -840,6 +870,12 @@ struct HerdrSheet: View {
     @ViewBuilder
     private func ring(_ on: Bool) -> some View {
         if on { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.coral.opacity(0.7), lineWidth: 1.5) }
+    }
+
+    /// The spinner's words: where Coral is reading from.
+    private var readingWords: String {
+        if case .github? = HerdrShare.input(ask.text) { return "Reading from GitHub…" }
+        return "Reading…"
     }
 
     /// Next, with three dots inside while Coral reads: the card stays as it is.

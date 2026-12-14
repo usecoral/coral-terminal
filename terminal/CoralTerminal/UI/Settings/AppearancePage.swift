@@ -6,6 +6,7 @@ struct AppearancePage: View {
     @Bindable var settings: TerminalSettings
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     private typealias K = TerminalSettings.Key
     private typealias S = TerminalSettings
@@ -17,7 +18,18 @@ struct AppearancePage: View {
     var body: some View {
         // What the layout in use sets itself (L7): the row it takes over says so, in the row's own second line.
         let set = LookNote.current
+        let trial = ThemeTrial.shared
+        let folder = YoursLayout.shared.folder
         SettingsPageView(page: .appearance) {
+            // TG1: every change on this page shows here at once; Random's note slides out from under it (TG3).
+            VStack(alignment: .leading, spacing: 10) {
+                ThemePreview(settings: settings, folder: folder)
+                if let roll = trial.roll {
+                    RandomNote(roll: roll, dark: showsDark, folder: folder)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.standard, value: trial.roll == nil)
             ConfigProblemLine(text: settings.configProblem)
             // The layouts (L9, Figma Z1): only in a build that places views, as everything of theirs is.
             if PartsRunnerClient.isAvailable {
@@ -44,8 +56,18 @@ struct AppearancePage: View {
                                                           (.matchMac, "Match Mac")],
                                    selection: animated($settings.theme), detail: oneSided)
                 SettingsDivider()
-                ThemeCards(settings: settings, folder: YoursLayout.shared.folder)
-                    .id(K.colorTheme)
+                VStack(spacing: 0) {
+                    SettingsRow(id: K.colorTheme, label: "Theme", detail: Self.themeDetail) {
+                        CTButton("\u{2684} Random") { trial.rollAgain(dark: showsDark) }
+                            .accessibilityLabel("Random theme")
+                            .accessibilityHint("Tries one of the gallery's themes in every window")
+                    }
+                    // Search's "More themes" row lands here, over the grid and its More themes tile.
+                    .alsoPulses(K.addedThemes)
+                    ThemeCards(settings: settings, folder: folder)
+                        .padding(.top, -6)
+                }
+                .id(K.colorTheme)
                 // TH1: themes others made, on Coral's site.
                 SettingsDivider()
                 SettingsRow(Self.themesGalleryRow) { GalleryButton(kind: "themes", url: CoralAction.galleryThemes) }
@@ -84,6 +106,20 @@ struct AppearancePage: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: settings.configProblem)
+        // Nothing tried stays once the page goes (Settings closing says so too: `SettingsWindowController`).
+        .onDisappear { trial.back() }
+        .trustSheet(item: Binding(get: { trial.offer }, set: { trial.offer = $0 })) { offer in
+            ThemeLinkSheet(link: offer.link, settings: settings, folder: folder) { trial.offer = nil }
+        }
+    }
+
+    /// Under Theme (TG1).
+    nonisolated static let themeDetail = "Click to use it. Every window changes at once."
+
+    /// The side the windows show now, for Random: a theme with one side keeps them on it.
+    private var showsDark: Bool {
+        let pick: LayoutLook.ThemeChoice? = if let trying = ThemeTrial.shared.trying { trying } else { settings.colorTheme }
+        return LookThemes.shared.shownSide(pick, dark: ThemePreview.dark(settings, scheme: scheme), in: YoursLayout.shared.folder).dark
     }
 
     nonisolated static let layoutsGalleryRow = "appearance.layoutsGallery"
@@ -105,7 +141,7 @@ struct AppearancePage: View {
         guard case .one(let name)? = settings.colorTheme, CoralTheme(name: name) == nil,
               let theme = LookThemes.shared.theme(name, in: YoursLayout.shared.folder),
               !Theme.contrasted(NSApp.effectiveAppearance) else { return nil }
-        return "\u{201C}\(name)\u{201D} is \(theme.isLight ? "light" : "dark") only, so windows stay \(theme.isLight ? "light" : "dark") while it is on."
+        return "\u{201C}\(BundledThemes.title(name))\u{201D} is \(theme.isLight ? "light" : "dark") only, so windows stay \(theme.isLight ? "light" : "dark") while it is on."
     }
 
     private func animated<T>(_ binding: Binding<T>) -> Binding<T> {

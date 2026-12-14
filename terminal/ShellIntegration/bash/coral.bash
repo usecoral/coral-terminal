@@ -50,6 +50,7 @@ _coral_ti_prompt_start() {
   fi
   _coral_ti_report_folder
   _coral_ti_setup
+  [ "$_coral_ti_al_handled" = 1 ] || _coral_ti_al_handler
   _coral_ti_al_check
   _coral_ti_return
 }
@@ -336,6 +337,41 @@ _coral_ti_al_check() {
     _coral_ti_al_sync
   fi
   return 0
+}
+
+# An alias saved while a prompt is up isn't a function yet at that prompt (the file is read when a prompt is drawn),
+# so bash (4 and later; 3.2 has no such hook) finds no command by its name and calls this handler, in a subshell. It
+# reads the file again and runs the alias if it is one now. Otherwise it does what would have happened without
+# Coral: the user's own handler, kept when Coral installed this one, or bash's message and status 127.
+_coral_ti_al_not_found() {
+  _coral_ti_al_check
+  local k=0
+  while [ -n "${_coral_ti_al_mine[k]+set}" ]; do
+    if [ "${_coral_ti_al_mine[k]}" = "$1" ]; then
+      "$@"
+      return
+    fi
+    k=$((k + 1))
+  done
+  if builtin declare -F _coral_ti_al_user_cnf >/dev/null 2>&1; then
+    _coral_ti_al_user_cnf "$@"
+    return
+  fi
+  builtin printf '%s: %s: command not found\n' "${0##*/}" "$1" >&2
+  return 127
+}
+
+# At the first prompt (after the user's files): Coral's handler goes in, keeping theirs to fall back on. One they set
+# later replaces Coral's, and then a new alias works from the next prompt, as before.
+_coral_ti_al_handled=0
+_coral_ti_al_handler() {
+  _coral_ti_al_handled=1
+  local def
+  if def=$(builtin declare -f command_not_found_handle 2>/dev/null); then
+    case $def in *_coral_ti_al_not_found*) return 0 ;; esac
+    builtin eval "_coral_ti_al_user_cnf ${def#command_not_found_handle}" 2>/dev/null || :
+  fi
+  command_not_found_handle() { _coral_ti_al_not_found "$@"; }
 }
 
 # Sets _coral_ti_al_i to the index of $1 among the wanted names, or -1.

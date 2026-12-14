@@ -21,7 +21,7 @@ enum HerdrBringIn {
         #if MAKE_IT_YOURS
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // A link, not a word that happens to have a slash: it names github.com.
-        guard trimmed.lowercased().contains("github.com/"), case .github(let owner, let repo)? = HerdrShare.input(trimmed) else { return nil }
+        guard trimmed.lowercased().contains("github.com/"), case .github(let owner, let repo, _)? = HerdrShare.input(trimmed) else { return nil }
         return "\(owner)/\(repo)"
         #else
         return nil
@@ -130,7 +130,8 @@ enum HerdrBringIn {
     /// A Coral repo pasted here (mods with Coral's own manifest and no herdr mod), from GitHub: where Coral's install card
     /// fetches it from, at the commit read. Nil for anything else, which `route` answers.
     static func coralRepo(_ read: HerdrShare.Read) -> (owner: String, name: String, commit: String)? {
-        guard read.mods.isEmpty, !read.coralMods.isEmpty, case .github(let owner, let name, let commit, _) = read.origin else { return nil }
+        // Coral's install card fetches a repo's root: a share in a folder of a repo isn't one it can install.
+        guard read.mods.isEmpty, !read.coralMods.isEmpty, case .github(let owner, let name, let commit, _, "") = read.origin else { return nil }
         return (owner, name, commit)
     }
 
@@ -274,7 +275,7 @@ enum HerdrBringIn {
             return slug
         }
         let said: String = switch origin {
-        case .github(let owner, let repo, _, _): plain(owner) + "/" + plain(repo)
+        case .github(let owner, let repo, _, _, _): plain(owner) + "/" + plain(repo)
         case .folder(let name): plain(name)
         case .file(let name): plain((name as NSString).deletingPathExtension)
         }
@@ -284,11 +285,11 @@ enum HerdrBringIn {
     /// Where a person reads a mod's code: the repo's folder at the commit read, or the folder on disk.
     static func code(_ mod: HerdrShare.Mod, local: URL?) -> URL? {
         switch mod.origin {
-        case .github(let owner, let repo, let commit, _):
+        case .github(let owner, let repo, let commit, _, _):
             var url = URLComponents()
             url.scheme = "https"
             url.host = "github.com"
-            url.path = "/\(owner)/\(repo)/tree/\(commit)/\(PartFiles.modsName)/\(mod.id)"
+            url.path = "/\(owner)/\(repo)/tree/\(commit)/\(mod.origin.folderPrefix)\(PartFiles.modsName)/\(mod.id)"
             return url.url
         case .folder: return local?.appendingPathComponent("\(PartFiles.modsName)/\(mod.id)", isDirectory: true)
         case .file: return nil
@@ -299,11 +300,11 @@ enum HerdrBringIn {
     /// `local`: the layout file on disk, `path` its place in the share.
     static func code(read: HerdrShare.Read, local: URL?, path: String) -> URL? {
         switch read.origin {
-        case .github(let owner, let repo, let commit, _):
+        case .github(let owner, let repo, let commit, _, _):
             var url = URLComponents()
             url.scheme = "https"
             url.host = "github.com"
-            url.path = "/\(owner)/\(repo)/tree/\(commit)/\(PartFiles.modsName)"
+            url.path = "/\(owner)/\(repo)/tree/\(commit)/\(read.origin.folderPrefix)\(PartFiles.modsName)"
             return url.url
         case .folder:
             guard var root = local else { return nil }
@@ -338,17 +339,38 @@ enum HerdrBringIn {
     /// D18.2b's WHY: the reason, as a sentence of Coral's.
     static func cantRunWhy(_ why: String) -> String { why.prefix(1).uppercased() + why.dropFirst() + "." }
 
+    /// The words of a card where none of a layout's mods can run, easy to scan: one reason said once when they all share
+    /// it, with the names under it; else one line for each mod, its name first.
+    static func cantRunList(_ rows: [(title: String, why: String)]) -> String {
+        let reasons = Set(rows.map(\.why))
+        if reasons.count == 1, let why = reasons.first, rows.count > 1 {
+            return cantRunWhy(why) + "\n\n" + rows.map(\.title).joined(separator: ", ")
+        }
+        return rows.map { "\($0.title): \($0.why)." }.joined(separator: "\n")
+    }
+
     /// "Clock can't run in Coral: it didn't draw in Coral."
     static func cantRun(_ title: String, _ why: String) -> String { "\(title) can't run in Coral: \(why)." }
+
+    /// What to paste in Import to read the share `origin` names again, as it is now (its default branch, never the
+    /// commit read then): a GitHub link, or the folder or file on disk. Nil for a file whose path isn't known.
+    static func link(_ origin: HerdrShare.Origin, local: URL?) -> String? {
+        switch origin {
+        case .github(let owner, let repo, _, _, let at):
+            return at.isEmpty ? "https://github.com/\(owner)/\(repo)" : "https://github.com/\(owner)/\(repo)/tree/HEAD/\(at)"
+        case .folder, .file:
+            return local?.path
+        }
+    }
 
     /// A GitHub page of the file read, at the commit read: "Show the file" for a share from GitHub, so a stranger's file
     /// is never opened from Coral's private copy.
     static func fileOnGitHub(_ origin: HerdrShare.Origin, path: String) -> URL? {
-        guard case .github(let owner, let repo, let commit, _) = origin else { return nil }
+        guard case .github(let owner, let repo, let commit, _, _) = origin else { return nil }
         var url = URLComponents()
         url.scheme = "https"
         url.host = "github.com"
-        url.path = "/\(owner)/\(repo)/blob/\(commit)/\(path)"
+        url.path = "/\(owner)/\(repo)/blob/\(commit)/\(origin.folderPrefix)\(path)"
         return url.url
     }
     #endif

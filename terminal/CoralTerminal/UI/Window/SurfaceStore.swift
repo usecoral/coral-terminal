@@ -89,6 +89,12 @@ final class SurfaceStore {
     /// The tab's first surface opens `session`, which a host still runs, in `folder`'s place; a new shell, should
     /// it be gone by then, starts in `folder`.
     func restore(_ tab: String, session: UUID, folder: String) {
+        // Too late: the tab has a new shell, and the session would run on unseen in the host.
+        if let made = surfaces[tab], made.session != session {
+            // Kept off the tab: its next terminal must not open a session it never showed.
+            GhosttyRuntime.log.error("A tab's terminal was made before the session it reattaches was given")
+            return
+        }
         restoredSessions[tab] = session
         prepare(tab, folder: folder, line: nil)
     }

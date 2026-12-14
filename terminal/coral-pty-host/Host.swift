@@ -374,10 +374,32 @@ final class Host {
             throw StartError.socket(error)
         }
         if let resumed = resumedListener {
-            // L6: the same socket, still bound at the path, with connections waiting in its backlog.
             lockFD = resumed.lock
-            serveListener(resumed.listener)
             resumedListener = nil
+            // L6 kept the socket bound at the path across the exec. But the kernel tells a client which binary last
+            // used a listener (`LOCAL_PEERUUID`, O1.6a), and every connection accepted on the kept one names the image
+            // before: after an update to another binary, no window would take this host (MS0.2b). So a fresh
+            // listener goes in at the path, by rename, so the path never goes missing. What already waits on the kept
+            // one is served (with the same binary it passes as before; a window refused connects again, `HostFeed`),
+            // then it closes. A failed swap keeps it.
+            let temp = (socketPath as NSString).deletingPathExtension + ".new"
+            unlink(temp)
+            if let fresh = try? boundListener(at: temp) {
+                if rename(temp, socketPath) == 0 {
+                    HostSocket.setNonBlocking(resumed.listener)
+                    acceptAll(on: resumed.listener)
+                    close(resumed.listener)
+                    serveListener(fresh)
+                } else {
+                    log.error("Couldn't put a new listener at the socket after an exec (errno \(errno)); keeping the old one")
+                    close(fresh)
+                    unlink(temp)
+                    serveListener(resumed.listener)
+                }
+            } else {
+                log.error("Couldn't make a new listener after an exec; keeping the old one")
+                serveListener(resumed.listener)
+            }
             watchSignals()
             watchForegrounds()
             log.info("Listening again on \(self.socketPath, privacy: .public) after an exec")
@@ -487,10 +509,15 @@ final class Host {
 
     /// Binds a fresh listening socket at `socketPath` and serves it. The path must be free.
     private func bindListener() throws {
+        serveListener(try boundListener(at: socketPath))
+    }
+
+    /// A new socket bound at `path` (this user only) and listening.
+    private func boundListener(at path: String) throws -> Int32 {
         var addr: sockaddr_un
         let fd: Int32
         do {
-            addr = try HostSocket.address(for: socketPath)
+            addr = try HostSocket.address(for: path)
             fd = try HostSocket.makeSocket()
         } catch let error as SocketError {
             throw StartError.socket(error)
@@ -507,13 +534,13 @@ final class Host {
             close(fd)
             throw StartError.socket(.system(call: "bind", errno: code))
         }
-        chmod(socketPath, 0o600)
+        chmod(path, 0o600)
         guard listen(fd, 64) == 0 else {
             let code = errno
             close(fd)
             throw StartError.socket(.system(call: "listen", errno: code))
         }
-        serveListener(fd)
+        return fd
     }
 
     /// Accepts on `fd`, a bound, listening socket.
@@ -673,9 +700,10 @@ final class Host {
         signalSources.append(child)
     }
 
-    private func acceptAll() {
+    private func acceptAll(on socket: Int32? = nil) {
+        let socket = socket ?? listener
         while true {
-            let fd = accept(listener, nil, nil)
+            let fd = accept(socket, nil, nil)
             if fd < 0 {
                 if errno == EINTR { continue }
                 if errno != EAGAIN { log.error("accept failed (\(errno))") }
@@ -1757,6 +1785,7 @@ extension Host {
                                         screen: screen.map { Data($0.bytes) }, parsed: screen?.parsed))
             keep.formUnion([fds[0], ring])
         }
+        state.faceSeq = face.seq
         if xpc == nil, listener >= 0, lockFD >= 0 {
             state.listener = listener
             state.lock = lockFD
@@ -1866,7 +1895,10 @@ extension Host {
             }
         }
         log.notice("Took back \(self.sessions.count) of \(state.sessions.count) sessions")
+        if let seq = state.faceSeq { face.countOn(from: seq) }
         face.refresh()
+        // Their turns before the exec aren't known here: a wait takes them at rest as done (`FaceWaits.takenBack`).
+        faceActs.tookBack(Set(state.sessions.map(\.id)).intersection(sessions.keys))
         updateIdleTimer()
     }
 }

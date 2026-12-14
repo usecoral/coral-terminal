@@ -753,6 +753,16 @@ final class ChatStore {
         follow(tabID, session)
     }
 
+    /// A link to the agents came or went, so a tab may be live now that wasn't when its session was made (something
+    /// read the session while its agent's link was still coming up, behind a folder-trust ask for one): those follow
+    /// their agent from now on, instead of staying on "No session yet".
+    func linksChanged() {
+        for (tabID, session) in sessions where overrides[tabID] == nil {
+            guard let live = liveTab(tabID), followed[tabID] != .some(live.key) else { continue }
+            follow(tabID, session)
+        }
+    }
+
     /// The tab closed: its session and what its agent reported go.
     func forget(_ tabID: String) {
         sessions[tabID] = nil

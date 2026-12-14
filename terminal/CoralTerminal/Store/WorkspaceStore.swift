@@ -65,13 +65,22 @@ enum WorkspaceStore {
             return WorkspaceWindowController.open(source: Snapshot(WorkspaceSnapshot(projects: [], groups: [], tabs: [],
                                                                                     asks: [:], inspectors: [:])))
         }
-        // Off the way to the first window; reads already skip what it removes.
+        // Off the way to the first window; reads already skip what it removes. A lead's message the last window still
+        // held is never typed now: its queue went with that window (MS0.2b).
+        let opened = Date()
         Task.detached(priority: .utility) {
             do {
                 try database.pruneRecentlyClosed()
                 try database.pruneFaceMessages()
             } catch {
                 log.error("Couldn't prune Recently closed: \(String(describing: error), privacy: .public)")
+            }
+            // On its own: a prune that failed must not leave these held, which `read` would call not typed forever.
+            do {
+                let dropped = try database.dropHeldFaceMessages(before: opened)
+                if dropped > 0 { log.notice("Dropped \(dropped, privacy: .public) agent messages still held when Coral closed") }
+            } catch {
+                log.error("Couldn't drop held agent messages: \(String(describing: error), privacy: .public)")
             }
             // The pasted images of tabs that are in neither the window nor Recently closed any more go too (T5.7).
             if let kept = PastedImageStore.keptTabs(in: database) {
@@ -140,12 +149,12 @@ enum WorkspaceStore {
             defaults.set(model.selectedProjectID, forKey: openProjectKey)
             defaults.set(model.openTabsByProject, forKey: openTabsKey)
         }
-        let controller = WorkspaceWindowController.open(actions: CoralActions(model: model)) { controller in
+        let controller = WorkspaceWindowController.open(actions: CoralActions(model: model)) { store in
             for (tab, folder) in restored.folders {
                 if let session = restored.sessions[tab] {
-                    controller.store.restore(tab, session: session, folder: folder)
+                    store.restore(tab, session: session, folder: folder)
                 } else {
-                    controller.store.prepare(tab, folder: folder, line: nil)
+                    store.prepare(tab, folder: folder, line: nil)
                 }
             }
         }
@@ -180,6 +189,20 @@ enum WorkspaceStore {
                                   dot: true))
         }
         window = controller
+        #if MISSIONS
+        // MS1.4 and MS1.5 at launch, now that the window holds the host's sessions: recovery reads which tabs still
+        // run from the host (`alive`), and the guard's leads and briefs follow the store again (MS2).
+        if firstOpen {
+            do {
+                let done = try AgentActs.shared.missionsLaunched(liveTabs: Set(restored.sessions.keys))
+                if !done.recovered.interrupt.isEmpty || !done.recovered.requeue.isEmpty || !done.swept.isEmpty {
+                    log.notice("Missions: \(done.recovered.interrupt.count, privacy: .public) interrupted, \(done.recovered.requeue.count, privacy: .public) steps requeued, \(done.swept.count, privacy: .public) folders swept")
+                }
+            } catch {
+                log.error("Couldn't recover missions: \(String(describing: error), privacy: .public)")
+            }
+        }
+        #endif
         return controller
     }
 
@@ -278,11 +301,13 @@ enum WorkspaceStore {
                     worktree: worktree, scriptID: nil, state: .awaitingRestore)
             } else if let running {
                 // Typed: the agent runs in a shell that stays, so when it exits the tab turns back into a Terminal
-                // (T0.15), whether it was typed or started from the card.
+                // (T0.15), whether it was typed or started from the card. A started agent still in its live session
+                // keeps the run its lead may act on (MS0.2: after an app restart every child left its lead's tree);
+                // another agent typed there later gives way as before (`AgentTrees.keepsLineage`).
                 restored.launches[record.id] = TabLaunch(
                     kind: running, agentName: tab.agentName, projectFolder: projectFolder, workingFolder: record.cwd,
                     task: record.title, model: record.modelID, sessionID: record.sessionID, worktree: worktree,
-                    scriptID: nil, state: .started, typed: true)
+                    scriptID: record.startedBy == nil ? nil : record.startedRun, state: .started, typed: true)
             } else if let worktree {
                 // A Terminal tab in its own worktree keeps it, so closing the tab still offers to remove it.
                 restored.launches[record.id] = TabLaunch(

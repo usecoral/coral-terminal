@@ -281,6 +281,43 @@ final class FaceActTests: XCTestCase {
         XCTAssertEqual(waits.word(for: s, until: .done, after: nil, since: 2), "done", "done then idle is still ended")
     }
 
+    /// MS0.2b: the host replaced itself in place while two children worked; their turns ended before the new image
+    /// saw any start. Taken back at rest, done or idle, a wait with no `--after` takes them as done. A session this
+    /// image made keeps the strict rule.
+    func testAtRestAfterAnExecIsDone() {
+        let done = UUID(), quiet = UUID(), fresh = UUID()
+        var waits = FaceWaits()
+        waits.takenBack = [done, quiet]
+        waits.observe(done, state: .done, seq: 1)
+        waits.observe(quiet, state: .idle, seq: 2)
+        waits.observe(fresh, state: .idle, seq: 3)
+        XCTAssertEqual(waits.word(for: done, until: .done, after: nil, since: 3), "done")
+        XCTAssertEqual(waits.word(for: quiet, until: .stop, after: nil, since: 3), "done")
+        XCTAssertNil(waits.word(for: fresh, until: .done, after: nil, since: 3), "made here: idle may not have run yet")
+        XCTAssertNil(waits.word(for: done, until: .done, after: 1, since: 3), "a lead that sent waits for the new turn")
+        waits.observe(quiet, state: .run, seq: 4)
+        XCTAssertNil(waits.word(for: quiet, until: .done, after: nil, since: 3), "a turn seen here runs to its end")
+        // A lead sent to it: the shortcut is over, even with no --after and the message's turn not started yet.
+        waits.sent(to: [done])
+        XCTAssertNil(waits.word(for: done, until: .done, after: nil, since: 3))
+    }
+
+    /// MS0.2b: `send` said @12 before an exec; the new board counts from 1. That SEQ then means "any turn seen here".
+    func testAnAfterFromBeforeAnExecMeansAnyTurnSeenHere() {
+        XCTAssertEqual(FaceWaits.clampedAfter(12, board: 4, until: .done), 0)
+        XCTAssertNil(FaceWaits.clampedAfter(12, board: 4, until: .any), "any: a change after the wait began")
+        XCTAssertEqual(FaceWaits.clampedAfter(4, board: 4, until: .done), 4)
+        XCTAssertNil(FaceWaits.clampedAfter(nil, board: 4, until: .done))
+        let s = UUID()
+        var waits = FaceWaits()
+        waits.takenBack = [s]
+        waits.observe(s, state: .idle, seq: 2)
+        XCTAssertNil(waits.word(for: s, until: .done, after: 0, since: 4), "the message's turn hasn't run yet")
+        waits.observe(s, state: .run, seq: 5)
+        waits.observe(s, state: .done, seq: 6)
+        XCTAssertEqual(waits.word(for: s, until: .done, after: 0, since: 4), "done")
+    }
+
     func testAfterSkipsAnEarlierTurn() {
         let s = UUID()
         var waits = FaceWaits()
@@ -403,8 +440,11 @@ final class FaceActTests: XCTestCase {
 
         let listed = try XCTUnwrap(try reply(mcp(["jsonrpc": "2.0", "id": 3, "method": "tools/list"]))["result"] as? [String: Any])
         let tools = try XCTUnwrap(listed["tools"] as? [[String: Any]])
-        XCTAssertEqual(tools.compactMap { $0["name"] as? String },
-                       ["start_agent", "send_to_agent", "wait_for_agents", "read_agent_reply", "stop_agents", "list_my_agents", "organize_group"])
+        var names = ["start_agent", "send_to_agent", "wait_for_agents", "read_agent_reply", "stop_agents", "list_my_agents", "organize_group"]
+        #if MISSIONS
+        names += ["propose_plan", "start_step", "step_done", "offer_decision", "request_landing", "mission_status", "read_usage"]
+        #endif
+        XCTAssertEqual(tools.compactMap { $0["name"] as? String }, names)
         for tool in tools {
             XCTAssertFalse((tool["description"] as? String ?? "").isEmpty)
             let schema = try XCTUnwrap(tool["inputSchema"] as? [String: Any])
@@ -685,7 +725,7 @@ final class FaceActTests: XCTestCase {
         }
         XCTAssertEqual(lines.count, 4, "the notification gets nothing")
         XCTAssertEqual(((byID[1]?["result"] as? [String: Any])?["serverInfo"] as? [String: Any])?["name"] as? String, "coral-terminal")
-        XCTAssertEqual(((byID[2]?["result"] as? [String: Any])?["tools"] as? [[String: Any]])?.count, 7)
+        XCTAssertEqual(((byID[2]?["result"] as? [String: Any])?["tools"] as? [[String: Any]])?.count, FaceMCP.tools.count)
         let started = try XCTUnwrap(byID[3]?["result"] as? [String: Any])
         XCTAssertEqual(started["isError"] as? Bool, false)
         XCTAssertEqual((started["content"] as? [[String: Any]])?.first?["text"] as? String, "c1", "the tab's own alias, from {s0}")
@@ -712,6 +752,14 @@ final class FaceActTests: XCTestCase {
         let outside = try run(["start", "claude", "--socket", socket])
         XCTAssertEqual(outside.code, 5)
         XCTAssertEqual(outside.out, "Not from a Coral tab\n")
+        #if MISSIONS
+        // MS2.6: the mission verbs go through the same proof, before anything reads their op.
+        for argv in [["mission", "status"], ["mission", "usage"], ["mission", "start-step", "api"], ["mission", "step-done"]] {
+            let refused = try run(argv + ["--socket", socket])
+            XCTAssertEqual(refused.code, 5, argv.joined(separator: " "))
+            XCTAssertEqual(refused.out, "Not from a Coral tab\n", argv.joined(separator: " "))
+        }
+        #endif
         let usage = try run(["wait", "--until", "done", "--socket", socket])
         XCTAssertEqual(usage.code, 2)
         XCTAssertEqual(usage.out, "")

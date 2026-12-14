@@ -91,35 +91,61 @@ struct ThemeEntry: Identifiable, Hashable, Sendable {
 }
 
 extension LookThemes {
-    /// Every theme a person can pick: Coral's own first, then the theme files of `themes/` (in a build that places
-    /// views, as layouts are), then `extra` (what is picked now, when it is a pair a layout named) if it isn't there.
-    func entries(in folder: ConfigFolder, files: Bool = PartsRunnerClient.isAvailable,
+    /// Every theme a person can pick, as the grid shows them (TG1): Coral's own first, then the gallery's popular
+    /// families, then the theme files of `themes/` (in a build that places views, as layouts are), then the gallery's
+    /// themes the person added (`added`: from More themes, Random or a link), then `extra` (what is picked now) when
+    /// it isn't there: a pair a layout named or More themes made, or a gallery theme picked in ⌘K.
+    func entries(in folder: ConfigFolder, files: Bool = PartsRunnerClient.isAvailable, added: [String] = [],
                  extra: LayoutLook.ThemeChoice? = nil) -> [ThemeEntry] {
         _ = looks
         var entries = CoralTheme.allCases.map { theme in
             ThemeEntry(pick: theme == .coral ? nil : .one(theme.rawValue), title: theme.title, detail: "Coral\u{2019}s own",
                        light: theme.light, dark: theme.dark)
         }
-        guard files else { return entries }
-        for name in PartFiles.themeNames(in: folder) where CoralTheme(name: name) == nil {
-            guard let theme = theme(name, in: folder) else { continue }
-            let terminal = LookPalette.colors(theme: theme, said: [:], dark: !theme.isLight).terminal
-            entries.append(ThemeEntry(pick: .one(name), title: name, detail: theme.isLight ? "Light only" : "Dark only",
-                                      light: theme.isLight ? terminal : nil, dark: theme.isLight ? nil : terminal))
+        func add(_ entry: ThemeEntry) {
+            if !entries.contains(where: { $0.id == entry.id }) { entries.append(entry) }
         }
-        if case .pair(let light, let dark)? = extra, !entries.contains(where: { $0.pick == extra }) {
-            let lightSide = side(light, dark: false, in: folder), darkSide = side(dark, dark: true, in: folder)
-            entries.append(ThemeEntry(pick: extra, title: "\(light) and \(dark)", detail: "From a layout",
-                                      light: lightSide, dark: darkSide))
+        func one(_ name: String, title: String, theme: LookTheme) -> ThemeEntry {
+            let terminal = LookPalette.colors(theme: theme, said: [:], dark: !theme.isLight).terminal
+            return ThemeEntry(pick: .one(name), title: title, detail: theme.isLight ? "Light only" : "Dark only",
+                              light: theme.isLight ? terminal : nil, dark: theme.isLight ? nil : terminal)
+        }
+        for featured in BundledThemes.featured {
+            switch featured.pick {
+            case .one(let name):
+                if let theme = theme(name, in: folder, files: files) { add(one(name, title: featured.title, theme: theme)) }
+            case .pair(let light, let dark):
+                add(ThemeEntry(pick: featured.pick, title: featured.title, detail: "Light + Dark",
+                               light: side(light, dark: false, in: folder, files: files), dark: side(dark, dark: true, in: folder, files: files)))
+            }
+        }
+        if files {
+            for name in PartFiles.themeNames(in: folder) where CoralTheme(name: name) == nil {
+                guard let theme = theme(name, in: folder, files: files) else { continue }
+                add(one(name, title: name, theme: theme))
+            }
+        }
+        for slug in added {
+            guard let bundled = BundledThemes.theme(slug), let theme = theme(slug, in: folder, files: files) else { continue }
+            add(one(slug, title: bundled.title, theme: theme))
+        }
+        switch extra {
+        case .one(let name)? where CoralTheme(name: name) == nil:
+            if let theme = theme(name, in: folder, files: files) { add(one(name, title: BundledThemes.title(name), theme: theme)) }
+        case .pair(let light, let dark)?:
+            add(ThemeEntry(pick: extra, title: "\(BundledThemes.title(light)) + \(BundledThemes.title(dark))", detail: "Light + Dark",
+                           light: side(light, dark: false, in: folder, files: files), dark: side(dark, dark: true, in: folder, files: files)))
+        default:
+            break
         }
         return entries
     }
 
     /// The terminal's colors a theme of a pair shows on its side, or Coral's own when it doesn't load or is of the
     /// other side.
-    private func side(_ name: String, dark: Bool, in folder: ConfigFolder) -> TerminalColors {
+    func side(_ name: String, dark: Bool, in folder: ConfigFolder, files: Bool = PartsRunnerClient.isAvailable) -> TerminalColors {
         if let own = CoralTheme(name: name) { return dark ? own.dark : own.light }
-        guard let theme = theme(name, in: folder), theme.isLight != dark else { return dark ? .dark : .light }
+        guard let theme = theme(name, in: folder, files: files), theme.isLight != dark else { return dark ? .dark : .light }
         return LookPalette.colors(theme: theme, said: [:], dark: dark).terminal
     }
 
@@ -127,5 +153,26 @@ extension LookThemes {
     /// load): what the window shows then.
     static func shownEntry(_ pick: LayoutLook.ThemeChoice?, in entries: [ThemeEntry]) -> ThemeEntry? {
         entries.first { $0.pick == pick } ?? entries.first { $0.pick == nil }
+    }
+}
+
+extension LookThemes {
+    /// What one pick shows on the side a window would be on by Settings (`dark`): a theme with one side keeps the
+    /// window on it. The name of the theme shown there (Coral's own when it doesn't load) and its terminal's colors.
+    func shownSide(_ pick: LayoutLook.ThemeChoice?, dark: Bool, in folder: ConfigFolder,
+                   files: Bool = PartsRunnerClient.isAvailable) -> (name: String, dark: Bool, colors: TerminalColors) {
+        let coral = CoralTheme.coral.rawValue
+        switch pick {
+        case nil:
+            return (coral, dark, dark ? .dark : .light)
+        case .one(let name)?:
+            if let own = CoralTheme(name: name) { return (name, dark, dark ? own.dark : own.light) }
+            guard let theme = theme(name, in: folder, files: files) else { return (coral, dark, dark ? .dark : .light) }
+            return (name, !theme.isLight, LookPalette.colors(theme: theme, said: [:], dark: !theme.isLight).terminal)
+        case .pair(let light, let darkName)?:
+            let name = dark ? darkName : light
+            let shows = CoralTheme(name: name) != nil || theme(name, in: folder, files: files).map { $0.isLight != dark } == true
+            return (shows ? name : coral, dark, side(name, dark: dark, in: folder, files: files))
+        }
     }
 }

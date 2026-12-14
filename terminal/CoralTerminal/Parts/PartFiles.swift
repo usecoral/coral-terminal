@@ -660,6 +660,28 @@ enum PartFiles {
         return true
     }
 
+    /// Moves `layouts/<name>.json` to the Trash: the person's Remove in Settings. Only a plain file of this user's goes,
+    /// never through a link; what was clicked over it and its reason go with it. True when none is left.
+    @discardableResult
+    static func trashLayout(_ name: String, in folder: ConfigFolder,
+                            trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> Bool {
+        guard isID(name), let layouts = try? openLayouts(in: folder) else { return false }
+        defer { close(layouts) }
+        let file = name + ".json"
+        var info = stat()
+        if fstatat(layouts, file, &info, AT_SYMLINK_NOFOLLOW) != 0 { return errno == ENOENT }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid() else { return false }
+        do {
+            try trash(folder.url.appendingPathComponent(layoutsName, isDirectory: true).appendingPathComponent(file))
+        } catch {
+            return false
+        }
+        forgetLayoutState(name, in: layouts)
+        unlinkat(layouts, name + ".error", 0)
+        HistoryOwnWrites.wrote(folder, "\(layoutsName)/\(file)", data: nil)
+        return true
+    }
+
     /// `layouts/.state/`: what was clicked and dragged over each layout (L4), kept beside the layouts as herdr keeps
     /// its own. Coral's to write; nobody edits these.
     static let layoutStateName = ".state"
@@ -856,8 +878,47 @@ enum PartFiles {
         }
     }
 
+    /// A new theme file under the first free of `base`, `base-2`, `base-3`… that `taken` leaves (Coral's own names,
+    /// the gallery's): never over a file that is there, whoever put it there meanwhile. Written only when the person
+    /// asked (Save as my theme, Add theme from a link). The name it took, or nil when no file could be made.
+    static func addTheme(named base: String, in folder: ConfigFolder, text: String, taken: (String) -> Bool) -> String? {
+        guard let root = try? folder.open() else { return nil }
+        defer { close(root) }
+        if mkdirat(root, themesName, 0o700) != 0, errno != EEXIST { return nil }
+        guard let themes = try? openFolder(themesName, in: root) else { return nil }
+        defer { close(themes) }
+        let bytes = Data(text.utf8)
+        // A file whose name differs only by case is the same name: the folder may not tell them apart.
+        let there = Set(themeNames(in: folder).map { $0.lowercased() })
+        for name in freeNames(base) where LayoutLook.isThemeName(name) && !taken(name) && !there.contains(name.lowercased()) {
+            let temp = ".\(name).json.\(UUID().uuidString).tmp"
+            let fd = openat(themes, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { return nil }
+            let written = write(bytes, to: fd)
+            close(fd)
+            guard written else {
+                unlinkat(themes, temp, 0)
+                return nil
+            }
+            if renameatx_np(themes, temp, themes, name + ".json", UInt32(RENAME_EXCL)) == 0 {
+                HistoryOwnWrites.wrote(folder, "\(themesName)/\(name).json", data: bytes)
+                return name
+            }
+            let exists = errno == EEXIST
+            unlinkat(themes, temp, 0)
+            guard exists else { return nil }
+        }
+        return nil
+    }
+
+    /// The name `addTheme` would take now (for the sheet that asks), or nil when none of them is free.
+    static func freeThemeName(_ base: String, in folder: ConfigFolder, taken: (String) -> Bool) -> String? {
+        let there = Set(themeNames(in: folder).map { $0.lowercased() })
+        return freeNames(base).first { LayoutLook.isThemeName($0) && !taken($0) && !there.contains($0.lowercased()) && themeStamp($0, in: folder) == nil }
+    }
+
     #if DEBUG
-    /// Writes `themes/<name>.json`, for the samples. Coral itself never writes a theme: they are the person's.
+    /// Writes `themes/<name>.json`, for the samples. Coral itself never writes a theme unasked: they are the person's.
     @discardableResult
     static func setTheme(_ text: String, name: String, in folder: ConfigFolder) -> Bool {
         guard LayoutLook.isThemeName(name), let root = try? folder.open() else { return false }

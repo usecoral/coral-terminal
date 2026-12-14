@@ -7,6 +7,10 @@ import Foundation
 
 public enum FaceVerb: String, Codable, Sendable, CaseIterable {
     case start, send, wait, read, stop, list, group
+    #if MISSIONS
+    /// Missions' tools (MS2.1), by `op` (`FaceMission`).
+    case mission
+    #endif
 }
 
 /// What `coral-terminal` exits with (docs/41 §2.3).
@@ -65,6 +69,9 @@ public struct FaceAct: Codable, Sendable, Equatable {
             case "new": return !targets.isEmpty
             default: return false
             }
+        #if MISSIONS
+        case .mission: return targets.isEmpty
+        #endif
         }
     }
 }

@@ -40,6 +40,7 @@ final class TerminalSettings {
         static let checkForUpdates = "general.checkForUpdates"
         static let theme = "appearance.theme"
         static let colorTheme = "appearance.colorTheme"
+        static let addedThemes = "appearance.addedThemes"
         static let tabsPlacement = "appearance.tabsPlacement"
         static let layoutChoice = "appearance.layout"
         static let terminalFont = "appearance.terminalFont"
@@ -59,18 +60,32 @@ final class TerminalSettings {
         static let suggestAcceptKey = "suggestions.acceptKey"
         static let editorInPane = "editing.editorInPane"
         static let shortcuts = "shortcuts.overrides"
+        #if MISSIONS
+        /// Also the word tools/release.sh looks for: a release build without MISSIONS must not contain it.
+        static let missions = "missions.enabled"
+        /// MS3.6 (Figma M6): On its own, spend per mission and agents at once.
+        static let missionMode = "missions.onItsOwn"
+        static let missionSpend = "missions.spendPerMission"
+        static let missionAgents = "missions.agentsAtOnce"
+        #endif
     }
 
     /// Every key, in the order the window shows them.
     nonisolated static let allKeys: [String] = [
         Key.onLaunch, Key.openAtLogin, Key.menuBarIcon, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
-        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.tabsPlacement, Key.layoutChoice,
+        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
         Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.cursorShape, Key.cursorBlink,
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
         Key.suggestAsYouType, Key.suggestChoicesOnTab, Key.suggestGreyFrom, Key.suggestAcceptKey,
         Key.editorInPane,
-    ]
+    ] + missionsKeys
+
+    #if MISSIONS
+    nonisolated private static let missionsKeys = [Key.missions, Key.missionMode, Key.missionSpend, Key.missionAgents]
+    #else
+    nonisolated private static let missionsKeys: [String] = []
+    #endif
 
     /// Where the Context meter can offer Hand off, in percent.
     nonisolated static let handOffMarks = [50, 60, 70, 80, 90]
@@ -193,6 +208,39 @@ final class TerminalSettings {
     /// Told when the person turns "Agents can start agents" on or off (`AgentActs` tells every host). Only the app's
     /// own wiring sets it, so a test's settings never reach a host.
     @ObservationIgnored static var agentsStartAgentsChanged: ((Bool) -> Void)?
+    #if MISSIONS
+    /// Missions' runtime switch (missions-plan.md MS0.3), under the MISSIONS build flag. Off until the person turns it
+    /// on; read it through `Missions.isOn`.
+    var missions: Bool = false {
+        didSet {
+            guard missions != oldValue else { return }
+            save(missions, Key.missions)
+            Self.missionsChanged?(missions)
+        }
+    }
+
+    @ObservationIgnored static var missionsChanged: ((Bool) -> Void)?
+    /// Settings › Missions › On its own (MS3.6). New missions take it; a running one keeps its own.
+    var missionMode: MissionMode = .smart {
+        didSet { if missionMode != oldValue { save(missionMode, Key.missionMode) } }
+    }
+    /// Spend per mission, in percent of the week: one of `MissionLimits.spendChoices`.
+    var missionSpend: Int = MissionLimits.defaultSpend {
+        didSet {
+            let held = MissionLimits.spend(missionSpend)
+            if held != missionSpend { missionSpend = held }
+            if missionSpend != oldValue { save(missionSpend, Key.missionSpend) }
+        }
+    }
+    /// Agents at once, per mission: 1 up to the tree's working limit.
+    var missionAgents: Int = MissionTools.defaultMaxAgents {
+        didSet {
+            let held = MissionLimits.agents(missionAgents)
+            if held != missionAgents { missionAgents = held }
+            if missionAgents != oldValue { save(missionAgents, Key.missionAgents) }
+        }
+    }
+    #endif
     /// Sparkle's daily check (`Updater`).
     var checkForUpdates: Bool = true {
         didSet { if checkForUpdates != oldValue { save(checkForUpdates, Key.checkForUpdates) } }
@@ -215,6 +263,23 @@ final class TerminalSettings {
             if folder?.mirrorsToDatabase != false { save(colorTheme, Key.colorTheme) }
             themeSwitch = nil
         }
+    }
+    /// The gallery's themes the person added to the grid (TG1): from More themes, Random's Keep or a link, by slug, in
+    /// the order added. Only names the app has (`BundledThemes`).
+    var addedThemes: [String] = [] {
+        didSet { if addedThemes != oldValue { save(addedThemes.isEmpty ? nil : addedThemes, Key.addedThemes) } }
+    }
+
+    /// Puts a gallery theme in the grid, once.
+    func addTheme(_ slug: String) {
+        guard BundledThemes.theme(slug) != nil, !addedThemes.contains(slug) else { return }
+        addedThemes.append(slug)
+    }
+
+    /// The slugs kept that the app still has, each once.
+    static func addedThemes(_ stored: [String]) -> [String] {
+        var seen = Set<String>()
+        return stored.filter { LayoutLook.isThemeName($0) && BundledThemes.theme($0) != nil && seen.insert($0).inserted }
     }
     /// A layout that names a theme moved the pick when it was switched to (last pick wins, Figma TH2): which, and
     /// the theme it replaced, for the line under the themes and its "Back to". For this run only.
@@ -503,8 +568,15 @@ final class TerminalSettings {
         checkForUpdates = true
         agentUpdates = true
         agentsStartAgents = false
+        #if MISSIONS
+        missions = false
+        missionMode = .smart
+        missionSpend = MissionLimits.defaultSpend
+        missionAgents = MissionTools.defaultMaxAgents
+        #endif
         theme = .matchMac
         colorTheme = nil
+        addedThemes = []
         tabsPlacement = .side
         layoutChoice = nil
         terminalFont = nil
@@ -559,9 +631,16 @@ final class TerminalSettings {
         if let v = read(Key.checkForUpdates, Bool.self) { checkForUpdates = v }
         if let v = read(Key.agentUpdates, Bool.self) { agentUpdates = v }
         if let v = read(Key.agentsStartAgents, Bool.self) { agentsStartAgents = v }
+        #if MISSIONS
+        if let v = read(Key.missions, Bool.self) { missions = v }
+        if let v = read(Key.missionMode, MissionMode.self) { missionMode = v }
+        if let v = read(Key.missionSpend, Int.self) { missionSpend = MissionLimits.spend(v) }
+        if let v = read(Key.missionAgents, Int.self) { missionAgents = MissionLimits.agents(v) }
+        #endif
         if let v = read(Key.handOffAt, Int.self) { handOffAt = Self.handOffMark(v) }
         if let v = read(Key.theme, ThemeChoice.self) { theme = v }
         if let v = read(Key.colorTheme, LayoutLook.ThemeChoice.self), v.names.allSatisfy(LayoutLook.isThemeName) { colorTheme = v.picked }
+        if let v = read(Key.addedThemes, [String].self) { addedThemes = Self.addedThemes(v) }
         if let v = read(Key.tabsPlacement, TabsPlacement.self) { tabsPlacement = v }
         if let v = read(Key.layoutChoice, String.self), PartFiles.isID(v) || PartFiles.isMisnamedLayout(v) { layoutChoice = v }
         if let v = read(Key.terminalFont, String.self) { terminalFont = v }

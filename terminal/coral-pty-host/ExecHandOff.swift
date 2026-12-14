@@ -27,6 +27,9 @@ enum ExecHandOff {
         /// take the path meanwhile: a window that connects then waits in the backlog for the new image.
         var listener: Int32?
         var lock: Int32?
+        /// The agent face's SEQ (`FaceBoard`), so `wait --after` keeps its meaning across the exec. Optional: a state
+        /// without it decodes as before.
+        var faceSeq: UInt64?
     }
 
     struct Entry: Codable {

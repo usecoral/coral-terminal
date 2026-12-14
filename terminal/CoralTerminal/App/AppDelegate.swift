@@ -91,6 +91,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // stays in the background, so a run like this never takes the person's keyboard.
         if let name = LaunchArgument.string("CoralTerminalSettingsPage"), let page = SettingsPage(rawValue: name) {
             SettingsWindowController.shared.show(page: page, activate: false)
+            // `-CoralTerminalThemeTry random | more`: Random's note or More themes, open for a capture (TG2, TG3).
+            switch LaunchArgument.string("CoralTerminalThemeTry") {
+            case "random": ThemeTrial.shared.rollAgain(dark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+            case "more": ThemeTrial.shared.moreShown = true
+            default: break
+            }
             return
         }
         // `-CoralTerminalBackground 1` or `-CoralTerminalQuiet 1` (`QuietRun`): the window opens without taking the
@@ -134,6 +140,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let session = FocusLink.session(in: url) { WorkspaceWindowController.reveal(session: session) }
             // Install from the gallery (P8.4): only the link's repo, id and commit are read; Coral asks GitHub the rest.
             if let link = GalleryLink(url) { WorkspaceUI.openGallery(link) }
+            // A theme from the site (TG4): only read, then asked about in Settings; never applied by itself.
+            if url.scheme?.lowercased() == ThemeLink.scheme, url.host?.lowercased() == ThemeLink.host {
+                if let link = ThemeLink(url, known: { BundledThemes.theme($0) != nil }) {
+                    if !ThemeTrial.shared.receive(link) { log.notice("Ignored a theme link: an ask is already open") }
+                } else {
+                    log.notice("Refused a theme link: not one Coral reads")
+                }
+            }
         }
     }
 

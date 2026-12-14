@@ -1213,6 +1213,8 @@ final class CoralActions {
 
     func cancelRename() { model.cancelRename() }
     func renameTab(_ id: String, to title: String) { model.renameTab(id, to: title) }
+    /// Coral's own retitle of a tab it named (MS3.3), never touching a rename the person has open.
+    func retitleTab(_ id: String, to title: String) { model.retitleTab(id, to: title) }
     func cancelGroupRename() { model.cancelGroupRename() }
     func renameGroup(_ id: String, to name: String) { model.renameGroup(id, to: name) }
     func cancelProjectRename() { model.cancelProjectRename() }

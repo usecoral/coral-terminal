@@ -66,7 +66,7 @@ final class TerminalDatabaseTests: XCTestCase {
             XCTAssertTrue(try db.triggerExists("agent_event_no_delete"))
         }
         XCTAssertEqual(try db.writer.read { try TerminalDatabase.migrator.appliedMigrations($0) },
-                       ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created"])
+                       ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created", "mission_v1", "mission_events", "mission_resume", "mission_shape", "mission_version", "mission_mode", "mission_spend"])
     }
 
     /// SW (review round 2, N2): Don't allow anywhere, on the real database in a file: no row is no, a row is yes, and
@@ -138,7 +138,7 @@ final class TerminalDatabaseTests: XCTestCase {
         // Opening again runs nothing new.
         let again = try TerminalDatabase(writer: queue)
         try again.writer.read { db in
-            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db), ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created"])
+            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db), ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created", "mission_v1", "mission_events", "mission_resume", "mission_shape", "mission_version", "mission_mode", "mission_spend"])
             XCTAssertTrue(try db.tableExists("saved_prompt"))
             XCTAssertTrue(try TerminalDatabase.migrator.hasCompletedMigrations(db))
             XCTAssertFalse(try TerminalDatabase.migrator.hasBeenSuperseded(db))

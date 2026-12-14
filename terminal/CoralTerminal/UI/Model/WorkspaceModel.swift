@@ -1500,6 +1500,13 @@ final class WorkspaceModel {
         }
     }
 
+    /// Coral's own retitle (MS3.3: a mission step the person renamed): the title only, never a rename the person has
+    /// open on another tab.
+    func retitleTab(_ id: String, to title: String) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }), tabs[i].title != title, !title.isEmpty else { return }
+        withAnimation(Motion.standard) { tabs[i].title = title }
+    }
+
     /// Pinned tabs lead their list, as in a browser: a pinned tab goes under the other pinned ones, an unpinned one
     /// right after them.
     func togglePin(_ id: String) {

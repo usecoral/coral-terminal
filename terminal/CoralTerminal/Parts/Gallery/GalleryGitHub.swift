@@ -15,10 +15,15 @@ protocol HerdrFetching: GalleryFetching {
     func repo(owner: String, name: String) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Repo
     /// P8.10: one file of a repo at one commit, at most `limit` bytes (herdr's own mods, `HerdrOwn`).
     func file(_ fullName: String, commit: String, path: String, limit: Int) async throws(GalleryGitHub.Problem) -> Data
+    /// One folder of a repo at one commit, everything under it (a link to a folder of a big repo: `HerdrFolder`).
+    func tree(_ fullName: String, commit: String, path: String) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Tree
 }
 
 extension HerdrFetching {
     func file(_ fullName: String, commit: String, path: String, limit: Int) async throws(GalleryGitHub.Problem) -> Data {
+        throw GalleryGitHub.Problem("GitHub has no such repo or commit now")
+    }
+    func tree(_ fullName: String, commit: String, path: String) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Tree {
         throw GalleryGitHub.Problem("GitHub has no such repo or commit now")
     }
 }
@@ -41,8 +46,26 @@ struct GalleryGitHub: GalleryFetching, HerdrFetching {
         var fullName: String { "\(owner)/\(name)" }
     }
 
+    /// What git's tree of one folder lists, as GitHub's API says it: each entry's path under the folder, its git
+    /// mode (`100644` a file, `100755` one that runs, `120000` a link, `160000` another repo), type, size and git
+    /// object id. `truncated`: GitHub left some out.
+    struct Tree: Equatable, Sendable {
+        struct Entry: Equatable, Sendable, Decodable {
+            let path: String
+            let mode: String
+            let type: String
+            let sha: String
+            let size: Int?
+        }
+        let entries: [Entry]
+        let truncated: Bool
+    }
+
     static let refsMax = 1024 * 1024
     static let repoMax = 256 * 1024
+    static let treeMax = 2 * 1024 * 1024
+    /// What a capped read says when GitHub's answer is past its cap.
+    static let tooLargeWords = "GitHub's answer is larger than Coral reads"
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -109,11 +132,47 @@ struct GalleryGitHub: GalleryFetching, HerdrFetching {
     static let rawHost = "raw.githubusercontent.com"
 
     func file(_ fullName: String, commit: String, path: String, limit: Int) async throws(Problem) -> Data {
-        let plain = { (text: String) in !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-/@".contains($0)) } }
-        guard plain(fullName), commit.count == 40, commit.allSatisfy(\.isHexDigit), plain(path), !path.contains("..") else {
+        guard Self.isPlainName(fullName), Self.isCommit(commit), let encoded = Self.encoded(path) else {
             throw Problem("Coral couldn't make GitHub's address")
         }
-        return try await get("https://\(Self.rawHost)/\(fullName)/\(commit)/\(path)", limit: limit)
+        return try await get("https://\(Self.rawHost)/\(fullName)/\(commit)/\(encoded)", limit: limit)
+    }
+
+    /// The tree of `path` at `commit`, every level of it, in one API call: git's `<commit>:<path>`, escaped whole.
+    func tree(_ fullName: String, commit: String, path: String) async throws(Problem) -> Tree {
+        guard Self.isPlainName(fullName), Self.isCommit(commit), let spot = Self.escaped("\(commit):\(path)", keepSlash: false) else {
+            throw Problem("Coral couldn't make GitHub's address")
+        }
+        let data = try await get("https://api.github.com/repos/\(fullName)/git/trees/\(spot)?recursive=1", limit: Self.treeMax,
+                                 headers: ["Accept": "application/vnd.github+json"])
+        struct Answer: Decodable {
+            let tree: [Tree.Entry]
+            let truncated: Bool?
+        }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
+            throw Problem("GitHub's list of the folder's files can't be read")
+        }
+        return Tree(entries: answer.tree, truncated: answer.truncated ?? false)
+    }
+
+    private static func isPlainName(_ text: String) -> Bool {
+        !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-/".contains($0)) }
+    }
+
+    private static func isCommit(_ text: String) -> Bool { text.count == 40 && text.allSatisfy(\.isHexDigit) }
+
+    /// A path in a repo for a URL, each part escaped: none empty, `.` or `..`, and no control characters.
+    static func encoded(_ path: String) -> String? {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
+        return escaped(path, keepSlash: true)
+    }
+
+    private static func escaped(_ text: String, keepSlash: Bool) -> String? {
+        guard !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
+        var allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~@")
+        if keepSlash { allowed.insert("/") }
+        return text.addingPercentEncoding(withAllowedCharacters: allowed)
     }
 
     /// GitHub's own hosts: github.com, its subdomains, and its raw file host by that exact name.
@@ -143,12 +202,12 @@ struct GalleryGitHub: GalleryFetching, HerdrFetching {
         case 403, 429: throw Problem("GitHub asked Coral to wait: try again in a few minutes")
         default: throw Problem("GitHub answered \(http.statusCode)")
         }
-        if http.expectedContentLength > limit { throw Problem("GitHub's answer is larger than Coral reads") }
+        if http.expectedContentLength > limit { throw Problem(Self.tooLargeWords) }
         var data = Data()
         do {
             for try await byte in bytes {
                 data.append(byte)
-                if data.count > limit { throw Problem("GitHub's answer is larger than Coral reads") }
+                if data.count > limit { throw Problem(Self.tooLargeWords) }
             }
         } catch let problem as Problem {
             throw problem

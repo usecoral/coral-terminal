@@ -51,6 +51,8 @@ final class ModConsent {
     @ObservationIgnored var places: @MainActor () -> [HerdrRunCard.Place] = { [] }
     /// Whether a window is the key window: the card arms only there.
     @ObservationIgnored var isKeyWindow: @MainActor (ObjectIdentifier) -> Bool = { _ in true }
+    /// Brings the card's window in front of Coral's other windows (Settings), so a card raised from there is seen.
+    @ObservationIgnored var bringForward: @MainActor (ObjectIdentifier) -> Void = { _ in }
     /// Told when the card comes up or goes, for VoiceOver.
     @ObservationIgnored var announce: @MainActor (String) -> Void = { _ in }
     @ObservationIgnored var now: () -> Date = { Date() }
@@ -209,6 +211,7 @@ final class ModConsent {
             fillPlaces(&next)
             next.armedAt = nil
             asking = next
+            if let window = next.window { bringForward(window) }
             announce(ModConsentText.spoken(next))
         }
     }

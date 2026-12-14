@@ -35,6 +35,11 @@ final class FaceBoard {
     private var aliases: [UUID: String] = [:]
     private var nextAlias = 1
     private(set) var seq: UInt64 = 1
+
+    /// Counts on from the image before an exec hand-over, so a SEQ a lead already holds still means what it did.
+    func countOn(from earlier: UInt64) {
+        if earlier >= seq { seq = earlier + 1 }
+    }
     private var lines: [UUID: FaceLine] = [:]
     private var gone: [UUID] = []
     private var waiters: [Waiter] = []

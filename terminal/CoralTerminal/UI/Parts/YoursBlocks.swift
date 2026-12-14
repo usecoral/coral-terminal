@@ -63,7 +63,12 @@ struct YoursBlock: View {
         Group {
             // The view never loaded, or this block's own copy never drew and the view says something is wrong (its
             // code may fail for this block's props alone): a line, not an empty cell.
-            if part == nil || part?.neverLoaded == true || (tree == nil && part?.problem != nil) {
+            if part == nil {
+                // Not here at all: nothing went wrong, it was never brought in.
+                YoursMissing(name: name, ui: ui)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Theme.card)
+            } else if part?.neverLoaded == true || (tree == nil && part?.problem != nil) {
                 // Coral's own words, on Coral's own card: the block's paint (L6) is the file's and may leave them unread.
                 YoursTrouble(name: name)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

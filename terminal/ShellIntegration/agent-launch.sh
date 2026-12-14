@@ -130,6 +130,14 @@ then
       prev=$line
       set -- "$@" "$line"
     done < "$file"
+    # MS2.3: the guard (in the hooks settings these lines name) knows this agent by its terminal session, as Coral
+    # does, so a typed agent can lead a mission with its edits held. Set only here, with Coral's hooks.
+    if [ -z "${CORAL_GUARD_AGENT-}" ]; then
+      case ${CORAL_TERMINAL_TAB-} in
+        '' | *[!A-Za-z0-9-]*) ;;
+        *) CORAL_GUARD_AGENT=$CORAL_TERMINAL_TAB; export CORAL_GUARD_AGENT ;;
+      esac
+    fi
     # The added lines go first: move the person's own arguments behind them.
     while [ "$count" -gt 0 ]; do
       set -- "$@" "$1"

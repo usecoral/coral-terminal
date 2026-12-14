@@ -1,0 +1,1 @@
+{ "name": "@shelf/api", "scripts": { "dev": "tsx watch src/server.ts", "test": "vitest run" } }

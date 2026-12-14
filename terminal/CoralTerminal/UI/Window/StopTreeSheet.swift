@@ -1,8 +1,9 @@
 import AppKit
 
 /// Stopping a lead whose started tabs still work (Figma AS7): one sheet, "Stop Claude 4 and the 2 it started?", with
-/// Cancel, Only Claude 4 and Stop all 3. Stop all is never the default; Esc is Cancel. Closing such a lead (⌘W) asks
-/// the same, as "Close Claude 4 and stop the 2 it started?".
+/// Cancel, Only Claude 4 and Stop all 3. Stop all is never the default; Esc is Cancel. Closing a lead (⌘W, the row's ×)
+/// asks whenever a tab it started is still open, done or not: "Close Claude 4 and the 2 it started?" with Close all 3,
+/// the default only when none of them still works.
 @MainActor
 enum StopTree {
     /// What asks, per window (`WorkspaceUI.serial`): the started strip's Stop all reaches its window's controller here.
@@ -31,9 +32,9 @@ extension WorkspaceWindowController {
         let all = alert.addButton(withTitle: ask.all)
         let only = alert.addButton(withTitle: ask.only)
         alert.addButton(withTitle: "Cancel")
-        all.hasDestructiveAction = true
-        all.keyEquivalent = ""
-        only.keyEquivalent = "\r"
+        all.hasDestructiveAction = !ask.allIsDefault
+        all.keyEquivalent = ask.allIsDefault ? "\r" : ""
+        only.keyEquivalent = ask.allIsDefault ? "" : "\r"
         Task { @MainActor [weak self] in
             guard let self else { return }
             let response = await TrustSheets.present(alert, on: self.window, escapeButton: 2)
@@ -43,7 +44,9 @@ extension WorkspaceWindowController {
             switch response {
             case .alertFirstButtonReturn:
                 if closing {
-                    StopTree.stop(self, tree)
+                    // The tree closes as a group's Close tabs… does: its worktrees stay on disk. The lead last, so a
+                    // worktree sheet of its own (S6) still asks.
+                    self.starter.closeAsked(tree)
                     if open.contains(leadID) { self.starter.requestClose(leadID) }
                 } else {
                     StopTree.stop(self, ([leadID] + tree).filter(open.contains))

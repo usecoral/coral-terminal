@@ -50,12 +50,12 @@ final class WorkspaceUI {
     /// The theme this window tries while ⌘K "Theme…" lists (`.some(nil)`: Coral's own), over the person's pick. This
     /// window's alone: another window keeps the pick.
     var themePreview: LayoutLook.ThemeChoice??
-    /// What this window shows: what it tries, else the person's pick (a theme file only in a build that lists them).
+    /// What this window shows: what it tries in ⌘K, else a theme Settings tries in every window (Random, More themes),
+    /// else the person's pick. A theme file shows only in a build that lists them (`LookThemes.theme`).
     var shownTheme: LayoutLook.ThemeChoice? {
         if let themePreview { return themePreview }
-        let pick = TerminalSettings.shared.colorTheme
-        if !PartsRunnerClient.isAvailable, case .one(let name)? = pick, CoralTheme(name: name) == nil { return nil }
-        return pick
+        if let trying = ThemeTrial.shared.trying { return trying }
+        return TerminalSettings.shared.colorTheme
     }
     /// ⌘K lists actions with the results; ⇧⌘F only searches (P0.2).
     private(set) var searchCommands = true
@@ -2929,7 +2929,7 @@ final class WorkspaceUI {
     /// "Switched to Cockpit", and its theme when it brought one.
     private func switchedWords(_ named: String, theme: TakenTheme?) -> String {
         guard let theme else { return "Switched to \(named)" }
-        let title = LookThemes.shared.entries(in: yoursLayout.folder, extra: theme.theme).first { $0.pick == theme.theme }?.title
+        let title = LookThemes.shared.entries(in: yoursLayout.folder, added: TerminalSettings.shared.addedThemes, extra: theme.theme).first { $0.pick == theme.theme }?.title
             ?? (theme.theme == nil ? CoralTheme.coral.title : nil)
         return "Switched to \(named), with its theme" + (title.map { " \($0)" } ?? "")
     }
@@ -3247,9 +3247,13 @@ final class WorkspaceUI {
         closeOverlays(refocus: false)
         layoutAsk = countingFonts(ask)
         layoutAskStop = nil
+        // Asked from Settings: the window comes in front so the card isn't hidden behind it.
+        WorkspaceWindowController.all.first { $0.ui === self }?.bringForwardForCard()
         // Up again (a herdr card after Build it): armed from zero, and only in the key window.
         layoutArm.inKeyWindow = WorkspaceWindowController.all.first { $0.ui === self }?.window.isKeyWindow ?? true
         layoutArm.rearm()
+        // A herdr layout whose mods the share can run: the ring starts on Run, the card's main button.
+        if let ask = layoutAsk, LayoutAskSheet.runTitle(ask) != nil { layoutAskStop = Self.buildAllStop }
     }
 
     /// The ask with the font files its layout would load counted (L7): the folder's `fonts/` and its views' own, only
@@ -3294,9 +3298,10 @@ final class WorkspaceUI {
     func layoutAskStops(_ ask: LayoutAsk) -> [String] {
         var stops: [String] = []
         #if MAKE_IT_YOURS
-        if case .herdr(let source) = ask.source,
-           source.runCount(ask.views) > 0 || !HerdrBringIn.buildable(source.missing(ask.views), building: source.building).isEmpty {
-            stops.append(Self.buildAllStop)
+        // Run is the footer's last button, after Use without them; Build sits in NOT HERE YET, before Show the file.
+        if case .herdr(let source) = ask.source {
+            if source.runCount(ask.views) > 0 { return ["file", "notNow", "use", Self.buildAllStop] }
+            if !HerdrBringIn.buildable(source.missing(ask.views), building: source.building).isEmpty { stops.append(Self.buildAllStop) }
         }
         #endif
         return stops + ["file", "notNow", "use"]
@@ -3318,7 +3323,12 @@ final class WorkspaceUI {
                 LayoutAskSheet.showFile(ask, in: yoursLayout.folder)
             case Self.buildAllStop?:
                 #if MAKE_IT_YOURS
-                if case .herdr(let source) = ask.source, source.runCount(ask.views) > 0 { runAllFromLayoutAsk() } else { buildAllFromLayoutAsk() }
+                if case .herdr(let source) = ask.source, source.runCount(ask.views) > 0 {
+                    // Run is the card's main button, where the ring starts: ↵ waits for the card to arm, as Use it does.
+                    if layoutArm.canPress { runAllFromLayoutAsk() } else { layoutArm.rearm() }
+                } else {
+                    buildAllFromLayoutAsk()
+                }
                 #endif
             default:
                 if ask.focus == .notNow {
@@ -3392,6 +3402,10 @@ final class WorkspaceUI {
                 showToast(Toast(text: Self.words(error, doing: "added")))
                 return
             }
+            #if MAKE_IT_YOURS
+            // Where its mods can be fetched from later: an empty place's Get it reads the share again (`getMissing`).
+            if case .herdr(let source) = ask.source { rememberLayoutSource(source, as: made) }
+            #endif
             setLayout(yoursLayout.shown, keepingSteps: true)
             showChange(Self.switchedWords(ask, name: yoursLayout.chosenEntry.named)) { [weak self] in
                 guard let self, self.putLayoutBack(before, made: made, fade: true) else { return false }
@@ -3400,6 +3414,36 @@ final class WorkspaceUI {
             }
         }
     }
+
+    #if MAKE_IT_YOURS
+    static let layoutSourcesKey = "CoralTerminalLayoutSources"
+
+    /// The share a herdr layout was brought in from, by the layout's name in the folder: a GitHub link or a folder.
+    private func rememberLayoutSource(_ source: HerdrLayoutSource, as name: String) {
+        // From a folder, the folder itself (its mods are beside the layout), not the layout's file inside it.
+        var local = source.local
+        if case .folder = source.read.origin {
+            for _ in source.path.split(separator: "/") { local?.deleteLastPathComponent() }
+        }
+        guard let link = HerdrBringIn.link(source.read.origin, local: local) else { return }
+        var all = defaults.dictionary(forKey: Self.layoutSourcesKey) as? [String: String] ?? [:]
+        all[name] = link
+        defaults.set(all, forKey: Self.layoutSourcesKey)
+    }
+
+    /// Where the layout in use came from, when it was brought in from a herdr share; nil otherwise.
+    var layoutSourceLink: String? {
+        (defaults.dictionary(forKey: Self.layoutSourcesKey) as? [String: String])?[layoutAsFiled.name]
+    }
+
+    /// An empty place's Get it: Import reads the layout's share again, straight to its card, where Run fetches the
+    /// mods it needs. Import empty when Coral doesn't know where it came from.
+    func getMissing() {
+        let link = layoutSourceLink
+        guard openHerdr(link: link), link != nil else { return }
+        herdrAsk?.next()
+    }
+    #endif
 
     /// "Switched to Crew", and for a herdr layout what it places that isn't here (D17.5).
     static func switchedWords(_ ask: LayoutAsk, name: String) -> String {
@@ -3913,20 +3957,34 @@ final class WorkspaceUI {
         let starting = layoutTarget == nil
         layoutTarget = new
         guard starting else { return }
-        withAnimation(.easeOut(duration: 0.12)) { layoutOpacity = 0 }
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
-            guard let self, let target = self.layoutTarget else { return }
-            self.layoutTarget = nil
-            var jump = Transaction()
-            jump.disablesAnimations = true
-            let before = self.layout
-            withTransaction(jump) {
-                self.layout = target
-                self.landed(from: before)
-            }
-            withAnimation(.easeOut(duration: 0.18)) { self.layoutOpacity = 1 }
+        // The swap and the fade back in run from the fade out's own end, in SwiftUI's drawing pass: a timed task's
+        // fade back in was never drawn (seen 2026-12-14 on macOS 27.2, the window left blank).
+        withAnimation(.easeOut(duration: 0.12), completionCriteria: .logicallyComplete) {
+            layoutOpacity = 0
+        } completion: { [weak self] in
+            self?.landFade()
         }
+        // Should the fade out's end never come (a window closing under it), the layout lands all the same: the window
+        // is never left faded out.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            self?.landFade()
+        }
+    }
+
+    /// The end of a fade (`showLayout`): the layout it was going to lands, and the window fades back in. Nothing when
+    /// it has landed already.
+    private func landFade() {
+        guard let target = layoutTarget else { return }
+        layoutTarget = nil
+        var jump = Transaction()
+        jump.disablesAnimations = true
+        let before = layout
+        withTransaction(jump) {
+            layout = target
+            landed(from: before)
+        }
+        withAnimation(.easeOut(duration: 0.18)) { layoutOpacity = 1 }
     }
 
     /// A layout was just drawn. One in use: what it no longer places lets go of the canvas, the bar and the panes,

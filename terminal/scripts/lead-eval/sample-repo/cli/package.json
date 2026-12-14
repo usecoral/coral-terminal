@@ -1,0 +1,1 @@
+{ "name": "@shelf/cli", "bin": { "shelf": "src/index.ts" }, "scripts": { "test": "vitest run" } }

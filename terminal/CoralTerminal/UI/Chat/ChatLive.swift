@@ -166,8 +166,12 @@ enum ChatLive {
         let below = at + 1 < rows.count ? rows[at + 1] : nil
         if kind == .codex {
             guard rest.isEmpty || codexHints.contains(rest) else { return false }
-            // Nothing of a draft under it: the footer, or the screen's end.
-            return below.map(isCodexFooter) ?? true
+            // Nothing of a draft under it: the footer, the composer's bottom border (0.174 draws one, MS0.2), 0.174's
+            // status line with its hint row right under it, or the screen's end.
+            guard let below else { return true }
+            if isCodexFooter(below) || isBorder(below) { return true }
+            let after = at + 2 < rows.count ? rows[at + 2] : nil
+            return isCodexStatusLine(below) && after.map { $0.contains("? for shortcuts") || isCodexFooter($0) } == true
         }
         guard rest.isEmpty || (rest.hasPrefix("Try \"") && rest.hasSuffix("\"") && rest.count > 6) else { return false }
         guard at > 0, isBorder(rows[at - 1]), let below, isBorder(below) else { return false }
@@ -184,6 +188,13 @@ enum ChatLive {
     static func isCodexFooter(_ row: String) -> Bool {
         if row.wholeMatch(of: /(?:[A-Za-z0-9._\-]+ · )?\d{1,3}% context left/) != nil { return true }
         return codexFooterRows.contains(row) || row.hasPrefix("⏎ send ")
+    }
+
+    /// Codex 0.174's status line under its composer (seen 2026-12-13, MS0.2): the model, maybe its effort, then the
+    /// folder, then maybe the thread's title ("GPT-6-Astra high · ~/coral · Reply OK"). Only trusted with the hint row
+    /// under it (`inputEmpty`).
+    static func isCodexStatusLine(_ row: String) -> Bool {
+        row.wholeMatch(of: /[A-Za-z0-9._\-]+(?: [a-z]+)? · [~\/].*/) != nil
     }
 
     static let codexFooterRows: Set<String> = ["? for shortcuts", "⏎ send"]

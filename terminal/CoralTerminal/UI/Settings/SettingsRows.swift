@@ -104,6 +104,8 @@ struct SettingsRow<Leading: View, Trailing: View>: View {
     let detail: String?
     /// The second line's color when it says something went wrong; the words always say it too.
     var detailColor: Color?
+    /// Other search rows that land on this one (a control inside it with no row of its own).
+    var otherIDs: Set<String> = []
     @ViewBuilder let leading: Leading
     @ViewBuilder let trailing: Trailing
 
@@ -152,7 +154,7 @@ struct SettingsRow<Leading: View, Trailing: View>: View {
 
     /// A soft coral wash in and out once, 0.6 s, when the search matched this row.
     private func runPulse() {
-        guard pulse.ids.contains(id) else { return }
+        guard pulse.ids.contains(id) || !pulse.ids.isDisjoint(with: otherIDs) else { return }
         pulseTask?.cancel()
         pulseTask = Task { @MainActor in
             withAnimation(.easeIn(duration: 0.15)) { lit = true }
@@ -176,6 +178,13 @@ extension SettingsRow where Leading == EmptyView {
 }
 
 extension SettingsRow {
+    /// The same row, lit also when search matched the row `other`.
+    func alsoPulses(_ other: String) -> SettingsRow {
+        var row = self
+        row.otherIDs.insert(other)
+        return row
+    }
+
     /// The same row with its second line in `color` (`Theme.failure` for an error).
     func detailColor(_ color: Color?) -> SettingsRow {
         var row = self

@@ -9,7 +9,7 @@ struct FaceMessage: Equatable, Sendable {
     var id: String
     var session: String?
     var typed: Date?
-    /// "held", "typed", "unconfirmed", "failed", "expired", "cancelled".
+    /// "held", "typed", "unconfirmed", "failed", "expired", "declined", "dropped" (held when its window went).
     var state: String
     var created: Date?
 }
@@ -96,6 +96,18 @@ extension TerminalDatabase {
                                    state: row["state"], created: created.map(Date.init(timeIntervalSince1970:)))
             }
         }) ?? []
+    }
+
+    /// Marks "dropped" every message still held that was made before `opened` (the workspace window's open): only a
+    /// window's own queue types a held message, and that queue went with the window, on a quit, crash or close. Never
+    /// typed again: Coral doesn't type a lead's words into a tab after a restart. Returns how many.
+    @discardableResult
+    func dropHeldFaceMessages(before opened: Date) throws -> Int {
+        try writer.write { db in
+            try db.execute(sql: "UPDATE face_message SET state = 'dropped' WHERE state = 'held' AND COALESCE(created, 0) < ?",
+                           arguments: [opened.timeIntervalSince1970])
+            return db.changesCount
+        }
     }
 
     /// Drops messages typed more than `faceMessageDays` before `now`. Returns how many went.

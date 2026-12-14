@@ -55,6 +55,9 @@ final class HostFeed: @unchecked Sendable {
     private var attachedStart: UInt64?
     /// Set after `HandOverNote.upgrading`: the next connect waits up to `upgradeWait` for the new image.
     private var awaitingUpgrade = false
+    /// Until when, after `HandOverNote.upgrading`, a connection that ends before the host passed its check connects
+    /// again: one made during the exec waits on the listener the new image then replaces (`Host.start`, O1.6a).
+    private var upgradeRetryUntil: Date?
     private static let upgradeWait: TimeInterval = 10
     /// T4.1: output-frame bytes still to come that redraw the screen (`AttachedReply.redraw`); they stand for no offset.
     private var redrawLeft: UInt64 = 0
@@ -382,6 +385,11 @@ final class HostFeed: @unchecked Sendable {
                     resumeAt = ring != nil ? consumed : outputOffset
                 }
                 awaitingUpgrade = true
+                upgradeRetryUntil = Date().addingTimeInterval(Self.upgradeWait)
+            case .failed where !hostChecked && (upgradeRetryUntil.map { Date() < $0 } ?? false):
+                // Never past the check: still only our host, signed and on its own listener, is taken.
+                Self.log.notice("The updated session host isn't checked yet; connecting again")
+                usleep(100_000)
             default:
                 return outcome
             }
@@ -401,6 +409,9 @@ final class HostFeed: @unchecked Sendable {
             Self.log.error("A command tab has no agent's host to open in; it opens nowhere else")
             return .failed(Self.commandNeedsAgent)
         }
+        // Only a connection made and not yet checked is retried after an upgrade; a failed connect or a refused
+        // command tab is not.
+        hostChecked = true
         guard let connected = connect() else {
             if command != nil, Self.commandsNeedXPC { return .failed(Self.commandNeedsAgent) }
             return lock.withLock({ stopping }) ? .stopped : .failed("Coral Terminal couldn't start its session host.")
@@ -645,6 +656,7 @@ final class HostFeed: @unchecked Sendable {
                     return .failed(lost)
                 }
                 hostChecked = true
+                upgradeRetryUntil = nil
             case .attached(let reply):
                 // On frames the replay follows this; on the ring, the ring frame says where reading starts.
                 if !useRing { resumedAt(reply.outputStart) }

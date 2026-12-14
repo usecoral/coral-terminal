@@ -168,17 +168,23 @@ enum AgentTrees {
         case latest
         /// The lead's newest message is still waiting to be typed.
         case notTyped
+        /// The lead's newest message was held when Coral closed, and never went in: the read follows the newest one
+        /// that did (or the newest reply, nil), and says first that this one wasn't sent.
+        case notSent(after: String?)
     }
 
     static let notTypedYet = "Your message to that tab hasn't been typed yet"
+    static let notSent = "Your last message to that tab wasn't sent: Coral closed before it went in. Send it again"
 
     /// `messages`: the tab's, newest first by when each was made (as the face_message store lists them). The newest one
-    /// still held means its answer isn't there yet; else the newest one that went in (typed, or maybe in) anchors the
+    /// still held means its answer isn't there yet, and one dropped when Coral closed (`dropHeldFaceMessages`) that it
+    /// never will be; else the newest one that went in (typed, or maybe in) anchors the
     /// read; one that failed, expired or was cancelled never does.
     static func readAnchor(_ messages: [FaceMessage]) -> ReadAnchor {
         if messages.first?.state == "held" { return .notTyped }
-        if let typed = messages.first(where: { $0.state == "typed" || $0.state == "unconfirmed" }) { return .after(typed.id) }
-        return .latest
+        let typed = messages.first(where: { $0.state == "typed" || $0.state == "unconfirmed" })?.id
+        if messages.first?.state == "dropped" { return .notSent(after: typed) }
+        return typed.map { .after($0) } ?? .latest
     }
 
     // MARK: The run a tab was started with

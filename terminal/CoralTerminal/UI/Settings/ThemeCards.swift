@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Settings › Appearance › Look (Figma TH1, TH2): one tile for each theme, Coral's own first and always there. A tile
-/// is a small terminal in the theme's own colors, split in two, Light on the left and Dark on the right; a theme file
-/// has one side and fills its tile. A click picks it at once, and every window fades to it. "Make your own" starts a
-/// request to an agent, as "Build your own" does for layouts.
+/// Settings › Appearance › Look (Figma TH1, TH2, TG1): one tile for each theme, Coral's own first and always there,
+/// then the gallery's popular families, the person's theme files and the gallery themes they added. A tile is a small
+/// terminal in the theme's own colors, split in two, Light on the left and Dark on the right; a theme with one side
+/// fills its tile. A click picks it at once, and every window fades to it. "More themes…" opens all of the gallery's
+/// (TG2); "Make your own" starts a request to an agent, as "Build your own" does for layouts.
 ///
 /// A radio group: arrows move, Space picks. The pick is a ring and a check, never color alone.
 struct ThemeCards: View {
@@ -16,10 +17,12 @@ struct ThemeCards: View {
 
     static let cardWidth: CGFloat = LayoutCards.cardWidth
     static let thumbHeight: CGFloat = 74
-    private static let makeID = "make"
+    /// Focus ids no theme can have: a theme's name has no "+" (`LayoutLook.isThemeName`).
+    private static let makeID = "+make"
+    private static let moreID = "+more"
 
     var body: some View {
-        let entries = LookThemes.shared.entries(in: folder, extra: settings.colorTheme)
+        let entries = LookThemes.shared.entries(in: folder, added: settings.addedThemes, extra: settings.colorTheme)
         let picked = LookThemes.shownEntry(settings.colorTheme, in: entries)?.id
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardWidth, maximum: Self.cardWidth), spacing: 12, alignment: .top)],
@@ -27,10 +30,11 @@ struct ThemeCards: View {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     card(entry, picked: entry.id == picked, place: index + 1, of: entries.count)
                 }
+                moreCard
                 if PartsRunnerClient.isAvailable { makeCard }
             }
             .onMoveCommand { direction in
-                move(direction, in: entries.map(\.id) + (PartsRunnerClient.isAvailable ? [Self.makeID] : []))
+                move(direction, in: entries.map(\.id) + [Self.moreID] + (PartsRunnerClient.isAvailable ? [Self.makeID] : []))
             }
             if let note = settings.themeSwitch {
                 SwitchNote(note: note, entries: entries) { settings.colorTheme = note.before }
@@ -43,10 +47,17 @@ struct ThemeCards: View {
         .animation(reduceMotion ? .easeOut(duration: 0.15) : Motion.standard, value: settings.themeSwitch)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Theme")
+        .trustSheet(item: Binding(get: { ThemeTrial.shared.moreShown ? MoreThemesSheet.Shown() : nil },
+                                  set: { ThemeTrial.shared.moreShown = $0 != nil }),
+                    onDismiss: { ThemeTrial.shared.moreDismissed() }) { _ in
+            MoreThemesSheet(settings: settings) { ThemeTrial.shared.moreShown = false }
+        }
     }
 
     private func card(_ entry: ThemeEntry, picked: Bool, place: Int, of count: Int) -> some View {
         Button {
+            // A pick ends any theme being tried.
+            ThemeTrial.shared.back()
             settings.colorTheme = entry.pick
         } label: {
             VStack(alignment: .leading, spacing: 6) {
@@ -91,6 +102,48 @@ struct ThemeCards: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(entry.title), \(entry.sides), \(entry.detail), theme \(place) of \(count), \(picked ? "picked" : "not picked")")
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// "More themes…" (TG1): the count over a few of the gallery's backgrounds; opens the searchable list.
+    private var moreCard: some View {
+        let count = BundledThemes.all.count
+        let swatches = ["catppuccin-mocha", "nord", "everforest-dark-hard", "tokyonight", "github-light-default", "rose-pine-dawn"]
+            .compactMap(BundledThemes.theme)
+        return Button {
+            ThemeTrial.shared.moreShown = true
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: -4) {
+                        ForEach(swatches) { theme in
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(TerminalColors.color(theme.theme.background))
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(TerminalColors.color(theme.theme.ansi[4]).opacity(0.7), lineWidth: 1.5))
+                                .frame(width: 18, height: 18)
+                        }
+                    }
+                    (Text("\(count)").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                        + Text(" themes").font(TypeScale.small).foregroundStyle(Theme.textTertiary))
+                }
+                .padding(.horizontal, 12)
+                .frame(width: Self.cardWidth, height: Self.thumbHeight, alignment: .leading)
+                .background(Theme.overlay(0.04), in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline(0.12), lineWidth: 1))
+                Text("More themes\u{2026}")
+                    .font(TypeScale.body)
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Search them all")
+                    .font(TypeScale.rowSubtitle)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .frame(width: Self.cardWidth, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .focused($focused, equals: Self.moreID)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("More themes, \(count) themes")
+        .accessibilityHint("Opens a list to search and try them")
     }
 
     private var makeCard: some View {
@@ -161,6 +214,8 @@ private struct SwitchNote: View {
 struct ThemeThumb: View {
     let light: TerminalColors?
     let dark: TerminalColors?
+    /// Three lines, for a list's small thumb (More themes).
+    var compact = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -171,21 +226,23 @@ struct ThemeThumb: View {
     }
 
     private func half(_ colors: TerminalColors) -> some View {
-        let font = Font.custom(BundledFonts.terminal, size: 9)
+        let font = Font.custom(BundledFonts.terminal, size: compact ? 8 : 9)
         func color(_ hex: UInt32) -> Color { TerminalColors.color(hex) }
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: compact ? 0 : 4) {
             Text("ls").foregroundStyle(color(colors.foreground))
             (Text("src").foregroundStyle(color(colors.palette[4])) + Text(" ok").foregroundStyle(color(colors.palette[2])))
             (Text("\u{2717} ").foregroundStyle(color(colors.palette[1])) + Text("1").foregroundStyle(color(colors.foreground)))
-            HStack(spacing: 4) {
-                Text("\u{276F}").foregroundStyle(color(colors.palette[2]))
-                Rectangle().fill(color(colors.cursor)).frame(width: 5, height: 10)
+            if !compact {
+                HStack(spacing: 4) {
+                    Text("\u{276F}").foregroundStyle(color(colors.palette[2]))
+                    Rectangle().fill(color(colors.cursor)).frame(width: 5, height: 10)
+                }
             }
         }
         .font(font)
         .lineLimit(1)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
+        .padding(.horizontal, compact ? 7 : 9)
+        .padding(.vertical, compact ? 4 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(color(colors.background))
     }

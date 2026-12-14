@@ -22,8 +22,15 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(s.checkForUpdates, file: file, line: line)
         XCTAssertTrue(s.agentUpdates, file: file, line: line)
         XCTAssertFalse(s.agentsStartAgents, "off until the person turns it on", file: file, line: line)
+        #if MISSIONS
+        XCTAssertFalse(s.missions, "off until the person turns it on", file: file, line: line)
+        XCTAssertEqual(s.missionMode, .smart, file: file, line: line)
+        XCTAssertEqual(s.missionSpend, 20, file: file, line: line)
+        XCTAssertEqual(s.missionAgents, 3, file: file, line: line)
+        #endif
         XCTAssertEqual(s.theme, .matchMac, file: file, line: line)
         XCTAssertNil(s.colorTheme, file: file, line: line)
+        XCTAssertEqual(s.addedThemes, [], file: file, line: line)
         XCTAssertEqual(s.tabsPlacement, .side, file: file, line: line)
         XCTAssertNil(s.layoutChoice, file: file, line: line)
         XCTAssertNil(s.terminalFont, file: file, line: line)
@@ -63,8 +70,15 @@ final class SettingsModelTests: XCTestCase {
         s.checkForUpdates = false
         s.agentUpdates = false
         s.agentsStartAgents = true
+        #if MISSIONS
+        s.missions = true
+        s.missionMode = .askFirst
+        s.missionSpend = 5
+        s.missionAgents = 1
+        #endif
         s.theme = .dark
         s.colorTheme = .one("black")
+        s.addedThemes = ["nord"]
         s.tabsPlacement = .top
         s.layoutChoice = "crew-board"
         s.terminalFont = "Menlo"
@@ -116,6 +130,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(s.agentUpdates)
         XCTAssertEqual(s.theme, .dark)
         XCTAssertEqual(s.colorTheme, .one("black"))
+        XCTAssertEqual(s.addedThemes, ["nord"])
         XCTAssertEqual(s.tabsPlacement, .top)
         XCTAssertEqual(s.layoutChoice, "crew-board")
         XCTAssertEqual(s.terminalFont, "Menlo")
@@ -211,7 +226,12 @@ final class SettingsModelTests: XCTestCase {
 
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
-        XCTAssertEqual(TerminalSettings.allKeys.count, 37)
+        #if MISSIONS
+        XCTAssertEqual(TerminalSettings.allKeys.count, 42)
+        XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
+        #else
+        XCTAssertEqual(TerminalSettings.allKeys.count, 38)
+        #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(5), 50, "a stored value outside the menu falls to the nearest mark")

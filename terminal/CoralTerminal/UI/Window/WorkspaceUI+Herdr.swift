@@ -411,7 +411,7 @@ extension WorkspaceUI {
     /// Where it came from, after its owner: the repo's name, or a folder's in quotes, so a folder's name never reads as
     /// Coral saying who made it.
     private static func herdrFrom(_ origin: HerdrShare.Origin) -> String {
-        if case .github(_, let repo, _, _) = origin { return PartFinding.plain(repo, limit: 60) }
+        if case .github(_, let repo, _, _, _) = origin { return PartFinding.plain(repo, limit: 60) }
         return "From the folder \(HerdrRunCard.quoted(origin.name))"
     }
 
@@ -507,6 +507,7 @@ extension WorkspaceUI {
             var unfetched: Set<String> = []
             var queue: [(mod: HerdrShare.Mod, copy: HerdrInstall.Copy)] = source.copy.map { copy in mods.map { ($0, copy) } } ?? []
             if !own.isEmpty {
+                ask?.readingStep = "Fetching herdr's own mods from GitHub\u{2026}"
                 do throws(HerdrShare.Problem) {
                     let got = try await HerdrOwn.mods(own, using: github)
                     queue += got.mods.map { ($0, got.copy) }
@@ -516,9 +517,10 @@ extension WorkspaceUI {
                 }
             }
             let client = PartsRunnerClient()
-            for (mod, copy) in queue {
+            for (index, (mod, copy)) in queue.enumerated() {
                 // Cancelled, or another card took the sheet: nothing more is read.
                 guard let ask, self?.herdrAsk === ask, ask.readingID == reading else { return }
+                ask.readingStep = "Reading \(mod.title) \u{00B7} \(index + 1) of \(queue.count)"
                 do throws(HerdrInstall.Problem) {
                     // The layout names the mod by its folder: it goes in by that name or not at all.
                     guard HerdrBringIn.isModID(mod.id) else { throw HerdrInstall.Problem("its folder's name isn't one Coral takes") }
@@ -537,8 +539,9 @@ extension WorkspaceUI {
             guard !prepared.isEmpty else {
                 // Nothing to say yes to: why, and back to the layout card, where they can be built.
                 ask.cancel = { [weak self, weak ask] in self?.backToLayout(card, source: updated, ask: ask) }
-                ask.show(.refused(title: cant.count == 1 ? "It can't run in Coral" : "None of them can run in Coral",
-                                  words: cant.map { HerdrBringIn.cantRun(HerdrRunCard.quoted($0.title), $0.why) }.joined(separator: " ")))
+                ask.show(.refused(title: cant.count == 1 ? "\(HerdrRunCard.quoted(cant[0].title)) can't run in Coral"
+                                                         : "None of the \(cant.count) mods can run in Coral",
+                                  words: HerdrBringIn.cantRunList(cant.map { ($0.title, $0.why) })))
                 return
             }
             self.showRunSet(prepared, cant: cant, card: card, source: updated, ask: ask)

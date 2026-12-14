@@ -251,24 +251,37 @@ enum StartedRows {
         let message: String
         let only: String
         let all: String
-        /// The tabs Stop all stops besides the lead, in tree order.
+        /// The tabs the all button stops (or closes) besides the lead, in tree order.
         let tree: [String]
+        /// Whether the all button is the default (↵): only when closing a tree where nothing still works.
+        var allIsDefault = false
     }
 
-    /// The sheet for stopping (or closing) a lead whose tree still works; nil when nothing it started is at work.
+    /// The sheet for stopping a lead whose tree still works (nil when nothing it started is at work), or for closing a
+    /// lead with any tab it started still open (nil when none is): those close with it or stay.
     static func stopAsk(lead: TabItem, tabs: [TabItem], closing: Bool) -> StopAsk? {
-        let busy = busy(in: lead.id, tabs: tabs)
-        guard !busy.isEmpty else { return nil }
+        let lineage = AgentTrees.Lineage(tabs)
+        let busy = busy(in: lead.id, lineage: lineage)
         let name = plain(lead.agentName)
-        let titles = busy.map { plain($0.title) }
-        let list = switch titles.count {
-        case 1: titles[0]
-        default: titles.dropLast().joined(separator: ", ") + " and " + titles[titles.count - 1]
+        let still = busy.isEmpty ? nil : {
+            let titles = busy.map { plain($0.title) }
+            let list = switch titles.count {
+            case 1: titles[0]
+            default: titles.dropLast().joined(separator: ", ") + " and " + titles[titles.count - 1]
+            }
+            return "\(list) \(titles.count == 1 ? "is" : "are") still working."
+        }()
+        if closing {
+            let tree = lineage.tree(of: lead.id)
+            guard !tree.isEmpty else { return nil }
+            let message = still.map { "\($0) Closing stops \(busy.count == 1 ? "it" : "them")." }
+                ?? (tree.count == 1 ? "It's done." : "All \(tree.count) are done.")
+            return StopAsk(title: "Close \(name) and the \(tree.count) it started?", message: message,
+                           only: "Only \(name)", all: "Close all \(tree.count + 1)", tree: tree.map(\.id),
+                           allIsDefault: busy.isEmpty)
         }
-        let verb = titles.count == 1 ? "is" : "are"
-        let title = closing ? "Close \(name) and stop the \(busy.count) it started?"
-            : "Stop \(name) and the \(busy.count) it started?"
-        return StopAsk(title: title, message: "\(list) \(verb) still working.", only: "Only \(name)",
+        guard let still else { return nil }
+        return StopAsk(title: "Stop \(name) and the \(busy.count) it started?", message: still, only: "Only \(name)",
                        all: "Stop all \(busy.count + 1)", tree: busy.map(\.id))
     }
 

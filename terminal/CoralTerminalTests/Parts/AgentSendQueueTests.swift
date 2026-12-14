@@ -428,6 +428,26 @@ final class AgentSendQueueTests: XCTestCase {
         XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: "› run the migra\n  100% context left"))
         XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: "›\n  second line of a draft\n  100% context left"))
         XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: "›\n  remember to send the invoice"), "a draft row, not the footer")
+        // Codex 0.174 (seen 2026-12-13, MS0.2): the composer sits between two rules, the footer under the second.
+        let codexRule = String(repeating: "─", count: 120)
+        let codex174 = { (prompt: String) in
+            ["  >_ OpenAI Codex (v0.174.0)", codexRule, prompt, codexRule, "  GPT-6-Astra high · ~/coral",
+             "  ← for agents · ? for shortcuts                                ⚠ 1 warning · f2 to view"].joined(separator: "\n")
+        }
+        XCTAssertTrue(ChatLive.inputEmpty(.codex, screen: codex174("› Ask Codex to do anything")))
+        XCTAssertTrue(ChatLive.inputEmpty(.codex, screen: codex174("›")))
+        XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: codex174("› run the migra")))
+        XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: codex174("›\n  second line of a draft")))
+        // As Coral's own tab showed it (MS0.2 log): no rules, the status line with the thread's title, then hints.
+        let inTab = { (prompt: String) in
+            ["› Reply with exactly: X-T1-OK", "• X-T1-OK", "  Worked for 2s • 12:44", prompt,
+             "  GPT-6-Astra high · ~/coral · Reply with exactly: X-T1-OK",
+             "  ← for agents · ? for shortcuts                       ⚠ 1 warning · f2 to view"].joined(separator: "\n")
+        }
+        XCTAssertTrue(ChatLive.inputEmpty(.codex, screen: inTab("› Ask Codex to do anything")))
+        XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: inTab("› run the migra")))
+        XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: inTab("›\n  second line of a draft")))
+        XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: "›\n  gpt-6 · ~/notes\n  third line"), "a draft shaped like it")
         XCTAssertTrue(ChatLive.inputEmpty(.codex, screen: "›\n  42% context left"))
         XCTAssertTrue(ChatLive.inputEmpty(.codex, screen: "›\n  ? for shortcuts"))
         XCTAssertFalse(ChatLive.inputEmpty(.codex, screen: "› 1. Yes, proceed (y)\n  enter confirm"))

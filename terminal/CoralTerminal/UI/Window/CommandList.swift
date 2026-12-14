@@ -323,11 +323,11 @@ enum CommandList {
     }
 
     /// The rows a second step lists for the open tab.
-    /// ⌘K "Theme…"'s rows: each theme by the name `look.theme` takes; a pair a layout named has none, so it isn't
-    /// listed.
+    /// ⌘K "Theme…"'s rows: each theme by the name `look.theme` takes, then every one of the gallery's by its title; a
+    /// pair (a family of the grid, one a layout named) has none, so it isn't listed: its two themes are.
     static func themeChoices() -> [CommandChoice] {
         let settings = TerminalSettings.shared
-        return LookThemes.shared.entries(in: YoursLayout.shared.folder).compactMap { entry in
+        let listed = LookThemes.shared.entries(in: YoursLayout.shared.folder, added: settings.addedThemes).compactMap { entry -> CommandChoice? in
             let id: String
             switch entry.pick {
             case nil: id = CoralTheme.coral.rawValue
@@ -336,6 +336,11 @@ enum CommandList {
             }
             let now = entry.pick == settings.colorTheme
             return CommandChoice(id: id, title: entry.title, detail: entry.sides + (entry.pick == nil || entry.detail.contains("only") ? "" : " · \(entry.detail)") + (now ? " · now" : ""))
+        }
+        let ids = Set(listed.map(\.id))
+        return listed + BundledThemes.all.filter { !ids.contains($0.slug) }.map { theme in
+            let now = settings.colorTheme == .one(theme.slug)
+            return CommandChoice(id: theme.slug, title: theme.title, detail: theme.sides + (now ? " · now" : ""))
         }
     }
 

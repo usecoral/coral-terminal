@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 /// starts a request to an agent. A layout file dropped on the cards is asked about with Coral's own card (Z3) before
 /// anything is copied.
 ///
-/// A radio group: arrows move, Space picks. The pick is a ring and a check, never color alone.
+/// A radio group: arrows move, Space picks. The pick is a ring and a check, never color alone. Every card but Coral's
+/// own shows an × on hover or focus, and has Remove… in its menu and as a VoiceOver action: after a confirm, the file
+/// goes to the Trash.
 struct LayoutCards: View {
     let store: YoursLayout
 
@@ -14,6 +16,7 @@ struct LayoutCards: View {
     @Namespace private var ring
     @FocusState private var focused: String?
     @State private var dropping = false
+    @State private var hovered: String?
 
     static let cardWidth: CGFloat = 133
     static let thumbHeight: CGFloat = 82
@@ -30,6 +33,7 @@ struct LayoutCards: View {
                   alignment: .leading, spacing: 14) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 card(entry, picked: entry.id == picked, place: index + 1, of: entries.count)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
             }
             buildCard
         }
@@ -39,6 +43,11 @@ struct LayoutCards: View {
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.15), value: picked)
         .animation(Motion.hover, value: dropping)
         .onMoveCommand { direction in move(direction, in: entries.map(\.id) + [Self.buildID]) }
+        .onDeleteCommand {
+            // ⌫ on a focused card: the same Remove… as its ×.
+            guard let id = focused, let entry = entries.first(where: { $0.id == id }), entry.name != nil else { return }
+            Self.remove(entry, in: store, animated: !reduceMotion)
+        }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -93,15 +102,53 @@ struct LayoutCards: View {
         }
         .buttonStyle(PressStyle())
         .focused($focused, equals: entry.id)
+        .overlay(alignment: .topTrailing) {
+            if entry.name != nil, hovered == entry.id || focused == entry.id {
+                removeButton(entry)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
+            }
+        }
+        .onHover { over in
+            withAnimation(Motion.hover) {
+                if over { hovered = entry.id } else if hovered == entry.id { hovered = nil }
+            }
+        }
         .contextMenu {
             // P8.2: a layout made here goes to the gallery with the person's own gh, after Coral's sheet.
             if let name = entry.name, WorkspaceWindowController.current?.ui.canShare(layout: entry) == true {
                 Button("Share\u{2026}") { WorkspaceUI.shareFromSettings(.layout(name), name: entry.title) }
             }
+            if entry.name != nil {
+                Button("Remove\u{2026}") { Self.remove(entry, in: store, animated: !reduceMotion) }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(entry.title), \(entry.by), layout \(place) of \(count), \(picked ? "picked" : "not picked")")
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityActions {
+            if entry.name != nil {
+                Button("Remove") { Self.remove(entry, in: store, animated: !reduceMotion) }
+            }
+        }
+    }
+
+    /// The × in the thumbnail's corner: a small round button over the drawing, not part of the card's own click.
+    private func removeButton(_ entry: LayoutEntry) -> some View {
+        Button {
+            Self.remove(entry, in: store, animated: !reduceMotion)
+        } label: {
+            Icon(.cancel, size: 10, lineWidth: 1.75)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 20, height: 20)
+                .background(Theme.card, in: .circle)
+                .overlay(Circle().strokeBorder(Theme.cardHairline, lineWidth: 1))
+                .shadow(color: Theme.cardShadow, radius: 2, y: 1)
+                .contentShape(.circle)
+        }
+        .buttonStyle(PressStyle())
+        .tip("Remove")
+        .padding(5)
+        .accessibilityHidden(true)
     }
 
     private var buildCard: some View {
@@ -162,6 +209,33 @@ struct LayoutCards: View {
             window.ui.takeLayout(entry, madeHereToo: true)
         } else if !asks {
             store.choose(entry.name, keeping: true)
+        }
+    }
+
+    /// Remove…: asks, then the layout's file goes to the Trash (`YoursLayout.remove`). The one in use hands over to
+    /// Coral's own, and the confirm says so.
+    @MainActor
+    static func remove(_ entry: LayoutEntry, in store: YoursLayout, animated: Bool = true) {
+        guard let name = entry.name else { return }
+        let inUse = store.chosen == name
+        Task { @MainActor in
+            guard await PrivacyActions.confirm("Remove \(entry.title)?",
+                                            inUse ? "Its file goes to the Trash and Coral's own layout comes back."
+                                                  : "Its file goes to the Trash.",
+                                            action: "Remove") else { return }
+            var result = YoursLayout.Removal.notFound
+            withAnimation(animated ? Motion.standard : .easeOut(duration: 0.15)) { result = store.remove(name) }
+            switch result {
+            case .removed:
+                #if MAKE_IT_YOURS
+                ModRemoval.forgetGallery(name, kind: .layout, records: .app)
+                #endif
+                AccessibilityNotification.Announcement("Removed \(entry.title)").post()
+            case .notFound:
+                break
+            case .failed:
+                await PrivacyActions.tell("Coral couldn't move \(entry.title) to the Trash", "Its file is where it was.")
+            }
         }
     }
 

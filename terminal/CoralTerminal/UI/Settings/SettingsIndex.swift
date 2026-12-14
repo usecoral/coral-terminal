@@ -2,8 +2,13 @@ import Foundation
 
 /// The Settings window's pages, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
-    case general, appearance, mods, integrations, agents, notifications, keyboardShortcuts, savedPrompts, savedCommands, connections,
-         terminalSettings, coralAndiPhone, privacy, about
+    case general, appearance, mods, integrations, agents
+    #if MISSIONS
+    /// MS3.6 (Figma M6): Missions' switch, how much Coral does on its own, its limits and what always asks.
+    case missions
+    #endif
+    case notifications, keyboardShortcuts, savedPrompts, savedCommands, connections, terminalSettings, coralAndiPhone,
+         privacy, about
 
     var id: String { rawValue }
 
@@ -14,6 +19,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .mods: "Mods"
         case .integrations: "Integrations"
         case .agents: "Agents"
+        #if MISSIONS
+        case .missions: "Missions"
+        #endif
         case .notifications: "Notifications"
         case .keyboardShortcuts: "Keyboard shortcuts"
         case .savedPrompts: "Saved prompts"
@@ -45,6 +53,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .mods: .dashboardSquare
         case .integrations: .globe
         case .agents: .asterisk
+        #if MISSIONS
+        case .missions: .users
+        #endif
         case .notifications: .notification
         case .keyboardShortcuts: .keyboard
         case .savedPrompts: .bookmark
@@ -66,6 +77,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .mods: "Turn one off, or take back what it can do."
         case .integrations: "Coral's own. Off until you turn one on."
         case .agents: "The agents Coral found on this Mac."
+        #if MISSIONS
+        case .missions: "How much Coral does on its own."
+        #endif
         case .notifications: "When Coral Terminal lets you know."
         case .keyboardShortcuts: "Click a shortcut, then press the new keys."
         case .coralAndiPhone: "Coral Terminal works on its own. Coral Island adds the notch and your iPhone."
@@ -130,6 +144,39 @@ enum SettingsIndex {
                         extra: ["skill", "skills", "changing coral by asking", "ask", "guide", "window", "SKILL.md"])
     }
 
+    /// Missions (missions-plan.md MS0.3): its switch, in builds with MISSIONS only.
+    #if MISSIONS
+    private static let missionsRows: [SettingsRowInfo] = [
+        .init(K.missions, .missions, "Missions",
+              detail: "A lead agent splits big work across agents.",
+              extra: ["mission", "lead", "split", "plan", "land", "orchestra", "team"]),
+        .init(K.missionMode, .missions, "On its own",
+              detail: "How much Coral does before it asks you.",
+              extra: ["autonomy", "act first", "start", "control"]),
+    ] + MissionMode.allCases.map { mode in
+        SettingsRowInfo(MissionsPage.modeRow(mode), .missions, mode.title, detail: mode.line,
+                        extra: ["on its own", "start", "autonomy", "auto", "act first", "hands off"])
+    } + [
+        .init(K.missionSpend, .missions, "Spend per mission",
+              detail: "Coral pauses here and asks. It never goes over.",
+              extra: ["budget", "usage", "limit", "quota", "week", "cost", "percent"]),
+        .init(K.missionAgents, .missions, "Agents at once",
+              detail: "Per mission. One agent is the default; Coral splits only when it pays.",
+              extra: ["parallel", "concurrent", "limit", "split", "how many"]),
+        .init(MissionsPage.landRow, .missions, "Land and push",
+              detail: "Your code reaching main or GitHub is always your click.",
+              extra: ["always asks", "merge", "push", "main", "github"]),
+        .init(MissionsPage.vendorRow, .missions, "A second vendor sees this repo",
+              detail: "Once per project, before Codex reviews Claude's work, or the other way.",
+              extra: ["always asks", "review", "codex", "claude", "share", "privacy"]),
+        .init(MissionsPage.destructiveRow, .missions, "Destructive commands",
+              detail: "Deleting data, force pushes, dropping tables.",
+              extra: ["always asks", "rm -rf", "force push", "drop table", "delete"]),
+    ]
+    #else
+    private static let missionsRows: [SettingsRowInfo] = []
+    #endif
+
     static let rows: [SettingsRowInfo] = [
         // ST1 General
         .init(K.onLaunch, .general, "On launch", extra: ["start", "startup", "open", "overview", "last project"]),
@@ -184,8 +231,13 @@ enum SettingsIndex {
               detail: "Layouts people made and shared, on Coral's site.",
               extra: ["gallery", "browse", "layouts", "share", "shared", "community", "download"]),
         .init(K.theme, .appearance, "Appearance", extra: ["dark mode", "light mode", "match mac"]),
-        .init(K.colorTheme, .appearance, "Theme",
-              extra: ["themes", "color", "colors", "colour", "palette", "charcoal", "black", "background", "skin", "make your own"]),
+        .init(K.colorTheme, .appearance, "Theme", detail: AppearancePage.themeDetail,
+              extra: ["themes", "color", "colors", "colour", "palette", "charcoal", "black", "background", "skin", "make your own",
+                      "random", "dice", "surprise", "preview"]),
+        .init(K.addedThemes, .appearance, "More themes",
+              detail: "189 themes from Ghostty to search and try. A link from Coral's site adds one too.",
+              extra: ["ghostty", "catppuccin", "tokyo night", "nord", "gruvbox", "rose pine", "solarized", "kanagawa",
+                      "everforest", "github", "one dark", "flexoki", "search themes", "add theme", "save as my theme"]),
         .init(AppearancePage.themesGalleryRow, .appearance, "From the community",
               detail: "Themes people made and shared, on Coral's site.",
               extra: ["gallery", "browse", "themes", "share", "shared", "community", "download"]),
@@ -245,7 +297,7 @@ enum SettingsIndex {
               detail: "Coral Terminal never writes to them.",
               extra: ["hooks", "hook", "settings.json", "config"]),
         .init("agents.refresh", .agents, "Look for agents again", extra: ["refresh", "rescan", "find", "detect"]),
-        ] + skillRows + [
+        ] + skillRows + missionsRows + [
         // ↗ pages
         .init("connections.open", .connections, "Connections",
               extra: ["mcp", "servers", "tools", "plugins", "skills"]),

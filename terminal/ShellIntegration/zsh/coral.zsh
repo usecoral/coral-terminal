@@ -429,6 +429,34 @@ _coral_ti_al_sync() {
   done
 }
 
+# T2.14: an alias saved while a prompt is up isn't a function yet at that prompt (the file is read when a prompt is
+# drawn), so zsh finds no command by its name and calls this handler, in the subshell it forked for the command. The
+# handler reads the file again and runs the alias if it is one now. Otherwise it does what would have happened
+# without Coral: the user's own handler, kept when Coral installed this one, or zsh's message and status 127.
+_coral_ti_al_not_found() {
+  _coral_ti_al_check
+  if (( ${+_coral_ti_al_mine[$1]} && ${+functions[$1]} )); then
+    "$@"
+    return
+  fi
+  if (( ${+functions[_coral_ti_al_user_cnf]} )); then
+    _coral_ti_al_user_cnf "$@"
+    return
+  fi
+  builtin print -ru2 -- "zsh: command not found: $1"
+  return 127
+}
+
+# At the first prompt (after the user's config): Coral's handler goes in, keeping theirs to fall back on. One they
+# set later replaces Coral's, and then a new alias works from the next prompt, as before.
+_coral_ti_al_handler() {
+  if (( ${+functions[command_not_found_handler]} )); then
+    [[ $functions[command_not_found_handler] == *_coral_ti_al_not_found* ]] && return 0
+    functions[_coral_ti_al_user_cnf]=$functions[command_not_found_handler]
+  fi
+  command_not_found_handler() { _coral_ti_al_not_found "$@" }
+}
+
 _coral_ti_unmark() {
   PS1="${PS1//${_coral_ti_a}/}"
   PS1="${PS1//${_coral_ti_b}/}"
@@ -496,6 +524,7 @@ _coral_ti_install() {
       [[ -n $_coral_ed && $_coral_ed != *[[:space:]]* && $_coral_ed == /* && -x $_coral_ed ]] && export EDITOR=$_coral_ed
     fi
     _coral_ti_order
+    _coral_ti_al_handler
     if [[ -n $_coral_ti_key ]] && autoload -Uz add-zle-hook-widget 2>/dev/null; then
       add-zle-hook-widget keymap-select _coral_ti_keymap_select 2>/dev/null
     fi

@@ -1012,7 +1012,13 @@ enum HerdrModules {
     export const pickFiles = notYet("pickFiles");
     const never = (name, why) => () => { throw new Error(name + " is not something Coral lets a mod do: " + why); };
     export const setWindowTitle = never("setWindowTitle", "the window's title is Coral's");
-    export const updates = never("updates", "the app's own updates are the person's");
+    // Reading herdr's update state is harmless, and herdr's own sidebar footer reads it on every draw: Coral answers
+    // "nothing waiting" (its own updates are Coral's, never a mod's to see or start). `app.update` stays refused.
+    export function updates() {
+      return { app: { version: "", ready: null, updates: false }, notes: [],
+               core: { version: null, managed: null, ready: null, updating: false, error: null },
+               checked: null, checks: false, checking: false };
+    }
     export const telemetry = never("telemetry", "the person's own");
     export const copy = (text) => hostCopy(text);
     """#

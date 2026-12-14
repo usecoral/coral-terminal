@@ -3,6 +3,9 @@ import CoralParts
 import Darwin
 import Foundation
 import os
+#if MISSIONS
+import TerminalKit
+#endif
 
 /// T3.5: Coral Terminal's own hooks for the agents that run in it, so a Mac without Coral Island still gets agent
 /// states and ask cards. No agent's config file is written (the user's pick, Figma "Hook consent · T3.5", A): each
@@ -29,6 +32,11 @@ struct AgentHooks: Sendable {
     /// AS1: whether Claude Code and Codex get Coral's agent tools as an MCP server (`coral-terminal mcp`); nil follows
     /// Settings › Agents › Agents can start agents (`agentTools`). Tests pass their own.
     let agentToolsSetting: Bool?
+    /// MS2.3: whether Codex gets the lead's guide (`codexToolArguments`); nil follows Settings › Missions.
+    /// Tests pass their own.
+    let missionsGuide: Bool?
+    /// Codex's own config, checked for the person's developer instructions; tests pass their own.
+    let codexConfigURL: URL
 
     init(guard guardFiles: AgentGuard = .default,
          hookBinary: URL = Bundle.main.bundleURL.appending(path: "Contents/Helpers/coral-hook", directoryHint: .notDirectory),
@@ -37,8 +45,12 @@ struct AgentHooks: Sendable {
             .appending(path: ".gemini/config/hooks.json", directoryHint: .notDirectory),
          notchHook: URL = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/Coral/bin/coral-hook", directoryHint: .notDirectory),
-         agentTools: Bool? = nil) {
+         agentTools: Bool? = nil,
+         missionsGuide: Bool? = nil,
+         codexConfig: URL = AgentHooks.codexHome.appending(path: "config.toml", directoryHint: .notDirectory)) {
         agentToolsSetting = agentTools
+        self.missionsGuide = missionsGuide
+        codexConfigURL = codexConfig
         self.guardFiles = guardFiles
         self.hookBinary = hookBinary
         self.openCodeSupport = openCodeSupport
@@ -47,6 +59,14 @@ struct AgentHooks: Sendable {
     }
 
     static let `default` = AgentHooks()
+
+    /// Codex's folder: `CODEX_HOME` when Coral was started with one, else ~/.codex.
+    static var codexHome: URL {
+        if let home = ProcessInfo.processInfo.environment["CODEX_HOME"], home.hasPrefix("/") {
+            return URL(fileURLWithPath: home, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex", directoryHint: .isDirectory)
+    }
 
     /// Agents that get them, by the name the launchers use.
     static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity]
@@ -121,9 +141,55 @@ struct AgentHooks: Sendable {
     /// Codex's `-c` values for the tools (TOML), or none.
     var codexToolArguments: [String] {
         guard registersTools else { return [] }
-        return ["-c", "mcp_servers.coral-terminal.command=\(GuardQuote.toml(faceBinary.path))",
-                "-c", #"mcp_servers.coral-terminal.args=["mcp"]"#]
+        var arguments = ["-c", "mcp_servers.coral-terminal.command=\(GuardQuote.toml(faceBinary.path))",
+                         "-c", #"mcp_servers.coral-terminal.args=["mcp"]"#]
+        #if MISSIONS
+        // MS2.3: Codex doesn't show its model an MCP server's instructions (the lead eval, 2026-12-14), so the lead's
+        // guide goes in as developer instructions, the way Claude Code reads it from the server. Never in place of the
+        // person's own: a `-c` value replaces theirs, so a config that sets them keeps them, and Codex leads with the
+        // tool descriptions alone.
+        if missionsGuide ?? Self.missions, !Self.setsDeveloperInstructions(codexConfigText) {
+            arguments += ["-c", "developer_instructions=\(GuardQuote.toml(FaceMission.leadGuide))"]
+        }
+        #endif
+        return arguments
     }
+
+    #if MISSIONS
+    /// Settings › Missions, as the app last told it (`setMissions`). Read from any thread.
+    private static let missionsState = OSAllocatedUnfairLock(initialState: false)
+    static var missions: Bool { missionsState.withLock { $0 } }
+
+    /// The Missions switch changed (or was read at launch): Codex's launcher file follows.
+    @MainActor
+    static func setMissions(_ on: Bool, refresh: Bool = true) {
+        let changed = missionsState.withLock { state in
+            defer { state = on }
+            return state != on
+        }
+        if changed, refresh { Task { await refreshForThisMac() } }
+    }
+
+    /// The person's own Codex config, read when the launcher is written.
+    var codexConfigText: String {
+        (try? String(contentsOf: codexConfigURL, encoding: .utf8)) ?? ""
+    }
+
+    /// Whether a Codex config sets instructions of the person's own anywhere: `developer_instructions` or an
+    /// instructions file, at its top or in any table (a profile's too, the MS2 review). A line scanner: the key, spaces,
+    /// then `=`; a dotted key ending in one counts as well.
+    static func setsDeveloperInstructions(_ toml: String) -> Bool {
+        let keys = ["developer_instructions", "model_instructions_file", "experimental_instructions_file"]
+        for raw in toml.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { continue }
+            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
+            let last = key.split(separator: ".").last.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")) } ?? ""
+            if keys.contains(last) { return true }
+        }
+        return false
+    }
+    #endif
 
     func launchURL(_ kind: AgentKind) -> URL? {
         Self.launcherName(kind).map { launchFolder.appending(path: $0, directoryHint: .notDirectory) }
@@ -282,6 +348,8 @@ struct AgentHooks: Sendable {
         let coral = Self.command(binary: hookBinary)
         var hooks: [String: [[String: Any]]] = [:]
         hooks["PreToolUse"] = [Self.claudeEntry(matcher: "*", command: guardFiles.hookCommand("claude"), timeout: 30)]
+        // MS2.4: a mission step's brief, at every session start (the guard answers only where Coral wrote one).
+        hooks["SessionStart"] = [Self.claudeEntry(matcher: nil, command: guardFiles.briefCommand("claude"), timeout: 10)]
         for event in Self.claudeToolEvents {
             hooks[event.name, default: []].append(Self.claudeEntry(matcher: "*", command: coral, timeout: event.timeout))
         }
@@ -455,7 +523,8 @@ struct AgentHooks: Sendable {
     func codexOverrides() -> [String] {
         let coral = Self.command(binary: hookBinary, arguments: " --agent codex")
         let guardGroup = Self.codexGroup(matcher: "*", command: CodexHookTrust.hookCommand(guard: guardFiles), timeout: 30)
-        var groups: [(event: String, groups: [String])] = [("PreToolUse", [guardGroup])]
+        let briefGroup = Self.codexGroup(matcher: nil, command: CodexHookTrust.hookCommand(guard: guardFiles) + " brief", timeout: 10)
+        var groups: [(event: String, groups: [String])] = [("PreToolUse", [guardGroup]), ("SessionStart", [briefGroup])]
         func add(_ event: String, _ group: String) {
             if let index = groups.firstIndex(where: { $0.event == event }) {
                 groups[index].groups.append(group)
@@ -481,8 +550,8 @@ struct AgentHooks: Sendable {
         return overrides.flatMap { ["-c", $0] } + ["-c", CodexHookTrust.trustOverride(trust)]
     }
 
-    /// Hooks in `codexOverrides`: the guard's and one per Coral event.
-    static var codexHandlerCount: Int { 1 + codexToolEvents.count + codexPlainEvents.count }
+    /// Hooks in `codexOverrides`: the guard's two (PreToolUse, and SessionStart's brief) and one per Coral event.
+    static var codexHandlerCount: Int { 2 + codexToolEvents.count + codexPlainEvents.count }
 
     /// OpenCode's config for an agent Coral starts: the guard's plugin and this one.
     func openCodePlugin() -> String {

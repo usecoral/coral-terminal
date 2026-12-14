@@ -94,6 +94,22 @@ final class HerdrRunnerTests: XCTestCase {
         XCTAssertEqual(words(drawn), ["count 2", "more than one"])
     }
 
+    /// herdr's own sidebar footer reads `updates()` on every draw: Coral answers "nothing waiting" so it draws, instead
+    /// of the whole view not loading.
+    func testReadingUpdatesSaysNothingIsWaiting() async throws {
+        let main = #"""
+        import { View, div } from "gpui-kit";
+        import { updates } from "herdr";
+        export default class Footer extends View {
+          render() { const u = updates(); return div().child(u.app.ready ? "ready" : "settings " + u.checking); }
+        }
+        """#
+        let reply = await load("herdr-updates", main)
+        XCTAssertEqual(reply.status, .ok, reply.error ?? "")
+        let drawn = try await tree("herdr-updates", #"{"theme":"dark"}"#)
+        XCTAssertEqual(words(drawn), ["settings false"])
+    }
+
     /// The code review's cases: herdr's last call wins, every style name the tree is read from can be called, absolute
     /// sides, the standard modules load, and a press names the draw it came from.
     func testHerdrsRulesAsTheReviewFoundThem() async throws {

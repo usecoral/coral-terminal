@@ -44,13 +44,23 @@ let baseHelp = """
     open after 2 s (its turn ended; stop it again to end it). list --mine says "ended" for an agent that left.
     Exit codes: 0 ok, 1 no or timeout, 2 usage, 3 no window, 4 a limit, 5 not from a Coral tab, 6 off.
     """
+#if MISSIONS
+let missionHelp = """
+
+    Missions (in builds with them; the lead of a mission and its steps' agents):
+      coral-terminal mission propose --title TEXT --steps JSON|- [--body TEXT|-]
+      coral-terminal mission start-step STEP | step-done | decide --questions JSON|- | land [--judge TEXT] | status | usage
+    """
+#else
+let missionHelp = ""
+#endif
 #if MAKE_IT_YOURS
 // What is ready of `mods`: the same list the guide and the skill print.
-let help = baseHelp + "\n\nChanging the window by writing files:\n"
+let help = baseHelp + missionHelp + "\n\nChanging the window by writing files:\n"
     + PartGuide.commands.map { "  coral-terminal mods \($0.usage)" }.joined(separator: "\n")
     + "\n  coral-terminal guard --room PATH --mod ID [--mod ID …] --tool PATH [--log FILE]   Coral's hook for an agent building from a recipe"
 #else
-let help = baseHelp
+let help = baseHelp + missionHelp
 #endif
 
 func fail(_ message: String, code: Int32 = 2) -> Never {

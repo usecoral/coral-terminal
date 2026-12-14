@@ -52,10 +52,15 @@ struct AgentGuard: Sendable {
         "/bin/sh \(GuardQuote.shell(scriptURL.path)) \(kind)"
     }
 
+    /// MS2.4: the SessionStart command that answers with a step's brief (`briefURL`).
+    func briefCommand(_ kind: String) -> String { hookCommand(kind) + " brief" }
+
     /// Claude Code's settings file as `install` writes it: the guard's hook, never any words.
     var claudeSettingsText: String {
         #"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"#
-            + GuardQuote.json(hookCommand("claude")) + #","timeout":30}]}]}}"#
+            + GuardQuote.json(hookCommand("claude")) + #","timeout":30}]}],"#
+            + #""SessionStart":[{"hooks":[{"type":"command","command":"# + GuardQuote.json(briefCommand("claude"))
+            + #","timeout":10}]}]}}"#
     }
 
     /// SW: one Claude start's own settings file, beside its rules.
@@ -114,6 +119,7 @@ struct AgentGuard: Sendable {
     /// rewritten only when its content or mode differs, through a temp file and a rename. Throws, writing
     /// nothing, when the folder or anything in it is a symlink or someone else's.
     func install() throws {
+        defer { sweepSeen() }
         let subfolders = [copilotFolder, openCodeFolder, agentsFolder]
         // Check everything that is there before writing anything.
         try SecureFiles.checkFolderIfPresent(folder)
@@ -155,6 +161,115 @@ struct AgentGuard: Sendable {
         guard try SecureFiles.checkFolderIfPresent(agentFolder) else { return }
         // Removing never follows a symlink inside the folder; it deletes the link itself.
         try FileManager.default.removeItem(at: agentFolder)
+    }
+
+    // MARK: Leads (Missions, MS2.3)
+
+    /// There while the agent leads a mission: the guard then refuses its edits (`script`'s lead check).
+    func leadURL(agentID: String) -> URL {
+        agentsFolder.appendingPathComponent(agentID, isDirectory: true).appendingPathComponent("lead")
+    }
+
+    /// Whether the agent's lead file is there.
+    func isLead(_ agentID: String) -> Bool {
+        Self.isValidAgentID(agentID) && FileManager.default.fileExists(atPath: leadURL(agentID: agentID).path)
+    }
+
+    /// Makes the agents in `leads` leads and every other agent not, by the same rules as the rules file (folders
+    /// 0700, files 0600, refused when a link or someone else's). Writes and removes only lead files. Throws at the
+    /// first one it couldn't set; a lead that must hold is set before anything is removed.
+    func setLeads(_ leads: Set<String>) throws {
+        try SecureFiles.checkFolderIfPresent(folder)
+        try SecureFiles.checkFolderIfPresent(agentsFolder)
+        for id in leads.sorted() {
+            guard Self.isValidAgentID(id) else { throw AgentGuardError.invalidAgentID }
+            let url = leadURL(agentID: id)
+            try SecureFiles.checkFolderIfPresent(url.deletingLastPathComponent())
+            guard try !SecureFiles.checkFile(url) else { continue }
+            try SecureFiles.ensureFolder(folder, createParents: true)
+            try SecureFiles.ensureFolder(agentsFolder, createParents: false)
+            try SecureFiles.ensureFolder(url.deletingLastPathComponent(), createParents: false)
+            try SecureFiles.writeAtomically(Data("lead\n".utf8), to: url)
+        }
+        let present = (try? FileManager.default.contentsOfDirectory(atPath: agentsFolder.path)) ?? []
+        for id in present where Self.isValidAgentID(id) && !leads.contains(id) {
+            let url = leadURL(agentID: id)
+            guard try SecureFiles.checkFolderIfPresent(url.deletingLastPathComponent()),
+                  try SecureFiles.checkFile(url) else { continue }
+            if unlink(url.path) != 0, errno != ENOENT { throw AgentGuardError.failed("unlink \(url.path)", errno) }
+        }
+    }
+
+    /// A typed agent's folder holds only the guard's mark (`seen`): once it is a day old the session is long gone, and
+    /// the folder goes. Folders with anything else (rules, lead, brief) are Coral's to keep or remove.
+    func sweepSeen(olderThan age: TimeInterval = 86_400, now: Date = Date()) {
+        guard (try? SecureFiles.checkFolderIfPresent(folder)) == true, (try? SecureFiles.checkFolderIfPresent(agentsFolder)) == true,
+              let ids = try? FileManager.default.contentsOfDirectory(atPath: agentsFolder.path) else { return }
+        for id in ids where Self.isValidAgentID(id) {
+            let own = agentsFolder.appendingPathComponent(id, isDirectory: true)
+            guard (try? SecureFiles.checkFolderIfPresent(own)) == true,
+                  (try? FileManager.default.contentsOfDirectory(atPath: own.path)) == ["seen"],
+                  !ranRecently(id, within: age, now: now) else { continue }
+            unlink(seenURL(agentID: id).path)
+            rmdir(own.path)
+        }
+    }
+
+    /// MS2.3: the guard touches this on every call for the agent: proof that it runs for that agent.
+    func seenURL(agentID: String) -> URL {
+        agentsFolder.appendingPathComponent(agentID, isDirectory: true).appendingPathComponent("seen")
+    }
+
+    /// Whether the guard ran for this agent within `window` (a typed agent's: its terminal session's id). The agent's
+    /// own folder and the mark must be this user's own, never a link. Short: the propose that asks has just gone
+    /// through the guard, so an agent started since without it can't ride an old mark (the MS2 audit).
+    func ranRecently(_ agentID: String, within window: TimeInterval = 120, now: Date = Date()) -> Bool {
+        guard Self.isValidAgentID(agentID) else { return false }
+        let url = seenURL(agentID: agentID)
+        guard (try? SecureFiles.checkFolderIfPresent(folder)) == true, (try? SecureFiles.checkFolderIfPresent(agentsFolder)) == true,
+              (try? SecureFiles.checkFolderIfPresent(url.deletingLastPathComponent())) == true,
+              (try? SecureFiles.checkFile(url)) == true,
+              let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        else { return false }
+        return now.timeIntervalSince(modified) <= window
+    }
+
+    // MARK: Briefs (Missions, MS2.4)
+
+    /// A step's brief as SessionStart's whole answer: the guard prints it when the agent's session starts.
+    func briefURL(agentID: String) -> URL {
+        agentsFolder.appendingPathComponent(agentID, isDirectory: true).appendingPathComponent("brief.json")
+    }
+
+    /// SessionStart's answer that gives the agent `text` as context, for Claude Code and Codex alike.
+    static func briefAnswer(_ text: String) -> Data {
+        let object: [String: Any] = ["hookSpecificOutput": ["hookEventName": "SessionStart", "additionalContext": text]]
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+    }
+
+    /// Gives the agents in `briefs` (by agent id) their brief and takes every other agent's away, by the same rules as
+    /// the rules file. Writes only a brief that changed; removes only brief files. Throws at the first it couldn't set.
+    func setBriefs(_ briefs: [String: String]) throws {
+        try SecureFiles.checkFolderIfPresent(folder)
+        try SecureFiles.checkFolderIfPresent(agentsFolder)
+        for (id, text) in briefs.sorted(by: { $0.key < $1.key }) {
+            guard Self.isValidAgentID(id) else { throw AgentGuardError.invalidAgentID }
+            let url = briefURL(agentID: id)
+            let data = Self.briefAnswer(text)
+            try SecureFiles.checkFolderIfPresent(url.deletingLastPathComponent())
+            if try SecureFiles.checkFile(url), SecureFiles.matches(url, data) { continue }
+            try SecureFiles.ensureFolder(folder, createParents: true)
+            try SecureFiles.ensureFolder(agentsFolder, createParents: false)
+            try SecureFiles.ensureFolder(url.deletingLastPathComponent(), createParents: false)
+            try SecureFiles.writeAtomically(data, to: url)
+        }
+        let present = (try? FileManager.default.contentsOfDirectory(atPath: agentsFolder.path)) ?? []
+        for id in present where Self.isValidAgentID(id) && briefs[id] == nil {
+            let url = briefURL(agentID: id)
+            guard try SecureFiles.checkFolderIfPresent(url.deletingLastPathComponent()),
+                  try SecureFiles.checkFile(url) else { continue }
+            if unlink(url.path) != 0, errno != ENOENT { throw AgentGuardError.failed("unlink \(url.path)", errno) }
+        }
     }
 
     /// Letters, digits and "-", 1 to 64 of them. The guard skips any other id, and no path is built from one.
@@ -405,19 +520,43 @@ extension AgentGuard {
 #                               "secret gemini_api_key" refuses "echo $GEMINI_API_KEY"
 #   all <label>                 every call, e.g. "all everything" (a company's rules Coral couldn't read)
 # Names match ignoring case. The label names it in the refusal; without one, the match does.
-# No agent id or no rules file: the call goes on. A call it can't read while any rule is set: refused.
+# Lead (Missions, MS2.3): while <this folder>/agents/<agent id>/lead is there, the agent leads a mission and changes
+# no file itself: edit tools are refused, and a shell command goes on only when every part of it only reads (`lead`).
+# No agent id, or no rules file and no lead file: the call goes on. A call it can't read while any rule is set, or
+# while it leads: refused.
 PATH=/usr/bin:/bin
 LC_ALL=C
 export LC_ALL
 kind=$1
 agent=$CORAL_GUARD_AGENT
 case $agent in '' | *[!A-Za-z0-9-]*) exit 0 ;; esac
-rules="$(dirname "$0")/agents/$agent/rules"
-[ -r "$rules" ] || exit 0
-rules=$(tr 'A-Z' 'a-z' <"$rules")
-[ -n "$(printf '%s' "$rules" | tr -d ' \t\n')" ] || exit 0
+own="$(dirname "$0")/agents/$agent"
+# SessionStart (Missions, MS2.4): `guard.sh <kind> brief` answers with the step's brief, which Coral wrote as the
+# hook's whole answer, at every start, resume, clear and compaction. Nothing there: no answer.
+# Every other call leaves its mark (`seen`): Coral's proof that this agent runs its guard (a typed agent's, MS2.3).
+[ "$2" = brief ] || { [ -d "$own" ] || mkdir -m 700 "$own"; touch "$own/seen"; } 2>/dev/null
+if [ "$2" = brief ]; then
+	cat >/dev/null
+	[ -f "$own/brief.json" ] && [ ! -L "$own/brief.json" ] && head -c 65536 "$own/brief.json"
+	exit 0
+fi
+lead=
+[ -e "$own/lead" ] && lead=1
+rules=
+[ -r "$own/rules" ] && rules=$(tr 'A-Z' 'a-z' <"$own/rules")
+[ -n "$lead" ] || [ -n "$(printf '%s' "$rules" | tr -d ' \t\n')" ] || exit 0
 
 deny() {
+	if [ "$2" = lead ]; then
+		# What it was, in words that can't break the JSON: a tool's name, or what in a command doesn't only read.
+		what=$(printf '%s' "$1" | tr -cd 'A-Za-z0-9 _.:/=-' | cut -c 1-80)
+		reason="Blocked by Coral: you lead a mission, so you change no files yourself (${what:-this call}). Put the change in a step of your plan, and start the step. Shell commands that only read still work: git status, log, diff and show, ls, cat, head, grep, rg, find."
+		case $kind in
+		copilot) printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$reason" ;;
+		*) printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$reason" ;;
+		esac
+		exit 0
+	fi
 	case $1 in *[!a-z0-9_.-]* | '') name="this call" ;; *) name=$1 ;; esac
 	reason="Blocked by Coral: $name is turned off for this agent in Coral Terminal. Don't try another way; tell the user it's off."
 	[ "$name" = "this call" ] && reason="Blocked by Coral: Coral Terminal couldn't check this call against what is turned off for this agent."
@@ -428,6 +567,130 @@ deny() {
 	esac
 	exit 0
 }
+
+# Whether a shell command only reads (a lead's): "ok", or what in it doesn't. Quotes and escapes are read as the
+# shell reads them; with -v argv=1 the input is an argument list, its words split by \001, never read as shell text.
+# Only what is listed goes on, never "all but what is known to write" (the MS2 audit): a command named as itself (or
+# by /bin or /usr/bin), these commands, and for some only the options listed: ls cat head tail wc grep egrep fgrep
+# rg (no --pre) pwd echo printf which type stat du df date whoami uname true false test [ basename dirname realpath
+# readlink cut tr jq nl diff cmp comm column cd; find without -delete, -exec, -ok or -fprint; sort with only its
+# plain ordering flags; coral-terminal's agent and mission verbs; git's reading commands, with no -c, no --exec-path
+# or --config-env, and no option that is (a prefix of) --output, --open-files-in-pager or --ext-diff, nor -O.
+# Refused too: a redirect to anything but /dev/null, a command or process substitution, $'...' and $"...", a
+# variable set before a command, and an unclosed quote.
+reads='
+function word() { if (inword) { words[nw++] = w } w = ""; inword = 0 }
+function isopt(x) { return substr(x, 1, 1) == "-" }
+# A long option, or a prefix of it (git and getopt take a unique prefix), at least `least` letters long.
+function prefixof(x, long, least,   name) {
+	if (substr(x, 1, 2) != "--") return 0
+	name = substr(x, 3)
+	sub(/=.*/, "", name)
+	return length(name) >= least && index(long, name) == 1
+}
+function part(   k, c, a, sub_, j, x, listing) {
+	if (nw == 0) return ""
+	c = words[0]
+	if (c ~ /^[A-Za-z_][A-Za-z0-9_]*=/) return "a variable set before a command"
+	if (index(c, "/") > 0) {
+		if (c !~ /^\/(usr\/)?bin\/[a-z[]+$/) return "a program run by its path"
+		sub(/.*\//, "", c)
+	}
+	if (index(plain, " " c " ") == 0 && c != "find" && c != "sort" && c != "git" && c != "rg" && c != "coral-terminal") return c
+	for (k = 1; k < nw; k++) {
+		a = words[k]
+		if (c == "find" && a ~ /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/) return "find " a
+		if (c == "rg" && prefixof(a, "pre", 2)) return "rg " a
+		if (c == "sort" && isopt(a) && a != "-" && a !~ /^-[bdfghiMnrRsuVz]+$/) {
+			if (a ~ /^-[kt]$/) { k++; continue }
+			if (a !~ /^-[kt]./) return "sort " a
+		}
+	}
+	if (c == "coral-terminal") {
+		x = (nw > 1) ? words[1] : ""
+		if (index(" start send wait read stop list group mission help ", " " x " ") > 0) return ""
+		return "coral-terminal " x
+	}
+	if (c != "git") return ""
+	for (k = 1; k < nw; k++) {
+		a = words[k]
+		if (a == "-C") { k++; continue }
+		if (a == "-c" || prefixof(a, "exec-path", 2) || prefixof(a, "config-env", 2)) return "git " a
+		if (isopt(a)) continue
+		break
+	}
+	if (k >= nw) return ""
+	sub_ = words[k]
+	for (j = k + 1; j < nw; j++) {
+		x = words[j]
+		if (x ~ /^-O/ || prefixof(x, "output-directory", 1) || prefixof(x, "open-files-in-pager", 1) || prefixof(x, "ext-diff", 2)) return "git " sub_ " " x
+	}
+	if (index(" status log diff show ls-files ls-tree rev-parse rev-list blame grep describe shortlog cat-file merge-base show-ref for-each-ref whatchanged name-rev count-objects check-ignore help version ", " " sub_ " ") > 0) return ""
+	x = (k + 1 < nw) ? words[k + 1] : ""
+	if (sub_ == "branch" || sub_ == "tag") {
+		# A name after --list, -l or a filter is a pattern, not a new branch or tag.
+		listing = 0
+		for (j = k + 1; j < nw; j++) if (words[j] ~ /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at)$/) listing = 1
+		for (j = k + 1; j < nw; j++) {
+			x = words[j]
+			if ((!isopt(x) && !listing) || x ~ /^-(d|D|m|M|c|C|f|u)$/ || (sub_ == "tag" && x ~ /^-(a|s|e|F)$/) || x ~ /^--(delete|move|copy|force|set-upstream|unset-upstream|edit|track|no-track|annotate|sign|message|file)/) return "git " sub_ " " x
+		}
+		return ""
+	}
+	if (sub_ == "remote" && (x == "" || x == "-v" || x == "--verbose" || x == "show" || x == "get-url")) return ""
+	if ((sub_ == "worktree" || sub_ == "stash") && x == "list") return ""
+	if (sub_ == "stash" && x == "show") return ""
+	if (sub_ == "config") {
+		for (j = k + 1; j < nw; j++) if (words[j] ~ /^(--get|--get-all|--get-regexp|--list|-l)$/) return ""
+	}
+	return "git " sub_
+}
+function cut_(   why) { word(); why = part(); nw = 0; if (why != "") { print why; done = 1 } }
+BEGIN {
+	plain = " ls cat head tail wc grep egrep fgrep pwd echo printf which type stat du df date whoami uname true false test [ basename dirname realpath readlink cut tr jq nl diff cmp comm column cd "
+}
+{ s = s (NR > 1 ? "\n" : "") $0 }
+END {
+	if (argv) {
+		nw = split(s, list, "\001")
+		for (k = 1; k <= nw; k++) words[k - 1] = list[k]
+		why = part()
+		print (why == "" ? "ok" : why)
+		exit
+	}
+	n = length(s); q = ""; w = ""; inword = 0; nw = 0; done = 0
+	for (i = 1; i <= n && !done; i++) {
+		c = substr(s, i, 1)
+		if (q == "\047") { if (c == "\047") q = ""; else w = w c; continue }
+		if (q == "\"") {
+			if (c == "\\") { i++; w = w substr(s, i, 1); continue }
+			if (c == "\"") { q = ""; continue }
+			if (c == "`" || (c == "$" && substr(s, i + 1, 1) == "(")) { print "a command substitution"; exit }
+			w = w c; continue
+		}
+		if (c == "\\") { i++; w = w substr(s, i, 1); inword = 1; continue }
+		if (c == "$" && (substr(s, i + 1, 1) == "\047" || substr(s, i + 1, 1) == "\"")) { print "a dollar quote"; exit }
+		if (c == "\047" || c == "\"") { q = c; inword = 1; continue }
+		if (c == "`" || (c == "$" && substr(s, i + 1, 1) == "(")) { print "a command substitution"; exit }
+		if ((c == "<" || c == ">") && substr(s, i + 1, 1) == "(") { print "a process substitution"; exit }
+		if (c == ">") {
+			if (substr(s, i + 1, 1) == "&" && substr(s, i + 2, 1) ~ /[0-9-]/) { i += 2; continue }
+			j = i + 1
+			if (substr(s, j, 1) == ">" || substr(s, j, 1) == "|") j++
+			while (substr(s, j, 1) == " " || substr(s, j, 1) == "\t") j++
+			if (substr(s, j, 9) == "/dev/null" && (j + 9 > n || substr(s, j + 9, 1) ~ /[ \t;&|)\n]/)) { i = j + 8; continue }
+			print "a redirect into a file"; exit
+		}
+		if (c == " " || c == "\t") { word(); continue }
+		if (c == ";" || c == "|" || c == "&" || c == "\n" || c == "(" || c == ")" || c == "{" || c == "}") { cut_(); continue }
+		w = w c; inword = 1
+	}
+	if (done) exit
+	if (q != "") { print "an unclosed quote"; exit }
+	cut_()
+	if (!done) print "ok"
+}
+'
 
 limit=16777216
 input=$(head -c $((limit + 1)))
@@ -452,14 +715,73 @@ if [ -z "$command" ] && [ "$kind" = copilot ]; then
 	# toolArgs can arrive as a JSON string.
 	command=$(get toolArgs | plutil -extract command raw -o - - 2>/dev/null)
 fi
+# Codex's long-running shell names its command `cmd`.
+if [ -z "$command" ] && [ "$kind" = codex ]; then
+	command_key=tool_input.cmd
+	command=$(get $command_key)
+fi
 if [ -z "$tool" ]; then
 	# plutil refuses some valid JSON (deep nesting, \u0000, lone surrogates). Tool names have no escapes, so read
 	# the name from the text; the command can't be trusted then, so any CLI rule refuses a call that has one.
 	tool=$(printf '%s' "$input" | sed -n "s/.*\"$tool_key\"[[:space:]]*:[[:space:]]*\"\\([A-Za-z0-9_.:-]*\\)\".*/\\1/p" | head -n 1)
 	[ -n "$tool" ] || deny ""
+	case $input in *'"command"'* | *'"cmd"'*) [ -n "$lead" ] && deny "a command Coral couldn't read" lead ;; esac
 	case $input in *'"command"'*) printf '%s\n' "$rules" | grep -Eq '^(cli|secret) ' && deny "" ;; esac
 fi
 tool=$(printf '%s' "$tool" | tr 'A-Z' 'a-z')
+
+# A lead changes no file. Only listed tools go on (the MS2 audit): Coral's own, tools that read, another server's
+# actions named for reading, and a shell command once `reads` finds it only reads. Everything else is refused.
+if [ -n "$lead" ]; then
+	case $tool in
+	mcp__coral-terminal__*) ;;
+	mcp__*)
+		case ${tool##*__} in
+		get_* | list_* | search_* | read_* | fetch_* | view_* | find_* | describe_* | show_*) ;;
+		*) deny "$tool" lead ;;
+		esac
+		;;
+	read | grep | glob | ls | webfetch | websearch | web_search | todowrite | todoread | update_plan | task | agent | \
+		toolsearch | skill | askuserquestion | exitplanmode | enterplanmode | view | view_image | bashoutput | killshell | \
+		list_mcp_resources | list_mcp_resource_templates | read_mcp_resource | bash | shell | local_shell | exec_command | \
+		unified_exec | container.exec) ;;
+	*) deny "$tool" lead ;;
+	esac
+	if [ -z "$command" ]; then
+		case $tool in bash | shell | local_shell | exec_command | unified_exec | container.exec)
+			deny "a command Coral couldn't read" lead ;;
+		esac
+	elif [ "$(printf '%s' "$input" | plutil -type "$command_key" - 2>/dev/null)" = array ]; then
+		# An argument list runs as it is, no shell: a shell's -c script is read as shell text, any other list word by
+		# word, never joined into text.
+		count=$(printf '%s' "$input" | plutil -extract "$command_key" raw -o - - 2>/dev/null)
+		case $count in '' | *[!0-9]*) deny "a command Coral couldn't read" lead ;; esac
+		[ "$count" -ge 1 ] && [ "$count" -le 256 ] || deny "a command Coral couldn't read" lead
+		soh=$(printf '\001')
+		list=
+		i=0
+		while [ "$i" -lt "$count" ]; do
+			[ "$(printf '%s' "$input" | plutil -type "$command_key.$i" - 2>/dev/null)" = string ] || deny "a command Coral couldn't read" lead
+			word=$(printf '%s' "$input" | plutil -extract "$command_key.$i" raw -o - - 2>/dev/null)
+			case $word in *"$soh"*) deny "a command Coral couldn't read" lead ;; esac
+			[ "$i" = 0 ] && first=$word
+			[ "$i" = 1 ] && flag=$word
+			[ "$i" = 2 ] && script=$word
+			list=$list${list:+$soh}$word
+			i=$((i + 1))
+		done
+		case ${first##*/}:${flag-}:$count in
+		bash:-c:3 | bash:-lc:3 | sh:-c:3 | zsh:-c:3 | zsh:-lc:3) why=$(printf '%s' "$script" | awk "$reads") ;;
+		*) why=$(printf '%s' "$list" | awk -v argv=1 "$reads") ;;
+		esac
+		[ -n "$why" ] || why="a command Coral couldn't read"
+		[ "$why" = ok ] || deny "$why" lead
+	else
+		why=$(printf '%s' "$command" | awk "$reads")
+		[ -n "$why" ] || why="a command Coral couldn't read"
+		[ "$why" = ok ] || deny "$why" lead
+	fi
+fi
 
 kept=
 while read -r verb value label; do

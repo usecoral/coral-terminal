@@ -670,7 +670,18 @@ struct WorkspaceView: View {
         // No block of the open tab on screen (P8.11): the composer opens over the window's middle.
         let canvas = columns[.canvas] ?? CGRect(origin: .zero, size: size).insetBy(dx: size.width / 6, dy: size.height / 6)
         let covered = columns.canvasAndInspector ?? canvas
-        return QuickComposer(actions: actions, ui: ui, menus: menus, starter: starter, canvas: canvas, covered: covered)
+        return ZStack {
+            QuickComposer(actions: actions, ui: ui, menus: menus, starter: starter, canvas: canvas, covered: covered)
+            // MS3.5: a mission's plan in the reading pane, over this window when it holds the lead.
+            missionPlan
+        }
+    }
+
+    @ViewBuilder
+    private var missionPlan: some View {
+        #if MISSIONS
+        MissionPlanLayer(tabs: Set(model.tabs.map(\.id)))
+        #endif
     }
 
     /// The first run (`OnboardingFlow`) while it shows, and the trust layer over it: an ask or a consent card that
@@ -721,13 +732,15 @@ struct WorkspaceView: View {
             TopMenuCard(menu: menu, actions: actions, ui: ui, maxHeight: place.maxHeight)
                 .environment(\.tipInOverlay, true)
                 .fixedSize(horizontal: false, vertical: true)
-                // A card that rises keeps its bottom edge where its button is, whatever its rows come to.
-                .frame(height: place.rises ? max(place.y, 0) : nil, alignment: .bottom)
-                .offset(x: place.x, y: place.rises ? 0 : place.y)
+                // On the card itself, before it is moved to its button: the scale's corner is the card's own, not
+                // the window's leading edge, so the card grows out of its button instead of sliding in from the left.
                 .transition(reduceMotion ? .opacity : .opacity
                     .combined(with: .scale(scale: 0.97, anchor: corner))
                     .combined(with: .offset(x: place.beside ? (place.leads ? -4 : 4) : 0,
                                             y: place.beside ? 0 : place.rises ? 4 : -4)))
+                // A card that rises keeps its bottom edge where its button is, whatever its rows come to.
+                .frame(height: place.rises ? max(place.y, 0) : nil, alignment: .bottom)
+                .offset(x: place.x, y: place.rises ? 0 : place.y)
                 .id(menu)
         }
     }

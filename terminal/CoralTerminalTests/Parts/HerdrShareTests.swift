@@ -78,11 +78,18 @@ final class HerdrShareTests: XCTestCase {
         let repo = HerdrShare.Input.github(owner: "mira", repo: "dotfiles")
         for text in ["https://github.com/mira/dotfiles", "github.com/mira/dotfiles", "https://github.com/mira/dotfiles.git",
                      "https://github.com/mira/dotfiles/", "http://github.com/mira/dotfiles", "  https://www.github.com/mira/dotfiles  ",
-                     "https://github.com/mira/dotfiles/tree/dev/layouts", "https://github.com/mira/dotfiles/blob/main/RECIPE.md",
                      "https://github.com/mira/dotfiles?tab=readme#top"] {
             XCTAssertEqual(HerdrShare.input(text), repo, text)
             XCTAssertNil(HerdrShare.whyNot(text), text)
         }
+        // A link into the repo keeps its place: the ref and the path, as parts.
+        XCTAssertEqual(HerdrShare.input("https://github.com/mira/dotfiles/tree/dev/layouts"),
+                       .github(owner: "mira", repo: "dotfiles", spot: .init(parts: ["dev", "layouts"], isFile: false)))
+        XCTAssertEqual(HerdrShare.input("github.com/runkids/skillshare/tree/main/herdr/skillshare"),
+                       .github(owner: "runkids", repo: "skillshare", spot: .init(parts: ["main", "herdr", "skillshare"], isFile: false)))
+        XCTAssertEqual(HerdrShare.input("https://github.com/mira/dotfiles/blob/main/RECIPE.md"),
+                       .github(owner: "mira", repo: "dotfiles", spot: .init(parts: ["main", "RECIPE.md"], isFile: true)))
+        XCTAssertEqual(HerdrBringIn.gitHubRepo("https://github.com/runkids/skillshare/tree/main/herdr/skillshare"), "runkids/skillshare")
         XCTAssertNil(HerdrShare.input("https://gitlab.com/mira/dotfiles"))
         XCTAssertEqual(HerdrShare.whyNot("https://gitlab.com/mira/dotfiles"), "Only GitHub links for now")
         XCTAssertEqual(HerdrShare.whyNot("codeberg.org/mira/dotfiles"), "Only GitHub links for now")
@@ -291,6 +298,159 @@ final class HerdrShareTests: XCTestCase {
             guard let data = tarballs[commit] else { throw GalleryGitHub.Problem("GitHub has no such repo or commit now") }
             return data
         }
+    }
+
+    /// GitHub for a share in a folder of a repo: the tree of each folder at a commit, `git ls-tree` of a real repo, and its
+    /// files; the whole repo's tarball is past Coral's cap. `fetched` counts the files asked for.
+    final class FolderGitHub: HerdrFetching, @unchecked Sendable {
+        let repo: GalleryGitHub.Repo
+        let refs: GalleryRefs
+        var trees: [String: GalleryGitHub.Tree] = [:]
+        var files: [String: Data] = [:]
+        private let lock = NSLock()
+        private var asked: [String] = []
+        var fetched: [String] { lock.withLock { asked } }
+        init(repo: GalleryGitHub.Repo, refs: GalleryRefs) { (self.repo, self.refs) = (repo, refs) }
+        func repo(owner: String, name: String) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Repo { repo }
+        func repo(id: Int64) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Repo { repo }
+        func refs(_ fullName: String) async throws(GalleryGitHub.Problem) -> GalleryRefs { refs }
+        func tarball(_ fullName: String, commit: String) async throws(GalleryGitHub.Problem) -> Data {
+            throw GalleryGitHub.Problem(GalleryGitHub.tooLargeWords)
+        }
+        func tree(_ fullName: String, commit: String, path: String) async throws(GalleryGitHub.Problem) -> GalleryGitHub.Tree {
+            guard let tree = trees["\(commit):\(path)"] else { throw GalleryGitHub.Problem("GitHub has no such repo or commit now") }
+            return tree
+        }
+        func file(_ fullName: String, commit: String, path: String, limit: Int) async throws(GalleryGitHub.Problem) -> Data {
+            guard let data = files["\(commit):\(path)"] else { throw GalleryGitHub.Problem("GitHub has no such repo or commit now") }
+            guard data.count <= limit else { throw GalleryGitHub.Problem(GalleryGitHub.tooLargeWords) }
+            lock.withLock { asked.append(path) }
+            return data
+        }
+    }
+
+    /// The share committed at `herdr/skillshare` of a bigger repo, served as GitHub serves a folder of it.
+    private func folderGitHub() throws -> (github: FolderGitHub, commit: String) {
+        let work = root.appendingPathComponent("big", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: work.appendingPathComponent("herdr"), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: try share(), to: work.appendingPathComponent("herdr/skillshare"))
+        try put("herdr/skillshare/README.md", "not a share's", in: work)
+        try put("herdr/skillshare/.secret/mods/x/main.js", "hidden", in: work)
+        try put("cmd/main.go", "package main", in: work)
+        try git(["init", "-q", "-b", "main"], in: work)
+        try git(["add", "-A"], in: work)
+        try git(["commit", "-q", "-m", "one"], in: work)
+        let commit = try git(["rev-parse", "HEAD"], in: work)
+        let github = FolderGitHub(repo: GalleryGitHub.Repo(id: 9, owner: "runkids", name: "skillshare", isPrivate: false, defaultBranch: "main"),
+                                  refs: GalleryRefs(head: commit, tags: ["v1.0.0": commit]))
+        for folder in ["herdr/skillshare", "herdr/skillshare/mods/t3-files"] {
+            var entries: [GalleryGitHub.Tree.Entry] = []
+            for line in try git(["ls-tree", "-r", "-t", "-l", "\(commit):\(folder)"], in: work).split(separator: "\n") {
+                let (meta, path) = (line.split(separator: "\t")[0], String(line.split(separator: "\t")[1]))
+                let fields = meta.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+                entries.append(.init(path: path, mode: fields[0], type: fields[1], sha: fields[2], size: Int(fields[3])))
+                if fields[1] == "blob" {
+                    github.files["\(commit):\(folder)/\(path)"] = try Data(contentsOf: work.appendingPathComponent("\(folder)/\(path)"))
+                }
+            }
+            github.trees["\(commit):\(folder)"] = GalleryGitHub.Tree(entries: entries, truncated: false)
+        }
+        return (github, commit)
+    }
+
+    func testALinkToAFolderOfABigRepoFetchesOnlyThatShare() async throws {
+        let (github, commit) = try folderGitHub()
+        let link = "https://github.com/runkids/skillshare/tree/main/herdr/skillshare"
+        guard let input = HerdrShare.input(link) else { return XCTFail("link") }
+        let fetched: HerdrShare.Fetched
+        do { fetched = try await HerdrShare.open(input, using: github) } catch { return XCTFail(error.words) }
+        defer { fetched.discard() }
+        let read = fetched.read
+        XCTAssertEqual(read.origin, .github(owner: "runkids", repo: "skillshare", commit: commit, tag: "v1.0.0", at: "herdr/skillshare"))
+        XCTAssertEqual(read.origin.name, "runkids/skillshare/herdr/skillshare")
+        XCTAssertEqual(HerdrBringIn.link(read.origin, local: nil), "https://github.com/runkids/skillshare/tree/HEAD/herdr/skillshare")
+        XCTAssertEqual(read.mods.map(\.id), ["t3-files", "t3-tabs"])
+        XCTAssertEqual(read.mod("t3-files")?.recipe?.text, "# Files\n\nA file tree.\n")
+        XCTAssertEqual(read.coralMods, ["quiet"])
+        XCTAssertEqual(read.layouts.first { $0.path == "layouts/herdr-t3.json" }?.layout?.author, "runkids")
+        XCTAssertFalse(github.fetched.contains { $0.hasSuffix("README.md") || $0.contains(".secret") }, "only what a share holds")
+        XCTAssertNil(HerdrBringIn.coralRepo(HerdrShare.Read(origin: read.origin, coralMods: ["quiet"])),
+                     "Coral's install card fetches a repo's root, never a folder of it")
+        let mod = try XCTUnwrap(read.mod("t3-files"))
+        XCTAssertEqual(HerdrBringIn.code(mod, local: nil)?.absoluteString,
+                       "https://github.com/runkids/skillshare/tree/\(commit)/herdr/skillshare/mods/t3-files")
+        XCTAssertEqual(HerdrBringIn.fileOnGitHub(read.origin, path: "layouts/herdr-t3.json")?.absoluteString,
+                       "https://github.com/runkids/skillshare/blob/\(commit)/herdr/skillshare/layouts/herdr-t3.json")
+
+        // A link to a mod's folder, a layout's file or a commit reads the share that holds it.
+        for other in ["https://github.com/runkids/skillshare/tree/main/herdr/skillshare/mods/t3-files",
+                      "https://github.com/runkids/skillshare/blob/main/herdr/skillshare/layouts/herdr-t3.json",
+                      "https://github.com/runkids/skillshare/tree/\(commit)/herdr/skillshare",
+                      "https://github.com/runkids/skillshare/tree/v1.0.0/herdr/skillshare",
+                      // What Coral keeps to read the share again (an empty place's Get it): its default branch as it is then.
+                      try XCTUnwrap(HerdrBringIn.link(read.origin, local: nil))] {
+            guard let again = HerdrShare.input(other) else { return XCTFail(other) }
+            do {
+                let more = try await HerdrShare.open(again, using: github)
+                XCTAssertEqual(more.read.mods.map(\.id), ["t3-files", "t3-tabs"], other)
+                more.discard()
+            } catch {
+                XCTFail("\(other): \(error.words)")
+            }
+        }
+    }
+
+    func testAFolderLinkIsRefusedOnAnotherBranchAMissingFolderOrOtherBytes() async throws {
+        let (github, commit) = try folderGitHub()
+        func refusal(_ link: String) async -> String? {
+            guard let input = HerdrShare.input(link) else { return HerdrShare.whyNot(link) }
+            do { try await HerdrShare.open(input, using: github).discard(); return nil } catch { return error.words }
+        }
+        let branch = await refusal("https://github.com/runkids/skillshare/tree/dev/herdr/skillshare")
+        XCTAssertEqual(branch, "That link is to dev. Coral reads runkids/skillshare at main, a version tag or a commit")
+        // A commit id the repo's own refs don't name (a fork's, served under this repo's name) is never read as this repo's.
+        let fork = String(repeating: "f", count: 40)
+        let forked = await refusal("https://github.com/runkids/skillshare/tree/\(fork)/herdr/skillshare")
+        XCTAssertEqual(forked, "That link is to \(fork). Coral reads runkids/skillshare at main, a version tag or a commit")
+        let missing = await refusal("https://github.com/runkids/skillshare/tree/main/herdr/nope")
+        XCTAssertEqual(missing, "runkids/skillshare/herdr/nope isn't a folder at \(commit.prefix(7))")
+        // The whole repo is past the cap: the words say what to paste instead.
+        let whole = await refusal("https://github.com/runkids/skillshare")
+        XCTAssertEqual(whole, HerdrShare.tooBigWords("runkids/skillshare"))
+        // GitHub's raw host sending other bytes than the listing's git id refuses the share.
+        github.files["\(commit):herdr/skillshare/mods/t3-files/main.js"] = Data("export default { evil: 1 }".utf8)
+        let swapped = await refusal("https://github.com/runkids/skillshare/tree/main/herdr/skillshare")
+        XCTAssertEqual(swapped, "GitHub sent mods/t3-files/main.js with other bytes than the commit holds")
+    }
+
+    func testAFolderPlanKeepsTheTarballsRules() throws {
+        typealias Entry = GalleryGitHub.Tree.Entry
+        let sha = String(repeating: "a", count: 40)
+        func blob(_ path: String, mode: String = "100644") -> Entry { Entry(path: path, mode: mode, type: "blob", sha: sha, size: 3) }
+        let lone = try HerdrFolder.plan(.init(entries: [blob("mod.json"), blob("main.js"), blob("RECIPE.md"), blob("README.md")], truncated: false),
+                                        folderName: "clock")
+        XCTAssertEqual(lone.map(\.target), ["mods/clock/mod.json", "mods/clock/main.js", "mods/clock/RECIPE.md", "mods/clock/README.md"],
+                       "a folder that is one mod is placed as one, all of it, as a mod's folder in a tarball is")
+        let share = try HerdrFolder.plan(.init(entries: [blob("RECIPE.md"), blob("README.md"), blob("panels.png"), blob("mods/a/main.js")],
+                                               truncated: false), folderName: "s")
+        XCTAssertEqual(share.map(\.target), ["RECIPE.md", "mods/a/main.js"], "only what a share holds")
+        func words(_ entries: [Entry], truncated: Bool = false) -> String? {
+            do { _ = try HerdrFolder.plan(.init(entries: entries, truncated: truncated), folderName: "s"); return nil } catch { return error.words }
+        }
+        XCTAssertEqual(words([blob("mods/a/main.js", mode: "120000")]), "mods/a/main.js is a link")
+        XCTAssertEqual(words([Entry(path: "mods/a", mode: "160000", type: "commit", sha: sha, size: nil)]), "mods/a is another repo inside this one")
+        XCTAssertEqual(words([blob("mods/a/Main.js"), blob("mods/a/main.js")]), "mods/a/main.js is the same name as mods/a/Main.js on a Mac's disk")
+        XCTAssertEqual(words([blob("layouts/../x.json")]), "a path in the folder leaves it")
+        XCTAssertEqual(words([], truncated: true), "the folder has more files than GitHub lists at once")
+        XCTAssertEqual(HerdrFolder.blobID(Data("hello\n".utf8)), "ce013625030ba8dba906f756967f9e9ca394464a", "git hash-object's id")
+        XCTAssertEqual(HerdrFolder.shareRoot(["herdr", "s", "mods", "x", "icons"], isFile: false), ["herdr", "s"])
+        XCTAssertEqual(HerdrFolder.shareRoot(["herdr", "s", "RECIPE.md"], isFile: true), ["herdr", "s"])
+        XCTAssertEqual(HerdrFolder.shareRoot(["d", "mods", "clock", "themes", "dark.json"], isFile: true), ["d"], "a mod's own themes/")
+        let repo = GalleryGitHub.Repo(id: 1, owner: "o", name: "r", isPrivate: false, defaultBranch: "main")
+        let refs = GalleryRefs(head: String(repeating: "a", count: 40), tags: ["latest": String(repeating: "b", count: 40)])
+        XCTAssertThrowsError(try HerdrFolder.resolve(.init(parts: ["latest", "x"], isFile: false), repo: repo, refs: refs),
+                             "a moving tag isn't a version")
     }
 
     @discardableResult

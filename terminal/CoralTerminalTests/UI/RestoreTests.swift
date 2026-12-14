@@ -111,6 +111,23 @@ final class RestoreTests: XCTestCase {
 
     // MARK: Loading
 
+    /// MS0.2: an app restart while a started agent's session lives on keeps it in its lead's tree; a typed agent's
+    /// tab keys on its session as before.
+    func testAStartedAgentStillRunningKeepsItsLeadsRun() throws {
+        var rows = rows()
+        rows.panes.append(PaneRecord(id: "a1", tabID: "a1", position: 0, cwd: nil, hostSession: alive.uuidString))
+        rows.tabs[1].startedBy = "lead"
+        rows.tabs[1].startedRun = "41b13e0c743d"
+        let restored = WorkspaceStore.restore(rows, alive: [alive], now: t0)
+        let child = try XCTUnwrap(restored.snapshot.tabs.first { $0.id == "a1" })
+        XCTAssertEqual(child.startedRun, "41b13e0c743d")
+        XCTAssertEqual(restored.launches["a1"]?.resumeKey, "41b13e0c743d")
+        XCTAssertTrue(AgentTrees.runHolds(child, runKey: restored.launches["a1"]?.resumeKey))
+        rows.tabs[1].startedBy = nil
+        rows.tabs[1].startedRun = nil
+        XCTAssertEqual(WorkspaceStore.restore(rows, alive: [alive], now: t0).launches["a1"]?.resumeKey, "s-a1")
+    }
+
     func testAnOfferedAgentWaitsAsAnAgentWithItsState() throws {
         var rows = rows()
         rows.tabs[1].modelID = "opus"

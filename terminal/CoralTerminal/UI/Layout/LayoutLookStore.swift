@@ -39,9 +39,17 @@ final class LookThemes {
 
     func look() { looks += 1 }
 
-    /// The theme called `name`, or nil when its file isn't there or isn't one. A file is read once and again only when
-    /// it changed. Reading writes nothing: why a theme isn't shown is said by `say`, for a layout in use.
-    func theme(_ name: String, in folder: ConfigFolder) -> LookTheme? {
+    /// The theme called `name`: the person's file of that name, else the gallery's theme of that slug
+    /// (`BundledThemes`), else nil. Files are read only where `files` (a build that places views, as layouts are); the
+    /// gallery's need none. A file is read once and again only when it changed. Reading writes nothing: why a theme
+    /// isn't shown is said by `say`, for a layout in use.
+    func theme(_ name: String, in folder: ConfigFolder, files: Bool = PartsRunnerClient.isAvailable) -> LookTheme? {
+        guard files else { return BundledThemes.theme(name)?.theme }
+        return file(name, in: folder) ?? BundledThemes.theme(name)?.theme
+    }
+
+    /// `themes/<name>.json` as a theme, or nil when it isn't there or isn't one.
+    private func file(_ name: String, in folder: ConfigFolder) -> LookTheme? {
         let key = Key(folder: folder.url.path, name: name)
         if let known = read[key], known.looks == looks { return known.theme }
         let stamp = PartFiles.themeStamp(name, in: folder)
@@ -63,7 +71,7 @@ final class LookThemes {
             } catch {
                 problem = error.words
             }
-        } else if problem == nil {
+        } else if problem == nil, BundledThemes.theme(name) == nil {
             problem = "a layout names the theme \"\(name)\" and there is no themes/\(name).json"
                 + (Self.herdrs.contains(name) ? " (\(name) is one of herdr's own four: bring its colors as a file)" : "")
         }

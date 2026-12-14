@@ -102,6 +102,11 @@ for word in CoralTerminalAnswerAsks CoralTerminalSmokeWindows CoralTerminalGateB
     fi
 done
 
+# Missions (missions-plan.md MS0.3) ships only once project.yml's Release has MISSIONS (MS12).
+step "Checking Missions is in the build only if Release turns it on"
+"$terminal/scripts/missions-check.sh" "$archive/Products/Applications/$app_name.app" \
+    || fail "Missions doesn't match project.yml's Release flags (above)."
+
 # Xcode's signed-in account signs with the cloud-managed Developer ID certificate and uploads to Apple's notary
 # service in one step, as for Coral.
 step "Exporting for Developer ID and submitting for notarization"

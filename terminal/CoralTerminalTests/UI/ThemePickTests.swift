@@ -88,12 +88,14 @@ final class ThemePickTests: XCTestCase {
         XCTAssertNil(themes.shown(for: plain, fonts: true, in: folder, picked: .some(.one("gone"))))
 
         let entries = themes.entries(in: folder, files: true)
-        XCTAssertEqual(entries.map(\.title), ["Coral", "Black", "dusk", "sand"])
-        XCTAssertEqual(entries.map(\.sides), ["Light and Dark", "Light and Dark", "Dark only", "Light only"])
-        XCTAssertEqual(entries[2].pick, .one("dusk"))
+        let featured = BundledThemes.featured.map(\.title)
+        XCTAssertEqual(entries.map(\.title), ["Coral", "Black"] + featured + ["dusk", "sand"])
+        XCTAssertEqual(entries.suffix(2).map(\.sides), ["Dark only", "Light only"])
+        XCTAssertEqual(entries[0...1].map(\.sides), ["Light and Dark", "Light and Dark"])
+        XCTAssertEqual(entries[2 + featured.count].pick, .one("dusk"))
         XCTAssertNil(entries[0].pick)
-        // Files are listed only in a build that places views; Coral's own always.
-        XCTAssertEqual(themes.entries(in: folder, files: false).map(\.title), ["Coral", "Black"])
+        // Files are listed only in a build that places views; Coral's own and the gallery's always.
+        XCTAssertEqual(themes.entries(in: folder, files: false).map(\.title), ["Coral", "Black"] + featured)
         // A file that takes one of Coral's names isn't listed: Coral's own wins.
         try writeTheme("black", background: "#202020")
         XCTAssertEqual(themes.entries(in: folder, files: true).filter { $0.title == "Black" }.count, 1)

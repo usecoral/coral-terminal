@@ -41,7 +41,8 @@ final class PermissionLaunchTests: XCTestCase {
     func testClaudeSettingsFileRunsTheGuard() {
         let settings = guardFiles.files.first { $0.path == "claude-settings.json" }?.contents
         XCTAssertEqual(settings, #"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"/bin/sh '"#
-            + folder + #"/guard.sh' claude","timeout":30}]}]}}"#)
+            + folder + #"/guard.sh' claude","timeout":30}]}],"SessionStart":[{"hooks":[{"type":"command","command":"/bin/sh '"#
+            + folder + #"/guard.sh' claude brief","timeout":10}]}]}}"#)
         let hooks = guardFiles.files.first { $0.path == "copilot/hooks.json" }?.contents
         XCTAssertEqual(hooks, #"{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"/bin/sh '"#
             + folder + #"/guard.sh' copilot","timeoutSec":30}]}}"#)

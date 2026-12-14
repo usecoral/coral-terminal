@@ -216,10 +216,29 @@ final class StartedRowsTests: XCTestCase {
         XCTAssertEqual(ask.only, "Only Claude 4")
         XCTAssertEqual(ask.all, "Stop all 3")
         XCTAssertEqual(ask.tree, ["c8", "c9"])
-        XCTAssertEqual(StartedRows.stopAsk(lead: tabs[0], tabs: tabs, closing: true)?.title,
-                       "Close Claude 4 and stop the 2 it started?")
+        XCTAssertFalse(ask.allIsDefault)
         // Nothing it started still works: no sheet.
         XCTAssertNil(StartedRows.stopAsk(lead: tabs[0], tabs: Array(tabs.prefix(2)), closing: false))
+    }
+
+    func testCloseSheetCoversTheWholeOpenTree() throws {
+        let tabs = [tab("L", name: "Claude 4"),
+                    tab("c7", by: "L", status: .done, title: "Review: security"),
+                    tab("c8", by: "L", title: "Run e2e on Linux"),
+                    tab("g1", by: "c7", status: .done, title: "Lint")]
+        let busy = try XCTUnwrap(StartedRows.stopAsk(lead: tabs[0], tabs: tabs, closing: true))
+        XCTAssertEqual(busy.title, "Close Claude 4 and the 3 it started?")
+        XCTAssertEqual(busy.message, "Run e2e on Linux is still working. Closing stops it.")
+        XCTAssertEqual(busy.all, "Close all 4")
+        XCTAssertEqual(busy.tree, ["c7", "g1", "c8"])
+        XCTAssertFalse(busy.allIsDefault)
+        // All done: it still asks, and closing them all is the default.
+        let done = try XCTUnwrap(StartedRows.stopAsk(lead: tabs[0], tabs: [tabs[0], tabs[1], tabs[3]], closing: true))
+        XCTAssertEqual(done.message, "All 2 are done.")
+        XCTAssertEqual(done.tree, ["c7", "g1"])
+        XCTAssertTrue(done.allIsDefault)
+        // Nothing it started is open: no sheet.
+        XCTAssertNil(StartedRows.stopAsk(lead: tabs[0], tabs: [tabs[0]], closing: true))
     }
 
     // MARK: Live insert

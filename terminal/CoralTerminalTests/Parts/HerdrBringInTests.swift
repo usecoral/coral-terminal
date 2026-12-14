@@ -129,6 +129,10 @@ final class HerdrBringInTests: XCTestCase {
         XCTAssertEqual(HerdrBringIn.why(.herdrOwn("tabs")), "herdr's own")
         XCTAssertEqual(HerdrBringIn.why(.notInRepo("nowhere")), "not in this repo")
         XCTAssertEqual(HerdrBringIn.switched("Crew", missing: 2), "Switched to Crew · 2 views not here yet")
+        // None can run: one reason said once, names under it; different reasons, one line each.
+        XCTAssertEqual(HerdrBringIn.cantRunList([("Tabs", "the runner didn't answer"), ("Spaces", "the runner didn't answer")]),
+                       "The runner didn't answer.\n\nTabs, Spaces")
+        XCTAssertEqual(HerdrBringIn.cantRunList([("Tabs", "a"), ("Spaces", "b")]), "Tabs: a.\nSpaces: b.")
         XCTAssertEqual(HerdrBringIn.switched("Crew", missing: 1), "Switched to Crew · 1 view not here yet")
         XCTAssertEqual(HerdrBringIn.switched("Crew", missing: 0), "Switched to Crew")
         XCTAssertEqual(HerdrBringIn.fileOnGitHub(origin, path: "layouts/t3.json")?.absoluteString,
@@ -330,7 +334,17 @@ final class HerdrBringInTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("layouts/t3.json").path),
                        "nothing is copied before Use it")
 
+        // Run is the main button when the share can run what it lacks (2026-12-14): the ring starts there, and ↵
+        // waits for the card to arm as Use it does. Shift-Tab reaches Use without them (Use it, by another name).
+        XCTAssertEqual(LayoutAskSheet.runTitle(card), "Run the 2 it needs\u{2026}")
+        XCTAssertEqual(ui.layoutAskStop, WorkspaceUI.buildAllStop)
+        XCTAssertTrue(ui.layoutAskKey(36, isRepeat: false, shift: false))
+        XCTAssertNotNil(ui.layoutAsk, "↵ in the card's first moment runs nothing")
+        ui.layoutAskKey(48, isRepeat: false, shift: true)
+        XCTAssertNil(ui.layoutAskStop)
+        XCTAssertEqual(ui.layoutAsk?.focus, .use)
         // Use it answers only once armed: never a held ↵'s repeat, never Space, never ↵ in the card's first moment.
+        ui.layoutArm.rearm()
         XCTAssertTrue(ui.layoutAskKey(36, isRepeat: true, shift: false))
         XCTAssertTrue(ui.layoutAskKey(36, isRepeat: false, shift: false))
         XCTAssertFalse(ui.layoutAskKey(49, isRepeat: false, shift: false))
@@ -380,11 +394,13 @@ final class HerdrBringInTests: XCTestCase {
         ui.layoutAskKey(36, isRepeat: false, shift: false)
         XCTAssertNotNil(ui.layoutAsk)
         XCTAssertNil(ui.yoursLayout.chosen)
-        // Tab reaches Show the file, Not now and Use it (and NOT HERE YET's one build button) by keyboard.
+        // Tab reaches Show the file, Not now, Use without them and Run, the footer's last, by keyboard.
         let card = try XCTUnwrap(ui.layoutAsk)
-        XCTAssertEqual(ui.layoutAskStops(card), [WorkspaceUI.buildAllStop, "file", "notNow", "use"])
+        XCTAssertEqual(ui.layoutAskStops(card), ["file", "notNow", "use", WorkspaceUI.buildAllStop])
+        XCTAssertEqual(ui.layoutAskStop, WorkspaceUI.buildAllStop, "the ring starts on Run")
         ui.layoutAskKey(48, isRepeat: false, shift: false)
-        XCTAssertEqual(ui.layoutAskStop, WorkspaceUI.buildAllStop, "from Use it, round to the first stop")
+        XCTAssertEqual(ui.layoutAskStop, "file", "from Run, round to the first stop")
+        ui.layoutAskKey(48, isRepeat: false, shift: true)
         ui.layoutAskKey(48, isRepeat: false, shift: true)
         XCTAssertNil(ui.layoutAskStop)
         XCTAssertEqual(ui.layoutAsk?.focus, .use)
@@ -502,10 +518,10 @@ final class HerdrBringInTests: XCTestCase {
         try XCTUnwrap(ui.herdrAsk).next()
         await waitUntil("the layout card") { ui.layoutAsk != nil }
         let card = try XCTUnwrap(ui.layoutAsk)
-        XCTAssertEqual(ui.layoutAskStops(card), [WorkspaceUI.buildAllStop, "file", "notNow", "use"], "one stop, not one per row")
+        XCTAssertEqual(ui.layoutAskStops(card), ["file", "notNow", "use", WorkspaceUI.buildAllStop], "one stop, not one per row")
         // S6: with the share's code there, the button is Run: Coral reads them first (D18.2a), and Not now comes back.
-        ui.layoutAskKey(48, isRepeat: false, shift: false)
         XCTAssertEqual(ui.layoutAskStop, WorkspaceUI.buildAllStop)
+        ui.layoutArm.armNow()
         ui.layoutAskKey(36, isRepeat: false, shift: false)
         XCTAssertNil(ui.layoutAsk)
         let reading = try XCTUnwrap(ui.herdrAsk)
@@ -559,7 +575,7 @@ final class HerdrBringInTests: XCTestCase {
         onlyOwn.cantRun["t3-files"] = "it didn't draw in Coral"
         var ownCard = card
         ownCard.source = .herdr(onlyOwn)
-        XCTAssertEqual(ui.layoutAskStops(ownCard), [WorkspaceUI.buildAllStop, "file", "notNow", "use"])
+        XCTAssertEqual(ui.layoutAskStops(ownCard), ["file", "notNow", "use", WorkspaceUI.buildAllStop])
         ui.runAllFromLayoutAsk()
         let ask = try XCTUnwrap(ui.herdrAsk)
         guard case .reading(let title, _) = ask.phase else { return XCTFail("\(ask.phase)") }
@@ -569,7 +585,8 @@ final class HerdrBringInTests: XCTestCase {
         // The sample share's Files draws nothing either, so neither runs: the sheet says why for each.
         await waitUntil("why they can't run") { if case .refused = ask.phase { true } else { false } }
         guard case .refused(_, let words) = ask.phase else { return XCTFail("\(ask.phase)") }
-        XCTAssertTrue(words.contains("\u{201C}tabs\u{201D} can't run in Coral: herdr's own mods can't be fetched"), words)
+        XCTAssertTrue(words.contains("tabs: herdr's own mods can't be fetched"), words)
+        XCTAssertEqual(words.split(separator: "\n").count, 2, "one line for each mod: \(words)")
         ask.cancel()
         await waitUntil("back to the layout card") { ui.layoutAsk != nil }
         guard case .herdr(let after)? = ui.layoutAsk?.source else { return XCTFail() }

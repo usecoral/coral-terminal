@@ -200,19 +200,23 @@ struct ChatTranscript: View {
         let working = tab.status == .working
         let starting = session.agentStarting
         let live = working ? Self.liveSteps(items) : nil
+        let cards = MissionPlacement(tab: tab, items: items, hasOlder: session.hasOlder)
         VStack(alignment: .leading, spacing: 16) {
             if session.hasOlder {
                 ShowEarlier(loading: session.loadingOlder) { session.loadOlder() }
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
             }
+            cards.view(.top)
             ForEach(items) { item in
                 ChatEntryView(item: item, live: item.id == live)
                     .id(item.id)
                     // The start task and the file's copy of it look the same: one swaps for the other in place.
                     .transition(item.id == ChatSession.startTaskID || item.id == session.startTaskTakenBy
                         ? .identity : .opacity)
+                cards.view(.after(item.id))
             }
+            cards.view(.end)
             // Right under the newest message, where the eye is: "Thinking" from the send until the agent writes.
             if working || session.awaiting || starting {
                 NowLine(now: working ? session.now : nil, starting: starting ? Self.startingLine(tab) : nil)
@@ -314,5 +318,52 @@ struct ChatEmpty: View {
         return ChatLive.kinds.contains(tab.kind)
             ? "Its messages show here once it starts."
             : "Chat for \(tab.kind.displayName) comes in a later build."
+    }
+}
+
+/// MS3.1: the lead's mission cards, each after the chat entry of the turn that proposed it. Nothing without Missions.
+@MainActor
+struct MissionPlacement {
+    #if MISSIONS
+    private var placed: [MissionLiveContent.Place: [MissionLiveContent]] = [:]
+    private var keyed: String?
+    private var leadName: String?
+    #endif
+
+    init(tab: TabItem, items: [ChatItem], hasOlder: Bool) {
+        #if MISSIONS
+        guard Missions.isOn else { return }
+        let cards = MissionCards.shared.cards(lead: tab.id)
+        guard !cards.isEmpty else { return }
+        leadName = tab.agentName
+        let entries = items.map { (id: $0.id, at: $0.entry.at) }
+        for card in cards {
+            guard let place = MissionLiveContent.place(created: card.created, entries: entries, hasOlder: hasOlder) else { continue }
+            placed[place, default: []].append(card)
+        }
+        keyed = cards.last { $0.canStop }?.id
+        #endif
+    }
+
+    @ViewBuilder
+    func view(_ place: PlaceKey) -> some View {
+        #if MISSIONS
+        ForEach(placed[place.missionPlace] ?? []) { card in
+            MissionLiveCard(card: card, takesKeys: card.id == keyed, leadName: leadName)
+                .askCardTransition()
+        }
+        #endif
+    }
+
+    enum PlaceKey { case top, end, after(String)
+        #if MISSIONS
+        var missionPlace: MissionLiveContent.Place {
+            switch self {
+            case .top: .top
+            case .end: .end
+            case .after(let id): .after(id)
+            }
+        }
+        #endif
     }
 }

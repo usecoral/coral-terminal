@@ -319,7 +319,7 @@ final class AgentGroupsTests: XCTestCase {
 
         let again = try TerminalDatabase(writer: queue)
         try again.writer.read { db in
-            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "face_message_created")
+            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "mission_spend")
             XCTAssertTrue(try TerminalDatabase.migrator.hasCompletedMigrations(db))
         }
         XCTAssertEqual(try again.tabs(project: "P").count, 1)

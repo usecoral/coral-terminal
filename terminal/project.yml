@@ -20,9 +20,11 @@ settings:
     ENABLE_HARDENED_RUNTIME: NO
   # Make it yours (V1.6, shipped 2026-12-04): mods, layouts, History, Bring in from herdr and the gallery are built in
   # every configuration. Taking MAKE_IT_YOURS out of Release turns them all off again; the samples stay Debug-only.
+  # Missions (missions-plan.md MS0.3): built in Debug only until MS12 adds MISSIONS to Release. TerminalKit's
+  # Package.swift defines it for debug builds the same way, and tools/release.sh checks a release has none of it.
   configs:
     Debug:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG MAKE_IT_YOURS"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG MAKE_IT_YOURS MISSIONS"
     Release:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MAKE_IT_YOURS"
 packages:
@@ -104,6 +106,8 @@ targets:
           - Resources/Fonts/**
           - Resources/Mods
           - Resources/Mods/**
+          - Resources/Themes
+          - Resources/Themes/**
       # T1.7: every shipped part's license text and the manifest About reads (scripts/acknowledgements-check.py).
       - path: CoralTerminal/Resources/Acknowledgements
         type: folder
@@ -115,6 +119,10 @@ targets:
         buildPhase: resources
       # I3: Coral's own mods, read from the signed bundle, off until the person turns one on (BundledMods).
       - path: CoralTerminal/Resources/Mods
+        type: folder
+        buildPhase: resources
+      # TG1: the gallery's 189 themes (BundledThemes), made by scripts/gallery-themes.py from the site's list.
+      - path: CoralTerminal/Resources/Themes
         type: folder
         buildPhase: resources
     info:

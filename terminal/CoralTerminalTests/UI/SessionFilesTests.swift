@@ -470,6 +470,25 @@ final class SessionFilesTests: XCTestCase {
         XCTAssertEqual(session.file?.lastPathComponent, own.lastPathComponent)
     }
 
+    /// A session read before the tab's agent link came up (not live then) follows the agent once the link comes.
+    @MainActor
+    func testATabReadBeforeItsLinkFollowsItsAgentOnceLinked() async throws {
+        let own = try write(".claude/projects/-Users-x-app/\(claudeID).jsonl", claudeTurn("hello", "reply") + "\n")
+        var linked = false
+        let id = claudeID
+        let store = ChatStore(files: SessionFiles(home: home), realSessions: false)
+        store.liveTab = { _ in linked ? (.claudeCode, id, "/Users/x/app", "s1") : nil }
+        let t = tab("t", kind: .claudeCode)
+        let session = store.session(for: t, in: [t])
+        await until { session.state != .loading }
+        XCTAssertFalse(session.live)
+        linked = true
+        store.linksChanged()
+        XCTAssertTrue(session.live)
+        await until { session.file != nil }
+        XCTAssertEqual(session.file?.lastPathComponent, own.lastPathComponent)
+    }
+
     // MARK: Starting (T5.16)
 
     @MainActor

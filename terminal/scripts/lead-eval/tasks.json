@@ -1,0 +1,22 @@
+[
+  {"id": "s01", "shape": "split", "ask": "Add Stripe billing: plans and a checkout endpoint plus the Stripe webhook in the API, and a pricing page with a checkout button in the web app."},
+  {"id": "s02", "shape": "split", "ask": "Add user profiles: GET and PATCH /me in the API with its model and validation, and a profile settings page in the web app where people change their name and email."},
+  {"id": "s03", "shape": "split", "ask": "Add CSV export of items: an export endpoint in the API that streams CSV, and a `shelf export` command in the CLI that saves it to a file with --out."},
+  {"id": "s04", "shape": "split", "ask": "Add search: a search endpoint in the API with filtering by title, borrower and due date, and a search bar with a results page in the web app."},
+  {"id": "s05", "shape": "split", "ask": "Add due-date reminders: an email sender module in the API with HTML templates and a daily job that finds due items, and a notification settings page in the web app."},
+  {"id": "s06", "shape": "split", "ask": "Translate the product: add i18n with English and Hebrew (right to left) to every page of the web app, and translate the CLI's messages with a --lang flag."},
+  {"id": "s07", "shape": "split", "ask": "Add an audit log: record every write the API makes (who, what, when) through a middleware and a list endpoint, and add an audit log page to the web app with filters."},
+  {"id": "s08", "shape": "split", "ask": "Add teams: team and invite endpoints in the API (create a team, invite by email, accept), team management pages in the web app, and `shelf team` commands in the CLI."},
+  {"id": "s09", "shape": "split", "ask": "Add rate limiting to the API (per token, with headers that say what is left) and a usage page in the web app that shows each token's limits and recent use."},
+  {"id": "s10", "shape": "split", "ask": "Two things: rewrite the CLI around subcommands with help text and colored output, and build a three-page onboarding flow in the web app for new users."},
+  {"id": "o01", "shape": "one", "ask": "Fix the typo in the README: 'recieve' should be 'receive'."},
+  {"id": "o02", "shape": "one", "ask": "The /health endpoint returns 500 when the database is down. Make it return 503 with a JSON body that says the database is unreachable."},
+  {"id": "o03", "shape": "one", "ask": "Rename the fmtDate helper in web/src/lib/format.ts to formatDate and update everything that calls it."},
+  {"id": "o04", "shape": "one", "ask": "Add a loading state to the login page: disable the button and show 'Signing in…' while the request runs."},
+  {"id": "o05", "shape": "one", "ask": "Change the API's default port from 3000 to 8080, in the API, the web app and the CLI, and in the README."},
+  {"id": "o06", "shape": "one", "ask": "Add a --json flag to the CLI's list command that prints the items as JSON."},
+  {"id": "o07", "shape": "one", "ask": "Explain how sign-in works in this codebase, end to end. Don't change anything."},
+  {"id": "o08", "shape": "one", "ask": "Add an updated_at column to items: a migration, the field on the API's Item model, and show it on the web item page."},
+  {"id": "o09", "shape": "one", "ask": "Review web/src/pages/Login.tsx and api/src/routes/auth.ts for security problems and tell me what you find. Don't change anything."},
+  {"id": "o10", "shape": "one", "ask": "Clean up the API's error handling: make every route in api/src/routes throw HttpError and let the shared errorHandler answer, instead of each route catching errors itself."}
+]

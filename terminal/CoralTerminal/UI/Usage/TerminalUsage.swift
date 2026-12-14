@@ -29,13 +29,24 @@ final class TerminalUsage {
     @ObservationIgnored private var sinks: Set<AnyCancellable> = []
     /// The card is on screen, so a read started by the yes polls at the card's pace.
     @ObservationIgnored private var cardShown = false
+    /// MS3.7: a mission is metering spend, so reads keep the card's pace while it runs.
+    @ObservationIgnored private var missionRunning = false
+    /// MS3.7: told after each read with this Mac's tools (never the sample's, never without the yes), so missions
+    /// meter their spend. Only the app's wiring sets it.
+    @ObservationIgnored static var read: (@MainActor ([ToolUsage]) -> Void)?
 
     init(store: UsageStore, defaults: UserDefaults = .standard, isSample: Bool = false) {
         self.store = store
         self.defaults = defaults
         self.isSample = isSample
         consented = isSample || defaults.bool(forKey: Self.consentKey)
-        store.$tools.sink { [weak self] tools in MainActor.assumeIsolated { self?.tools = tools } }.store(in: &sinks)
+        store.$tools.sink { [weak self] tools in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.tools = tools
+                if self.consented, !self.isSample, !tools.isEmpty { Self.read?(tools) }
+            }
+        }.store(in: &sinks)
         store.$updatedAt.sink { [weak self] at in MainActor.assumeIsolated { self?.updatedAt = at } }.store(in: &sinks)
         store.$readAt.sink { [weak self] at in MainActor.assumeIsolated { self?.loaded = at != nil } }.store(in: &sinks)
         if isSample { loaded = true }
@@ -80,15 +91,33 @@ final class TerminalUsage {
     func setCardShown(_ shown: Bool) {
         cardShown = shown
         guard consented, !isSample else { return }
-        store.setVisible(shown)
+        store.setVisible(shown || missionRunning)
         if shown { Task { await store.refresh() } }
+    }
+
+    /// MS2.5: a lead asked (`read_usage`): read now, unless the last read is under a minute old (the store's reuse).
+    /// Nothing without the yes.
+    func readForAgent() async {
+        guard consented, !isSample else { return }
+        await store.refresh()
     }
 
     /// The button has nothing to show: the yes was given, the first read came back, and no tool has a plan.
     var nothingFound: Bool { consented && loaded && tools.isEmpty }
 
+    /// MS3.7: while a mission runs, read every 5 minutes as the card does, so its limit holds within a read.
+    func setMissionRunning(_ running: Bool) {
+        guard running != missionRunning else { return }
+        missionRunning = running
+        guard consented, !isSample else { return }
+        store.setVisible(cardShown || running)
+    }
+
+    /// The person's yes is in, so spend can be metered.
+    var canMeter: Bool { consented && !isSample }
+
     private func start() {
-        store.setVisible(cardShown)
+        store.setVisible(cardShown || missionRunning)
         Task { await store.refresh(force: true) }
     }
 }
@@ -120,12 +149,17 @@ enum UsagePick {
         return model.localizedCaseInsensitiveContains(limit.label)
     }
 
-    /// `model`: the open tab's model ("Opus 5.5"), nil when unknown or a plain Terminal.
-    static func shown(_ tools: [ToolUsage], focused: CoralKit.AgentKind?, model: String? = nil) -> Shown? {
+    /// `model`: the open tab's model ("Opus 5.5"), nil when unknown or a plain Terminal. `running`: the tools some
+    /// tab in the window runs. A tool under 25% takes the button only when a tab runs it: an Antigravity plan at 9%
+    /// doesn't push Claude off while every agent is Claude. nil counts every tool as running.
+    static func shown(_ tools: [ToolUsage], focused: CoralKit.AgentKind?, model: String? = nil,
+                      running: Set<CoralKit.AgentKind>? = nil) -> Shown? {
         let all = tools.compactMap { tool in
             tightest(tool, model: tool.kind == focused ? model : nil).map { Shown(kind: tool.kind, limit: $0) }
         }
-        guard let lowest = all.min(by: { $0.limit.percentLeft < $1.limit.percentLeft }) else { return nil }
+        let inUse = running.map { running in all.filter { running.contains($0.kind) || $0.kind == focused } } ?? all
+        let byLeft: (Shown, Shown) -> Bool = { $0.limit.percentLeft < $1.limit.percentLeft }
+        guard let lowest = (inUse.isEmpty ? all : inUse).min(by: byLeft) else { return nil }
         if lowest.limit.percentLeft < low { return lowest }
         return all.first { $0.kind == focused } ?? lowest
     }

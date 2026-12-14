@@ -28,8 +28,9 @@ struct UsageBarButton: View {
     private func button(now: Date) -> some View {
         let focused = UsagePick.kind(actions.workspace.selectedTab?.kind)
         let model = actions.workspace.selectedTab?.model
+        let running = Set(actions.workspace.tabs.compactMap { UsagePick.kind($0.kind) })
         let shown = usage.consented
-            ? UsagePick.shown(usage.tools.map { $0.current(at: now) }, focused: focused, model: model) : nil
+            ? UsagePick.shown(usage.tools.map { $0.current(at: now) }, focused: focused, model: model, running: running) : nil
         let level = shown.map { UsageLevel(percentLeft: $0.limit.percentLeft) } ?? .normal
         let pressed = ui.topMenu == .usage
         return Button {

@@ -148,6 +148,36 @@ struct YoursTrouble: View {
     }
 }
 
+/// A place whose mod isn't here at all (a herdr layout used before its mods were run): not an error, so it says
+/// "not here yet", with Get it when Coral knows where the layout came from (`WorkspaceUI.getMissing`).
+struct YoursMissing: View {
+    let name: String
+    let ui: WorkspaceUI
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("\(name) \u{00B7} not here yet")
+                .font(TypeScale.small)
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            #if MAKE_IT_YOURS
+            if ui.layoutSourceLink != nil {
+                Button("Get it\u{2026}") { ui.getMissing() }
+                    .buttonStyle(.plain)
+                    .font(TypeScale.small)
+                    .foregroundStyle(Theme.coralText)
+                    .fixedSize()
+                    .accessibilityHint("Reads the layout's share again, to run the mods it needs")
+            }
+            #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+}
+
 extension PartShown {
     /// Nothing of it ever drew.
     var neverLoaded: Bool { tree == nil && problem != nil }

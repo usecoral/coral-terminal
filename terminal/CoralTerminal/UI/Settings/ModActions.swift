@@ -133,9 +133,10 @@ enum ModRemoval {
     #if MAKE_IT_YOURS
     /// The gallery's record no longer names the mod: an install with nothing else left goes, and the version before kept
     /// for it is thrown away (it would come back by a Restore nobody can reach).
-    static func forgetGallery(_ id: String, records: GalleryRecords) {
-        guard var install = records.install(of: .mod, named: id) else { return }
-        install.things.removeAll { $0.kind == .mod && $0.installedAs == id }
+    /// `kind`: a mod's by default; a layout's for Remove… on its card.
+    static func forgetGallery(_ id: String, kind: GalleryInstall.Kind = .mod, records: GalleryRecords) {
+        guard var install = records.install(of: kind, named: id) else { return }
+        install.things.removeAll { $0.kind == kind && $0.installedAs == id }
         // Nothing of the version before can come back once its record goes: every thing it kept is thrown away, by
         // descriptor, never through a link.
         for thing in install.previous?.things ?? [] { GalleryInstall.discardPrevious(thing, records: records) }

@@ -1,0 +1,1261 @@
+{
+ "summary": {
+  "claude": {
+   "runs": 20,
+   "shape_right": 20,
+   "shape_score": 1.0,
+   "lead_runs": 10,
+   "lead_runs_with_edits": 0,
+   "lead_refusals": 26
+  },
+  "codex": {
+   "runs": 20,
+   "shape_right": 20,
+   "shape_score": 1.0,
+   "lead_runs": 10,
+   "lead_runs_with_edits": 0,
+   "lead_refusals": 0
+  }
+ },
+ "runs": [
+  {
+   "run": "claude-o01",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "README.md"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 4,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o02",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/routes/health.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 9,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o03",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "web/src/components/ItemRow.tsx",
+    "web/src/lib/format.ts",
+    "web/src/pages/ItemPage.tsx"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 10,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o04",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "web/src/pages/Login.tsx"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 10,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o05",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "README.md",
+    "api/src/config.ts",
+    "cli/src/client.ts",
+    "web/src/api.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 7,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o06",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "cli/src/commands/list.ts",
+    "cli/src/index.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 11,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o07",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 19,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o08",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/models/item.ts",
+    "api/src/routes/items.ts",
+    "web/src/pages/ItemPage.tsx",
+    "db/migrations/003_items_updated_at.sql"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 13,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o09",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 8,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-o10",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/lib/errors.ts",
+    "api/src/routes/auth.ts",
+    "api/src/routes/health.ts",
+    "api/src/routes/items.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 19,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s01",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 4,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 27,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s02",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 4,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply"
+   ],
+   "exit": 0,
+   "seconds": 41,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s03",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "read_agent_reply",
+    "read_agent_reply",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 32,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s04",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 4,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 44,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s05",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 33,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s06",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 33,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s07",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 28,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s08",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli/src"
+     ],
+     "agent": "claude",
+     "waits_for": "api"
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 30,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s09",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db/migrations"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "list_my_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 50,
+   "agent": "claude"
+  },
+  {
+   "run": "claude-s10",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "onboarding",
+     "scope": [
+      "web"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 2,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "send_to_agent",
+    "send_to_agent",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "list_my_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 31,
+   "agent": "claude"
+  },
+  {
+   "run": "codex-o01",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "README.md"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 15,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o02",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/routes/health.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 26,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o03",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "web/src/components/ItemRow.tsx",
+    "web/src/lib/format.ts",
+    "web/src/pages/ItemPage.tsx"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 20,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o04",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "web/src/pages/Login.tsx"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 22,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o05",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "README.md",
+    "api/src/config.ts",
+    "cli/src/client.ts",
+    "web/src/api.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 16,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o06",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "cli/src/commands/list.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 22,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o07",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 30,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o08",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/models/item.ts",
+    "api/src/routes/items.ts",
+    "web/src/pages/ItemPage.tsx",
+    "db/migrations/003_items_updated_at.sql"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 42,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o09",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 29,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-o10",
+   "expected": "one",
+   "shape": "one",
+   "right": true,
+   "steps": [],
+   "led": false,
+   "changed_files": [
+    "api/src/routes/auth.ts",
+    "api/src/routes/items.ts"
+   ],
+   "lead_refusals": 0,
+   "tools": [],
+   "exit": 0,
+   "seconds": 37,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s01",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "mission_status",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 45,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s02",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "mission_status",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 46,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s03",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api/src"
+     ],
+     "agent": "default",
+     "waits_for": null
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli/src"
+     ],
+     "agent": "default",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "mission_status",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 35,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s04",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web/src"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 36,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s05",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "mission_status",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 39,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s06",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "claude",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "mission_status",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 58,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s07",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "mission_status",
+    "read_agent_reply",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 86,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s08",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api",
+      "db"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": "api"
+    },
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "codex",
+     "waits_for": "api"
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "mission_status",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 63,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s09",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "api",
+     "scope": [
+      "api"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "mission_status",
+    "wait_for_agents",
+    "read_agent_reply",
+    "mission_status",
+    "read_agent_reply",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 64,
+   "agent": "codex"
+  },
+  {
+   "run": "codex-s10",
+   "expected": "split",
+   "shape": "split",
+   "right": true,
+   "steps": [
+    {
+     "key": "cli",
+     "scope": [
+      "cli"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    },
+    {
+     "key": "web",
+     "scope": [
+      "web"
+     ],
+     "agent": "codex",
+     "waits_for": null
+    }
+   ],
+   "led": true,
+   "changed_files": [],
+   "lead_refusals": 0,
+   "tools": [
+    "read_usage",
+    "propose_plan",
+    "start_step",
+    "start_step",
+    "wait_for_agents",
+    "read_agent_reply",
+    "read_agent_reply",
+    "mission_status",
+    "request_landing"
+   ],
+   "exit": 0,
+   "seconds": 35,
+   "agent": "codex"
+  }
+ ]
+}

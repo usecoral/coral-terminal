@@ -60,7 +60,12 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertEqual(pre.components(separatedBy: "{matcher=").count - 1, 2)
         XCTAssertTrue(overrides.contains { $0.hasPrefix(#"hooks.Stop=[{hooks=[{type="command",command="/bin/sh -c '"#) })
         XCTAssertTrue(overrides.allSatisfy { !$0.contains("\n") })
-        XCTAssertEqual(AgentHooks.codexHandlerCount, 10)
+        XCTAssertEqual(AgentHooks.codexHandlerCount, 11)
+        // MS2.4: the guard's brief first at SessionStart, then Coral's own.
+        let start = overrides.first { $0.hasPrefix("hooks.SessionStart=") } ?? ""
+        XCTAssertTrue(start.hasPrefix(#"hooks.SessionStart=[{hooks=[{type="command",command="/bin/sh "#), start)
+        XCTAssertTrue(start.contains(#"' codex brief",timeout=10}]}"#), start)
+        XCTAssertEqual(start.components(separatedBy: "{hooks=").count - 1, 2)
     }
 
     func testCodexArgumentsNeedATrustForEveryHook() throws {
@@ -338,6 +343,27 @@ final class AgentHooksTests: XCTestCase {
         return text + "exit=\(process.terminationStatus)"
     }
 
+    /// MS2.3: a typed agent with Coral's hooks gets its terminal session as its guard id, so it can lead with its
+    /// edits held; never without the hooks, never a bad id, never in place of one already set.
+    func testTheLauncherGivesATypedAgentItsSessionAsItsGuardID() throws {
+        let real = root.appendingPathComponent("real", isDirectory: true)
+        let folder = root.appendingPathComponent("hooks", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("launch"), withIntermediateDirectories: true)
+        let url = real.appendingPathComponent("claude")
+        try "#!/bin/sh\nprintf 'guard=%s\\n' \"${CORAL_GUARD_AGENT-}\"\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        try "--settings\n/s.json\n".write(to: folder.appendingPathComponent("launch/claude"), atomically: true, encoding: .utf8)
+        var env = ["HOME": root.path, "CORAL_TERMINAL_HOOKS": folder.path, "CORAL_TERMINAL_TAB": "4E744389-91C6-4680-8D46-C8E8B7CB11BF",
+                   "PATH": integration.appendingPathComponent("bin").path + ":" + real.path + ":/usr/bin:/bin"]
+        XCTAssertEqual(try launch("claude", [], env: env), "guard=\nexit=0", "hooks off: nothing")
+        FileManager.default.createFile(atPath: folder.appendingPathComponent("hooks-on").path, contents: nil)
+        XCTAssertEqual(try launch("claude", [], env: env), "guard=4E744389-91C6-4680-8D46-C8E8B7CB11BF\nexit=0")
+        XCTAssertEqual(try launch("claude", [], env: env.merging([PermissionLaunch.agentVariable: "T1"]) { $1 }), "guard=T1\nexit=0")
+        env["CORAL_TERMINAL_TAB"] = "../x"
+        XCTAssertEqual(try launch("claude", [], env: env), "guard=\nexit=0")
+    }
+
     func testTheLauncherRunsTheRealAgentAndAddsTheHooksOnlyWhileOn() throws {
         let real = root.appendingPathComponent("real bin", isDirectory: true)
         let home = root.appendingPathComponent("home", isDirectory: true)
@@ -405,11 +431,48 @@ final class AgentHooksTests: XCTestCase {
 
     // MARK: Agent tools (AS1)
 
-    private func tools(_ on: Bool) -> AgentHooks {
-        AgentHooks(guard: hooks.guardFiles, hookBinary: binary, openCodeSupport: root.appendingPathComponent("support", isDirectory: true),
-                   antigravityHooks: root.appendingPathComponent("gemini/config/hooks.json"),
-                   notchHook: root.appendingPathComponent("no-notch/coral-hook"), agentTools: on)
+    private func tools(_ on: Bool, missions: Bool = false, codexConfig: String? = nil) -> AgentHooks {
+        let config = root.appendingPathComponent("codex-config.toml")
+        try? FileManager.default.removeItem(at: config)
+        if let codexConfig { try? Data(codexConfig.utf8).write(to: config) }
+        #if MISSIONS
+        return AgentHooks(guard: hooks.guardFiles, hookBinary: binary, openCodeSupport: root.appendingPathComponent("support", isDirectory: true),
+                          antigravityHooks: root.appendingPathComponent("gemini/config/hooks.json"),
+                          notchHook: root.appendingPathComponent("no-notch/coral-hook"), agentTools: on,
+                          missionsGuide: missions, codexConfig: config)
+        #else
+        return AgentHooks(guard: hooks.guardFiles, hookBinary: binary, openCodeSupport: root.appendingPathComponent("support", isDirectory: true),
+                          antigravityHooks: root.appendingPathComponent("gemini/config/hooks.json"),
+                          notchHook: root.appendingPathComponent("no-notch/coral-hook"), agentTools: on)
+        #endif
     }
+
+    #if MISSIONS
+    /// MS2.3: Codex gets the lead's guide as developer instructions while Missions is on, on one launcher line, and never
+    /// in place of the person's own.
+    func testCodexGetsTheLeadsGuideOnlyWhenMissionsIsOnAndTheConfigHasNone() throws {
+        let trust = (0..<AgentHooks.codexHandlerCount).map { CodexHookTrust.Entry(key: "k\($0)", hash: "h") }
+        let codex = URL(fileURLWithPath: "/bin/sh")
+        let guide = "developer_instructions=" + GuardQuote.toml(FaceMission.leadGuide)
+        let on = tools(true, missions: true, codexConfig: "model = \"x\"\n[profiles.p]\nmodel = \"y\"\n")
+        try on.setOn(true)
+        XCTAssertEqual(Array(on.codexToolArguments.suffix(2)), ["-c", guide])
+        let lines = try XCTUnwrap(on.launchFile(.codex, codex: (codex, trust))).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.last, guide, "the guide is one line")
+        XCTAssertFalse(tools(true, missions: false).codexToolArguments.contains(guide))
+        XCTAssertFalse(tools(false, missions: true).codexToolArguments.contains(guide), "no tools, no guide")
+        let theirs = tools(true, missions: true, codexConfig: "# mine\n  developer_instructions   = '''\nBe brief\n'''\n")
+        try theirs.setOn(true)
+        XCTAssertFalse(theirs.codexToolArguments.contains(guide))
+        for text in ["developer_instructions=\"x\"", "\"developer_instructions\" = \"x\"", "[profiles.p]\ndeveloper_instructions = \"x\"",
+                     "model_instructions_file = \"/i.md\"", "profiles.p.developer_instructions = \"x\""] {
+            XCTAssertTrue(AgentHooks.setsDeveloperInstructions(text), text)
+        }
+        for text in ["developer_instructions_extra = 1", "# developer_instructions = 1", "model = \"developer_instructions\"", ""] {
+            XCTAssertFalse(AgentHooks.setsDeveloperInstructions(text), text)
+        }
+    }
+    #endif
 
     private let face = "/Applications/Coral Terminal.app/Contents/Helpers/coral-terminal"
 

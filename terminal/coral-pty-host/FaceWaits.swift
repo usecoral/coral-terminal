@@ -25,8 +25,24 @@ struct FaceWaits {
     }
 
     private(set) var tracks: [UUID: Track] = [:]
+    /// Sessions the host took back across an exec hand-over (`Host.resume`): what they did before it isn't known here.
+    var takenBack: Set<UUID> = []
     /// Sessions the board forgot (`FaceBoard.goneMemory`) are dropped here too, oldest first.
     static let limit = 1024
+
+    /// `--after` as this board counts. The SEQ carries across an exec (`ExecHandOff.State.faceSeq`), so one past it
+    /// is from an image that couldn't hand it on: for a turn, any turn seen here (0); for `any`, a change after the
+    /// wait began (nil).
+    static func clampedAfter(_ after: UInt64?, board seq: UInt64, until: Until) -> UInt64? {
+        guard let after, after > seq else { return after }
+        return until == .any ? nil : 0
+    }
+
+    /// A message went to these sessions: what comes now is a turn this image will see start, never one that ended
+    /// before the exec.
+    mutating func sent(to sessions: [UUID]) {
+        takenBack.subtract(sessions)
+    }
 
     mutating func observe(_ session: UUID, state: FaceState, seq: UInt64) {
         var track = tracks[session] ?? Track(state: state, seq: seq)
@@ -52,6 +68,12 @@ struct FaceWaits {
         switch until {
         case .done, .stop:
             // `stop` is `done` or gone, which the guard above answered.
+            // At rest with no turn this image saw start, in a session taken back across an exec: its turn ended under
+            // the image before, which kept the sessions but not this history (MS0.2b: waits timed out on two children
+            // long done). One this image made stays strict: idle from its start may not have run yet. With `--after`,
+            // whose SEQ may be the old image's, a new turn is still awaited.
+            if track.lastRunSeq == nil, after == nil, takenBack.contains(session),
+               track.state == .done || track.state == .idle { return "done" }
             guard let run = track.lastRunSeq, let stop = track.lastStopSeq, stop > run, after.map({ run > $0 }) ?? true,
                   track.state == .done || track.state == .idle else { return nil }
             return "done"

@@ -1,0 +1,5672 @@
+[
+ {
+  "slug": "0x96f",
+  "title": "0x96f",
+  "license": "MIT",
+  "source": "https://github.com/filipjanevski/0x96f-term-theme",
+  "theme": {
+   "background": "#262427",
+   "foreground": "#fcfcfa",
+   "selection": "#5c5a5c",
+   "cursor": "#fcfcfa",
+   "ansi": [
+    "#262427",
+    "#ff666d",
+    "#b3e03a",
+    "#ffc739",
+    "#00cde8",
+    "#a392e8",
+    "#9deaf6",
+    "#fcfcfa",
+    "#545452",
+    "#ff7e83",
+    "#bee55e",
+    "#ffd05e",
+    "#1bd5eb",
+    "#b0a3eb",
+    "#acedf8",
+    "#fcfcfa"
+   ]
+  }
+ },
+ {
+  "slug": "12-bit-rainbow",
+  "title": "12-bit Rainbow",
+  "license": "CC0-1.0",
+  "source": "https://iamkate.com/data/12-bit-rainbow/",
+  "theme": {
+   "background": "#040404",
+   "foreground": "#feffff",
+   "selection": "#606060",
+   "cursor": "#e0d000",
+   "ansi": [
+    "#000000",
+    "#a03050",
+    "#40d080",
+    "#e09040",
+    "#3060b0",
+    "#603090",
+    "#0090c0",
+    "#dbded8",
+    "#685656",
+    "#c06060",
+    "#90d050",
+    "#e0d000",
+    "#00b0c0",
+    "#801070",
+    "#20b0c0",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "alabaster",
+  "title": "Alabaster",
+  "license": "MIT",
+  "source": "",
+  "theme": {
+   "background": "#f7f7f7",
+   "foreground": "#000000",
+   "selection": "#bfdbfe",
+   "cursor": "#007acc",
+   "ansi": [
+    "#000000",
+    "#aa3731",
+    "#448c27",
+    "#cb9000",
+    "#325cc0",
+    "#7a3e9d",
+    "#0083b2",
+    "#b7b7b7",
+    "#777777",
+    "#f05050",
+    "#60cb00",
+    "#f2af50",
+    "#007acc",
+    "#e64ce6",
+    "#00aacb",
+    "#f7f7f7"
+   ]
+  }
+ },
+ {
+  "slug": "andromeda",
+  "title": "Andromeda",
+  "license": "MIT",
+  "source": "https://github.com/EliverLara/Andromeda",
+  "theme": {
+   "background": "#262a33",
+   "foreground": "#e5e5e5",
+   "selection": "#5a5c62",
+   "cursor": "#f8f8f0",
+   "ansi": [
+    "#000000",
+    "#cd3131",
+    "#05bc79",
+    "#e5e512",
+    "#2472c8",
+    "#bc3fbc",
+    "#0fa8cd",
+    "#e5e5e5",
+    "#666666",
+    "#cd3131",
+    "#05bc79",
+    "#e5e512",
+    "#2472c8",
+    "#bc3fbc",
+    "#0fa8cd",
+    "#e5e5e5"
+   ]
+  }
+ },
+ {
+  "slug": "atelier-sulphurpool",
+  "title": "Atelier Sulphurpool",
+  "license": "MIT",
+  "source": "https://atelierbram.mit-license.org/",
+  "theme": {
+   "background": "#202746",
+   "foreground": "#979db4",
+   "selection": "#5e6687",
+   "cursor": "#979db4",
+   "ansi": [
+    "#202746",
+    "#c94922",
+    "#ac9739",
+    "#c08b30",
+    "#3d8fd1",
+    "#6679cc",
+    "#22a2c9",
+    "#979db4",
+    "#6b7394",
+    "#c76b29",
+    "#4f587c",
+    "#5e6687",
+    "#898ea4",
+    "#dfe2f1",
+    "#9c637a",
+    "#f5f7ff"
+   ]
+  }
+ },
+ {
+  "slug": "atom",
+  "title": "Atom",
+  "license": "WTFPL",
+  "source": "https://github.com/bahlo/iterm-colors",
+  "theme": {
+   "background": "#161719",
+   "foreground": "#c5c8c6",
+   "selection": "#444444",
+   "cursor": "#d0d0d0",
+   "ansi": [
+    "#000000",
+    "#fd5ff1",
+    "#87c38a",
+    "#ffd7b1",
+    "#85befd",
+    "#b9b6fc",
+    "#85befd",
+    "#e0e0e0",
+    "#4c4c4c",
+    "#fd5ff1",
+    "#94fa36",
+    "#f5ffa8",
+    "#96cbfe",
+    "#b9b6fc",
+    "#85befd",
+    "#e0e0e0"
+   ]
+  }
+ },
+ {
+  "slug": "atom-one-dark",
+  "title": "Atom One Dark",
+  "license": "MIT",
+  "source": "https://github.com/atom/atom/tree/master/packages/one-dark-ui",
+  "theme": {
+   "background": "#21252b",
+   "foreground": "#abb2bf",
+   "selection": "#323844",
+   "cursor": "#abb2bf",
+   "ansi": [
+    "#21252b",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#abb2bf",
+    "#767676",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#abb2bf"
+   ]
+  }
+ },
+ {
+  "slug": "atom-one-light",
+  "title": "Atom One Light",
+  "license": "MIT",
+  "source": "https://github.com/atom/atom/tree/master/packages/one-light-ui",
+  "theme": {
+   "background": "#f9f9f9",
+   "foreground": "#2a2c33",
+   "selection": "#ededed",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#000000",
+    "#de3e35",
+    "#3f953a",
+    "#d2b67c",
+    "#2f5af3",
+    "#950095",
+    "#3f953a",
+    "#bbbbbb",
+    "#000000",
+    "#de3e35",
+    "#3f953a",
+    "#d2b67c",
+    "#2f5af3",
+    "#a00095",
+    "#3f953a",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "aura",
+  "title": "Aura",
+  "license": "MIT",
+  "source": "https://github.com/daltonmenezes/aura-theme",
+  "theme": {
+   "background": "#15141b",
+   "foreground": "#edecee",
+   "selection": "#a277ff",
+   "cursor": "#a277ff",
+   "ansi": [
+    "#110f18",
+    "#ff6767",
+    "#61ffca",
+    "#ffca85",
+    "#a277ff",
+    "#a277ff",
+    "#61ffca",
+    "#edecee",
+    "#4d4d4d",
+    "#ffca85",
+    "#a277ff",
+    "#ffca85",
+    "#a277ff",
+    "#a277ff",
+    "#61ffca",
+    "#edecee"
+   ]
+  }
+ },
+ {
+  "slug": "ayu-mirage",
+  "title": "Ayu Mirage",
+  "license": "MIT",
+  "source": "https://github.com/ayu-theme/vscode-ayu",
+  "theme": {
+   "background": "#1f2430",
+   "foreground": "#cccac2",
+   "selection": "#409fff",
+   "cursor": "#ffcc66",
+   "ansi": [
+    "#171b24",
+    "#ed8274",
+    "#87d96c",
+    "#facc6e",
+    "#6dcbfa",
+    "#dabafa",
+    "#90e1c6",
+    "#c7c7c7",
+    "#686868",
+    "#f28779",
+    "#d5ff80",
+    "#ffd173",
+    "#73d0ff",
+    "#dfbfff",
+    "#95e6cb",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal",
+  "title": "Black Metal",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#486e6f",
+    "#dd9999",
+    "#a06666",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#486e6f",
+    "#dd9999",
+    "#a06666",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-bathory",
+  "title": "Black Metal (Bathory)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#fbcb97",
+    "#e78a53",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#fbcb97",
+    "#e78a53",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-burzum",
+  "title": "Black Metal (Burzum)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#ddeecc",
+    "#99bbaa",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#ddeecc",
+    "#99bbaa",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-dark-funeral",
+  "title": "Black Metal (Dark Funeral)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#d0dfee",
+    "#5f81a5",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#d0dfee",
+    "#5f81a5",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-gorgoroth",
+  "title": "Black Metal (Gorgoroth)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#9b8d7f",
+    "#8c7f70",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#9b8d7f",
+    "#8c7f70",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-immortal",
+  "title": "Black Metal (Immortal)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#7799bb",
+    "#556677",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#7799bb",
+    "#556677",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-khold",
+  "title": "Black Metal (Khold)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#eceee3",
+    "#974b46",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#eceee3",
+    "#974b46",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-marduk",
+  "title": "Black Metal (Marduk)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#a5aaa7",
+    "#626b67",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#a5aaa7",
+    "#626b67",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-mayhem",
+  "title": "Black Metal (Mayhem)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#f3ecd4",
+    "#eecc6c",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#f3ecd4",
+    "#eecc6c",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-nile",
+  "title": "Black Metal (Nile)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#aa9988",
+    "#777755",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#aa9988",
+    "#777755",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "black-metal-venom",
+  "title": "Black Metal (Venom)",
+  "license": "MIT",
+  "source": "https://github.com/metalelf0/base16-black-metal-scheme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#c1c1c1",
+   "selection": "#303030",
+   "cursor": "#c1c1c1",
+   "ansi": [
+    "#000000",
+    "#5f8787",
+    "#f8f7f2",
+    "#79241f",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1",
+    "#404040",
+    "#5f8787",
+    "#f8f7f2",
+    "#79241f",
+    "#888888",
+    "#999999",
+    "#aaaaaa",
+    "#c1c1c1"
+   ]
+  }
+ },
+ {
+  "slug": "blue-dolphin",
+  "title": "Blue Dolphin",
+  "license": "MIT",
+  "source": "https://github.com/vimiomori/BlueDolphin",
+  "theme": {
+   "background": "#006984",
+   "foreground": "#c5f2ff",
+   "selection": "#2baeca",
+   "cursor": "#ffcc00",
+   "ansi": [
+    "#292d3e",
+    "#ff8288",
+    "#b4e88d",
+    "#f4d69f",
+    "#82aaff",
+    "#e9c1ff",
+    "#89ebff",
+    "#d0d0d0",
+    "#9094a4",
+    "#ff8b92",
+    "#ddffa7",
+    "#ffe585",
+    "#9cc4ff",
+    "#ddb0f6",
+    "#a3f7ff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "breadog",
+  "title": "Breadog",
+  "license": "0BSD",
+  "source": "https://gitlab.com/warningnonpotablewater/breadog",
+  "theme": {
+   "background": "#f1ebe6",
+   "foreground": "#362c24",
+   "selection": "#c2bbb6",
+   "cursor": "#362c24",
+   "ansi": [
+    "#362c24",
+    "#b10b00",
+    "#007232",
+    "#8b4c00",
+    "#005cb4",
+    "#9b0097",
+    "#006a78",
+    "#baa99d",
+    "#514337",
+    "#de1100",
+    "#008f40",
+    "#ae6000",
+    "#0074e1",
+    "#c300bd",
+    "#008697",
+    "#eae1da"
+   ]
+  }
+ },
+ {
+  "slug": "brogrammer",
+  "title": "Brogrammer",
+  "license": "WTFPL",
+  "source": "https://github.com/bahlo/iterm-colors",
+  "theme": {
+   "background": "#131313",
+   "foreground": "#d6dbe5",
+   "selection": "#1f1f1f",
+   "cursor": "#b9b9b9",
+   "ansi": [
+    "#1f1f1f",
+    "#f81118",
+    "#2dc55e",
+    "#ecba0f",
+    "#2a84d2",
+    "#4e5ab7",
+    "#1081d6",
+    "#d6dbe5",
+    "#d6dbe5",
+    "#de352e",
+    "#1dd361",
+    "#f3bd09",
+    "#1081d6",
+    "#5350b9",
+    "#0f7ddb",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "calamity",
+  "title": "Calamity",
+  "license": "MIT",
+  "source": "https://github.com/Pustur/calamity-vscode",
+  "theme": {
+   "background": "#2f2833",
+   "foreground": "#d5ced9",
+   "selection": "#7e6c88",
+   "cursor": "#d5ced9",
+   "ansi": [
+    "#2f2833",
+    "#fc644d",
+    "#a5f69c",
+    "#e9d7a5",
+    "#3b79c7",
+    "#f92672",
+    "#74d3de",
+    "#d5ced9",
+    "#7e6c88",
+    "#fc644d",
+    "#a5f69c",
+    "#e9d7a5",
+    "#3b79c7",
+    "#f92672",
+    "#74d3de",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "carbonfox",
+  "title": "Carbonfox",
+  "license": "MIT",
+  "source": "https://github.com/EdenEast/nightfox.nvim/tree/main/extra",
+  "theme": {
+   "background": "#161616",
+   "foreground": "#f2f4f8",
+   "selection": "#2a2a2a",
+   "cursor": "#f2f4f8",
+   "ansi": [
+    "#282828",
+    "#ee5396",
+    "#25be6a",
+    "#08bdba",
+    "#78a9ff",
+    "#be95ff",
+    "#33b1ff",
+    "#dfdfe0",
+    "#484848",
+    "#f16da6",
+    "#46c880",
+    "#2dc7c4",
+    "#8cb6ff",
+    "#c8a5ff",
+    "#52bdff",
+    "#e4e4e5"
+   ]
+  }
+ },
+ {
+  "slug": "catppuccin-frappe",
+  "title": "Catppuccin Frappe",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/palette",
+  "theme": {
+   "background": "#303446",
+   "foreground": "#c6d0f5",
+   "selection": "#626880",
+   "cursor": "#f2d5cf",
+   "ansi": [
+    "#51576d",
+    "#e78284",
+    "#a6d189",
+    "#e5c890",
+    "#8caaee",
+    "#f4b8e4",
+    "#81c8be",
+    "#a5adce",
+    "#626880",
+    "#e67172",
+    "#8ec772",
+    "#d9ba73",
+    "#7b9ef0",
+    "#f2a4db",
+    "#5abfb5",
+    "#b5bfe2"
+   ]
+  }
+ },
+ {
+  "slug": "catppuccin-latte",
+  "title": "Catppuccin Latte",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/palette",
+  "theme": {
+   "background": "#eff1f5",
+   "foreground": "#4c4f69",
+   "selection": "#acb0be",
+   "cursor": "#dc8a78",
+   "ansi": [
+    "#5c5f77",
+    "#d20f39",
+    "#40a02b",
+    "#df8e1d",
+    "#1e66f5",
+    "#ea76cb",
+    "#179299",
+    "#acb0be",
+    "#6c6f85",
+    "#de293e",
+    "#49af3d",
+    "#eea02d",
+    "#456eff",
+    "#fe85d8",
+    "#2d9fa8",
+    "#bcc0cc"
+   ]
+  }
+ },
+ {
+  "slug": "catppuccin-macchiato",
+  "title": "Catppuccin Macchiato",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/palette",
+  "theme": {
+   "background": "#24273a",
+   "foreground": "#cad3f5",
+   "selection": "#5b6078",
+   "cursor": "#f4dbd6",
+   "ansi": [
+    "#494d64",
+    "#ed8796",
+    "#a6da95",
+    "#eed49f",
+    "#8aadf4",
+    "#f5bde6",
+    "#8bd5ca",
+    "#a5adcb",
+    "#5b6078",
+    "#ec7486",
+    "#8ccf7f",
+    "#e1c682",
+    "#78a1f6",
+    "#f2a9dd",
+    "#63cbc0",
+    "#b8c0e0"
+   ]
+  }
+ },
+ {
+  "slug": "catppuccin-mocha",
+  "title": "Catppuccin Mocha",
+  "license": "MIT",
+  "source": "https://github.com/catppuccin/palette",
+  "theme": {
+   "background": "#1e1e2e",
+   "foreground": "#cdd6f4",
+   "selection": "#585b70",
+   "cursor": "#f5e0dc",
+   "ansi": [
+    "#45475a",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#a6adc8",
+    "#585b70",
+    "#f37799",
+    "#89d88b",
+    "#ebd391",
+    "#74a8fc",
+    "#f2aede",
+    "#6bd7ca",
+    "#bac2de"
+   ]
+  }
+ },
+ {
+  "slug": "cga",
+  "title": "CGA",
+  "license": "MIT",
+  "source": "https://github.com/jdhmtl/cga-theme",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#aaaaaa",
+   "selection": "#c1deff",
+   "cursor": "#b8b8b8",
+   "ansi": [
+    "#000000",
+    "#aa0000",
+    "#00aa00",
+    "#aa5500",
+    "#0d0db7",
+    "#aa00aa",
+    "#00aaaa",
+    "#aaaaaa",
+    "#555555",
+    "#ff5555",
+    "#55ff55",
+    "#ffff55",
+    "#5555ff",
+    "#ff55ff",
+    "#55ffff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "challenger-deep",
+  "title": "Challenger Deep",
+  "license": "MIT",
+  "source": "https://github.com/challenger-deep-theme/vim",
+  "theme": {
+   "background": "#1e1c31",
+   "foreground": "#cbe1e7",
+   "selection": "#494d5f",
+   "cursor": "#fbfcfc",
+   "ansi": [
+    "#141228",
+    "#ff5458",
+    "#62d196",
+    "#ffb378",
+    "#65b2ff",
+    "#906cff",
+    "#63f2f1",
+    "#a6b3cc",
+    "#565575",
+    "#ff8080",
+    "#95ffa4",
+    "#ffe9aa",
+    "#91ddff",
+    "#c991e1",
+    "#aaffe4",
+    "#cbe3e7"
+   ]
+  }
+ },
+ {
+  "slug": "citruszest",
+  "title": "Citruszest",
+  "license": "MIT",
+  "source": "https://github.com/zootedb0t/citruszest.nvim",
+  "theme": {
+   "background": "#121212",
+   "foreground": "#bfbfbf",
+   "selection": "#ff8c00",
+   "cursor": "#666666",
+   "ansi": [
+    "#404040",
+    "#ff5454",
+    "#00cc7a",
+    "#ffd400",
+    "#00bfff",
+    "#ff90fe",
+    "#48d1cc",
+    "#bfbfbf",
+    "#808080",
+    "#ff1a75",
+    "#1affa3",
+    "#ffff00",
+    "#33cfff",
+    "#ffb2fe",
+    "#00fff2",
+    "#f9f9f9"
+   ]
+  }
+ },
+ {
+  "slug": "cobalt-next",
+  "title": "Cobalt Next",
+  "license": "MIT",
+  "source": "https://github.com/davidleininger/cobaltnext-vscode",
+  "theme": {
+   "background": "#162c35",
+   "foreground": "#d7deea",
+   "selection": "#4c5b67",
+   "cursor": "#ffc64c",
+   "ansi": [
+    "#000000",
+    "#ff527b",
+    "#8cc98f",
+    "#ffc64c",
+    "#409dd4",
+    "#cba3c7",
+    "#37b5b4",
+    "#d7deea",
+    "#62747f",
+    "#e47e8b",
+    "#baddbb",
+    "#ffdc91",
+    "#7ac0eb",
+    "#f3ccef",
+    "#84e4e3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "cobalt-next-dark",
+  "title": "Cobalt Next Dark",
+  "license": "MIT",
+  "source": "https://github.com/davidleininger/cobaltnext-vscode",
+  "theme": {
+   "background": "#0b1c24",
+   "foreground": "#d7deea",
+   "selection": "#37b5b4",
+   "cursor": "#ffc64c",
+   "ansi": [
+    "#262f37",
+    "#f94967",
+    "#8cc98f",
+    "#ffc64c",
+    "#409dd4",
+    "#cba3c7",
+    "#37b5b4",
+    "#d7deea",
+    "#62747f",
+    "#e47e8b",
+    "#baddbb",
+    "#ffdc91",
+    "#7ac0eb",
+    "#f3ccef",
+    "#84e4e3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "cobalt-next-minimal",
+  "title": "Cobalt Next Minimal",
+  "license": "MIT",
+  "source": "https://github.com/davidleininger/cobaltnext-vscode",
+  "theme": {
+   "background": "#0b1c24",
+   "foreground": "#d7deea",
+   "selection": "#37b5b4",
+   "cursor": "#37b5b4",
+   "ansi": [
+    "#323d47",
+    "#ff657a",
+    "#8cc98f",
+    "#ffc64c",
+    "#409dd4",
+    "#cba3c7",
+    "#37b5b4",
+    "#d7deea",
+    "#62747f",
+    "#e47e8b",
+    "#baddbb",
+    "#ffdc91",
+    "#7ac0eb",
+    "#f3ccef",
+    "#84e4e3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "dark-modern",
+  "title": "Dark Modern",
+  "license": "MIT",
+  "source": "https://github.com/microsoft/vscode",
+  "theme": {
+   "background": "#1f1f1f",
+   "foreground": "#cccccc",
+   "selection": "#3a3d41",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#272727",
+    "#f74949",
+    "#2ea043",
+    "#9e6a03",
+    "#0078d4",
+    "#d01273",
+    "#1db4d6",
+    "#cccccc",
+    "#5d5d5d",
+    "#dc5452",
+    "#23d18b",
+    "#f5f543",
+    "#3b8eea",
+    "#d670d6",
+    "#29b8db",
+    "#e5e5e5"
+   ]
+  }
+ },
+ {
+  "slug": "dark",
+  "title": "Dark+",
+  "license": "MIT",
+  "source": "https://github.com/microsoft/vscode",
+  "theme": {
+   "background": "#1e1e1e",
+   "foreground": "#cccccc",
+   "selection": "#3a3d41",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#cd3131",
+    "#0dbc79",
+    "#e5e510",
+    "#2472c8",
+    "#bc3fbc",
+    "#11a8cd",
+    "#e5e5e5",
+    "#666666",
+    "#f14c4c",
+    "#23d18b",
+    "#f5f543",
+    "#3b8eea",
+    "#d670d6",
+    "#29b8db",
+    "#e5e5e5"
+   ]
+  }
+ },
+ {
+  "slug": "darkside",
+  "title": "Darkside",
+  "license": "WTFPL",
+  "source": "https://github.com/bahlo/iterm-colors",
+  "theme": {
+   "background": "#222324",
+   "foreground": "#bababa",
+   "selection": "#303333",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#000000",
+    "#e8341c",
+    "#68c256",
+    "#f2d42c",
+    "#1c98e8",
+    "#8e69c9",
+    "#1c98e8",
+    "#bababa",
+    "#4c4c4c",
+    "#e05a4f",
+    "#77b869",
+    "#efd64b",
+    "#387cd3",
+    "#957bbe",
+    "#3d97e2",
+    "#bababa"
+   ]
+  }
+ },
+ {
+  "slug": "dawnfox",
+  "title": "Dawnfox",
+  "license": "MIT",
+  "source": "https://github.com/EdenEast/nightfox.nvim/tree/main/extra",
+  "theme": {
+   "background": "#faf4ed",
+   "foreground": "#575279",
+   "selection": "#d0d8d8",
+   "cursor": "#575279",
+   "ansi": [
+    "#575279",
+    "#b4637a",
+    "#618774",
+    "#ea9d34",
+    "#286983",
+    "#907aa9",
+    "#56949f",
+    "#b2b6bd",
+    "#5f5695",
+    "#c26d85",
+    "#629f81",
+    "#eea846",
+    "#2d81a3",
+    "#9a80b9",
+    "#5ca7b4",
+    "#e6ebf3"
+   ]
+  }
+ },
+ {
+  "slug": "dayfox",
+  "title": "Dayfox",
+  "license": "MIT",
+  "source": "https://github.com/edeneast/nightfox.nvim",
+  "theme": {
+   "background": "#f6f2ee",
+   "foreground": "#3d2b5a",
+   "selection": "#e7d2be",
+   "cursor": "#3d2b5a",
+   "ansi": [
+    "#352c24",
+    "#a5222f",
+    "#396847",
+    "#ac5402",
+    "#2848a9",
+    "#6e33ce",
+    "#287980",
+    "#bfb6ae",
+    "#534c45",
+    "#b3434e",
+    "#577f63",
+    "#b86e28",
+    "#4863b6",
+    "#8452d5",
+    "#488d93",
+    "#f4ece6"
+   ]
+  }
+ },
+ {
+  "slug": "dimidium",
+  "title": "Dimidium",
+  "license": "Zlib",
+  "source": "https://github.com/dofuuz/dimidium",
+  "theme": {
+   "background": "#141414",
+   "foreground": "#bab7b6",
+   "selection": "#8db8e5",
+   "cursor": "#37e57b",
+   "ansi": [
+    "#000000",
+    "#cf494c",
+    "#60b442",
+    "#db9c11",
+    "#0575d8",
+    "#af5ed2",
+    "#1db6bb",
+    "#bab7b6",
+    "#817e7e",
+    "#ff643b",
+    "#37e57b",
+    "#fccd1a",
+    "#688dfd",
+    "#ed6fe9",
+    "#32e0fb",
+    "#dee3e4"
+   ]
+  }
+ },
+ {
+  "slug": "doom-one",
+  "title": "Doom One",
+  "license": "MIT",
+  "source": "https://github.com/doomemacs/themes",
+  "theme": {
+   "background": "#282c34",
+   "foreground": "#bbc2cf",
+   "selection": "#42444b",
+   "cursor": "#51afef",
+   "ansi": [
+    "#000000",
+    "#ff6c6b",
+    "#98be65",
+    "#ecbe7b",
+    "#a9a1e1",
+    "#c678dd",
+    "#51afef",
+    "#bbc2cf",
+    "#595959",
+    "#ff6655",
+    "#99bb66",
+    "#ecbe7b",
+    "#a9a1e1",
+    "#c678dd",
+    "#51afef",
+    "#bfbfbf"
+   ]
+  }
+ },
+ {
+  "slug": "doom-peacock",
+  "title": "Doom Peacock",
+  "license": "MIT",
+  "source": "https://github.com/doomemacs/themes",
+  "theme": {
+   "background": "#2b2a27",
+   "foreground": "#ede0ce",
+   "selection": "#a60033",
+   "cursor": "#9c9c9d",
+   "ansi": [
+    "#1c1f24",
+    "#cb4b16",
+    "#26a6a6",
+    "#bcd42a",
+    "#2a6cc6",
+    "#a9a1e1",
+    "#5699af",
+    "#ede0ce",
+    "#51504d",
+    "#ff5d38",
+    "#98be65",
+    "#e6f972",
+    "#51afef",
+    "#c678dd",
+    "#46d9ff",
+    "#dfdfdf"
+   ]
+  }
+ },
+ {
+  "slug": "dot-gov",
+  "title": "Dot Gov",
+  "license": "CC0-1.0",
+  "source": "https://v1.designsystem.digital.gov/components/colors/",
+  "theme": {
+   "background": "#262c35",
+   "foreground": "#ebebeb",
+   "selection": "#1a4080",
+   "cursor": "#d9002f",
+   "ansi": [
+    "#191919",
+    "#bf091d",
+    "#3d9751",
+    "#f6bb34",
+    "#17b2e0",
+    "#7830b0",
+    "#8bd2ed",
+    "#ffffff",
+    "#595959",
+    "#bf091d",
+    "#3d9751",
+    "#f6bb34",
+    "#17b2e0",
+    "#7830b0",
+    "#8bd2ed",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "duckbones",
+  "title": "Duckbones",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#0e101a",
+   "foreground": "#ebefc0",
+   "selection": "#37382d",
+   "cursor": "#edf2c2",
+   "ansi": [
+    "#0e101a",
+    "#e03600",
+    "#5dcd97",
+    "#e39500",
+    "#00a3cb",
+    "#795ccc",
+    "#00a3cb",
+    "#ebefc0",
+    "#444860",
+    "#ff4821",
+    "#58db9e",
+    "#f6a100",
+    "#00b4e0",
+    "#b3a1e6",
+    "#00b4e0",
+    "#b3b692"
+   ]
+  }
+ },
+ {
+  "slug": "duotone-dark",
+  "title": "Duotone Dark",
+  "license": "MIT",
+  "source": "https://github.com/simurai/duotone-dark-syntax",
+  "theme": {
+   "background": "#1f1d27",
+   "foreground": "#b7a1ff",
+   "selection": "#353147",
+   "cursor": "#ff9839",
+   "ansi": [
+    "#1f1d27",
+    "#d9393e",
+    "#2dcd73",
+    "#d9b76e",
+    "#ffc284",
+    "#de8d40",
+    "#2488ff",
+    "#b7a1ff",
+    "#4e4a60",
+    "#d9393e",
+    "#2dcd73",
+    "#d9b76e",
+    "#ffc284",
+    "#de8d40",
+    "#2488ff",
+    "#eae5ff"
+   ]
+  }
+ },
+ {
+  "slug": "duskfox",
+  "title": "Duskfox",
+  "license": "MIT",
+  "source": "https://github.com/EdenEast/nightfox.nvim/tree/main/extra",
+  "theme": {
+   "background": "#232136",
+   "foreground": "#e0def4",
+   "selection": "#433c59",
+   "cursor": "#e0def4",
+   "ansi": [
+    "#393552",
+    "#eb6f92",
+    "#a3be8c",
+    "#f6c177",
+    "#569fba",
+    "#c4a7e7",
+    "#9ccfd8",
+    "#e0def4",
+    "#544d8a",
+    "#f083a2",
+    "#b1d196",
+    "#f9cb8c",
+    "#65b1cd",
+    "#ccb1ed",
+    "#a6dae3",
+    "#e2e0f7"
+   ]
+  }
+ },
+ {
+  "slug": "electron-highlighter",
+  "title": "Electron Highlighter",
+  "license": "MIT",
+  "source": "https://github.com/electron-highlighter/ghostty",
+  "theme": {
+   "background": "#23283d",
+   "foreground": "#a5b6d4",
+   "selection": "#25345a",
+   "cursor": "#a5b6d4",
+   "ansi": [
+    "#15161f",
+    "#ff6c8d",
+    "#00ffc3",
+    "#ffd7a9",
+    "#77abff",
+    "#daa4f4",
+    "#00fdff",
+    "#778faf",
+    "#4a6789",
+    "#ff6c8d",
+    "#00ffc3",
+    "#ffd7a9",
+    "#77abff",
+    "#daa4f4",
+    "#00fdff",
+    "#c3cee2"
+   ]
+  }
+ },
+ {
+  "slug": "embark",
+  "title": "Embark",
+  "license": "MIT",
+  "source": "https://github.com/embark-theme/vim",
+  "theme": {
+   "background": "#1e1c31",
+   "foreground": "#eeffff",
+   "selection": "#fbfcfc",
+   "cursor": "#a1efd3",
+   "ansi": [
+    "#1e1c31",
+    "#f0719b",
+    "#a1efd3",
+    "#ffe9aa",
+    "#57c7ff",
+    "#c792ea",
+    "#87dfeb",
+    "#f8f8f2",
+    "#585273",
+    "#f02e6e",
+    "#2ce592",
+    "#ffb378",
+    "#1da0e2",
+    "#a742ea",
+    "#63f2f1",
+    "#a6b3cc"
+   ]
+  }
+ },
+ {
+  "slug": "everblush",
+  "title": "Everblush",
+  "license": "MIT",
+  "source": "https://github.com/Everblush/everblush",
+  "theme": {
+   "background": "#141b1e",
+   "foreground": "#dadada",
+   "selection": "#141b1e",
+   "cursor": "#dadada",
+   "ansi": [
+    "#232a2d",
+    "#e57474",
+    "#8ccf7e",
+    "#e5c76b",
+    "#67b0e8",
+    "#c47fd5",
+    "#6cbfbf",
+    "#b3b9b8",
+    "#464e50",
+    "#ef7e7e",
+    "#96d988",
+    "#f4d67a",
+    "#71baf2",
+    "#ce89df",
+    "#67cbe7",
+    "#bdc3c2"
+   ]
+  }
+ },
+ {
+  "slug": "everforest-dark-hard",
+  "title": "Everforest Dark Hard",
+  "license": "MIT",
+  "source": "https://github.com/icewind/everforest.iterm2",
+  "theme": {
+   "background": "#1e2326",
+   "foreground": "#d3c6aa",
+   "selection": "#4c3743",
+   "cursor": "#e69875",
+   "ansi": [
+    "#7a8478",
+    "#e67e80",
+    "#a7c080",
+    "#dbbc7f",
+    "#7fbbb3",
+    "#d699b6",
+    "#83c092",
+    "#f2efdf",
+    "#a6b0a0",
+    "#f85552",
+    "#8da101",
+    "#dfa000",
+    "#3a94c5",
+    "#df69ba",
+    "#35a77c",
+    "#fffbef"
+   ]
+  }
+ },
+ {
+  "slug": "everforest-light-med",
+  "title": "Everforest Light Med",
+  "license": "MIT",
+  "source": "https://github.com/icewind/everforest.iterm2",
+  "theme": {
+   "background": "#efebd4",
+   "foreground": "#5c6a72",
+   "selection": "#eaedc8",
+   "cursor": "#f57d26",
+   "ansi": [
+    "#7a8478",
+    "#e67e80",
+    "#9ab373",
+    "#c1a266",
+    "#7fbbb3",
+    "#d699b6",
+    "#83c092",
+    "#b2af9f",
+    "#a6b0a0",
+    "#f85552",
+    "#8da101",
+    "#dfa000",
+    "#3a94c5",
+    "#df69ba",
+    "#35a77c",
+    "#fffbef"
+   ]
+  }
+ },
+ {
+  "slug": "fairyfloss",
+  "title": "Fairyfloss",
+  "license": "MIT",
+  "source": "https://github.com/sailorhg/fairyfloss",
+  "theme": {
+   "background": "#5a5475",
+   "foreground": "#f8f8f2",
+   "selection": "#8077a8",
+   "cursor": "#f8f8f0",
+   "ansi": [
+    "#040303",
+    "#f92672",
+    "#c2ffdf",
+    "#e6c000",
+    "#c2ffdf",
+    "#ffb8d1",
+    "#c5a3ff",
+    "#f8f8f0",
+    "#6090cb",
+    "#ff857f",
+    "#c2ffdf",
+    "#ffea00",
+    "#c2ffdf",
+    "#ffb8d1",
+    "#c5a3ff",
+    "#f8f8f0"
+   ]
+  }
+ },
+ {
+  "slug": "farmhouse-dark",
+  "title": "Farmhouse Dark",
+  "license": "MIT",
+  "source": "https://github.com/mattly/iterm-colors-farmhouse",
+  "theme": {
+   "background": "#1d2027",
+   "foreground": "#e8e4e1",
+   "selection": "#4d5658",
+   "cursor": "#006efe",
+   "ansi": [
+    "#1d2027",
+    "#ba0004",
+    "#549d00",
+    "#c87300",
+    "#0049e6",
+    "#9f1b61",
+    "#1fb65c",
+    "#e8e4e1",
+    "#464d54",
+    "#eb0009",
+    "#7ac100",
+    "#ea9a00",
+    "#006efe",
+    "#bf3b7f",
+    "#19e062",
+    "#f4eef0"
+   ]
+  }
+ },
+ {
+  "slug": "farmhouse-light",
+  "title": "Farmhouse Light",
+  "license": "MIT",
+  "source": "https://github.com/mattly/iterm-colors-farmhouse",
+  "theme": {
+   "background": "#e8e4e1",
+   "foreground": "#1d2027",
+   "selection": "#b3b1aa",
+   "cursor": "#006efe",
+   "ansi": [
+    "#1d2027",
+    "#8d0003",
+    "#3a7d00",
+    "#a95600",
+    "#092ccd",
+    "#820046",
+    "#229256",
+    "#a8a4a1",
+    "#394047",
+    "#eb0009",
+    "#7ac100",
+    "#ea9a00",
+    "#006efe",
+    "#bf3b7f",
+    "#00c649",
+    "#f4eef0"
+   ]
+  }
+ },
+ {
+  "slug": "flexoki-dark",
+  "title": "Flexoki Dark",
+  "license": "MIT",
+  "source": "https://github.com/kepano/flexoki",
+  "theme": {
+   "background": "#100f0f",
+   "foreground": "#cecdc3",
+   "selection": "#403e3c",
+   "cursor": "#cecdc3",
+   "ansi": [
+    "#100f0f",
+    "#d14d41",
+    "#879a39",
+    "#d0a215",
+    "#4385be",
+    "#ce5d97",
+    "#3aa99f",
+    "#878580",
+    "#575653",
+    "#af3029",
+    "#66800b",
+    "#ad8301",
+    "#205ea6",
+    "#a02f6f",
+    "#24837b",
+    "#cecdc3"
+   ]
+  }
+ },
+ {
+  "slug": "flexoki-light",
+  "title": "Flexoki Light",
+  "license": "MIT",
+  "source": "https://github.com/kepano/flexoki",
+  "theme": {
+   "background": "#fffcf0",
+   "foreground": "#100f0f",
+   "selection": "#cecdc3",
+   "cursor": "#100f0f",
+   "ansi": [
+    "#100f0f",
+    "#af3029",
+    "#66800b",
+    "#ad8301",
+    "#205ea6",
+    "#a02f6f",
+    "#24837b",
+    "#6f6e69",
+    "#b7b5ac",
+    "#d14d41",
+    "#879a39",
+    "#d0a215",
+    "#4385be",
+    "#ce5d97",
+    "#3aa99f",
+    "#cecdc3"
+   ]
+  }
+ },
+ {
+  "slug": "galaxy",
+  "title": "Galaxy",
+  "license": "MIT",
+  "source": "https://github.com/jglovier/galaxy-theme-iterm",
+  "theme": {
+   "background": "#1d2837",
+   "foreground": "#ffffff",
+   "selection": "#b5d5ff",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#000000",
+    "#f9555f",
+    "#21b089",
+    "#fef02a",
+    "#589df6",
+    "#944d95",
+    "#1f9ee7",
+    "#bbbbbb",
+    "#555555",
+    "#fa8c8f",
+    "#35bb9a",
+    "#ffff55",
+    "#589df6",
+    "#e75699",
+    "#3979bc",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "galizur",
+  "title": "Galizur",
+  "license": "MIT",
+  "source": "https://github.com/razielanarki/vscode-galizur-theme",
+  "theme": {
+   "background": "#071317",
+   "foreground": "#ddeeff",
+   "selection": "#071317",
+   "cursor": "#ddeeff",
+   "ansi": [
+    "#223344",
+    "#aa1122",
+    "#33aa11",
+    "#ccaa22",
+    "#2255cc",
+    "#7755aa",
+    "#22bbdd",
+    "#8899aa",
+    "#556677",
+    "#ff1133",
+    "#33ff11",
+    "#ffdd33",
+    "#3377ff",
+    "#aa77ff",
+    "#33ddff",
+    "#bbccdd"
+   ]
+  }
+ },
+ {
+  "slug": "ghostty-default-style-dark",
+  "title": "Ghostty Default Style Dark",
+  "license": "MIT",
+  "source": "https://github.com/ghostty-org/ghostty",
+  "theme": {
+   "background": "#282c34",
+   "foreground": "#ffffff",
+   "selection": "#5e6167",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#1d1f21",
+    "#cc6566",
+    "#b6bd68",
+    "#f0c674",
+    "#82a2be",
+    "#b294bb",
+    "#8abeb7",
+    "#c4c8c6",
+    "#666666",
+    "#d54e53",
+    "#b9ca4b",
+    "#e7c547",
+    "#7aa6da",
+    "#c397d8",
+    "#70c0b1",
+    "#eaeaea"
+   ]
+  }
+ },
+ {
+  "slug": "github-dark",
+  "title": "GitHub Dark",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#101216",
+   "foreground": "#8b949e",
+   "selection": "#3b5070",
+   "cursor": "#c9d1d9",
+   "ansi": [
+    "#000000",
+    "#f78166",
+    "#56d364",
+    "#e3b341",
+    "#6ca4f8",
+    "#db61a2",
+    "#2b7489",
+    "#ffffff",
+    "#4d4d4d",
+    "#f78166",
+    "#56d364",
+    "#e3b341",
+    "#6ca4f8",
+    "#db61a2",
+    "#2b7489",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "github-dark-colorblind",
+  "title": "GitHub Dark Colorblind",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#0d1117",
+   "foreground": "#c9d1d9",
+   "selection": "#3c4148",
+   "cursor": "#58a6ff",
+   "ansi": [
+    "#484f58",
+    "#ec8e2c",
+    "#58a6ff",
+    "#d29922",
+    "#58a6ff",
+    "#bc8cff",
+    "#39c5cf",
+    "#b1bac4",
+    "#6e7681",
+    "#fdac54",
+    "#79c0ff",
+    "#e3b341",
+    "#79c0ff",
+    "#d2a8ff",
+    "#56d4dd",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "github-dark-default",
+  "title": "GitHub Dark Default",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#0d1117",
+   "foreground": "#e6edf3",
+   "selection": "#43484e",
+   "cursor": "#2f81f7",
+   "ansi": [
+    "#484f58",
+    "#ff7b72",
+    "#3fb950",
+    "#d29922",
+    "#58a6ff",
+    "#bc8cff",
+    "#39c5cf",
+    "#b1bac4",
+    "#6e7681",
+    "#ffa198",
+    "#56d364",
+    "#e3b341",
+    "#79c0ff",
+    "#d2a8ff",
+    "#56d4dd",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "github-dark-dimmed",
+  "title": "GitHub Dark Dimmed",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#22272e",
+   "foreground": "#adbac7",
+   "selection": "#454c54",
+   "cursor": "#539bf5",
+   "ansi": [
+    "#545d68",
+    "#f47067",
+    "#57ab5a",
+    "#c69026",
+    "#539bf5",
+    "#b083f0",
+    "#39c5cf",
+    "#909dab",
+    "#636e7b",
+    "#ff938a",
+    "#6bc46d",
+    "#daaa3f",
+    "#6cb6ff",
+    "#dcbdfb",
+    "#56d4dd",
+    "#cdd9e5"
+   ]
+  }
+ },
+ {
+  "slug": "github-dark-high-contrast",
+  "title": "GitHub Dark High Contrast",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#0a0c10",
+   "foreground": "#f0f3f6",
+   "selection": "#44464a",
+   "cursor": "#71b7ff",
+   "ansi": [
+    "#7a828e",
+    "#ff9492",
+    "#26cd4d",
+    "#f0b72f",
+    "#71b7ff",
+    "#cb9eff",
+    "#39c5cf",
+    "#d9dee3",
+    "#9ea7b3",
+    "#ffb1af",
+    "#4ae168",
+    "#f7c843",
+    "#91cbff",
+    "#dbb7ff",
+    "#56d4dd",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "github-light-colorblind",
+  "title": "GitHub Light Colorblind",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#24292f",
+   "selection": "#c8cacb",
+   "cursor": "#0969da",
+   "ansi": [
+    "#24292f",
+    "#b35900",
+    "#0550ae",
+    "#4d2d00",
+    "#0969da",
+    "#8250df",
+    "#1b7c83",
+    "#6e7781",
+    "#57606a",
+    "#8a4600",
+    "#0969da",
+    "#633c01",
+    "#218bff",
+    "#a475f9",
+    "#3192aa",
+    "#8c959f"
+   ]
+  }
+ },
+ {
+  "slug": "github-light-default",
+  "title": "GitHub Light Default",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#1f2328",
+   "selection": "#c7c8c9",
+   "cursor": "#0969da",
+   "ansi": [
+    "#24292f",
+    "#cf222e",
+    "#116329",
+    "#4d2d00",
+    "#0969da",
+    "#8250df",
+    "#1b7c83",
+    "#6e7781",
+    "#57606a",
+    "#a40e26",
+    "#1a7f37",
+    "#633c01",
+    "#218bff",
+    "#a475f9",
+    "#3192aa",
+    "#8c959f"
+   ]
+  }
+ },
+ {
+  "slug": "github-light-high-contrast",
+  "title": "GitHub Light High Contrast",
+  "license": "MIT",
+  "source": "https://github.com/primer/github-vscode-theme",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#0e1116",
+   "selection": "#c3c4c5",
+   "cursor": "#0349b4",
+   "ansi": [
+    "#0e1116",
+    "#a0111f",
+    "#024c1a",
+    "#3f2200",
+    "#0349b4",
+    "#622cbc",
+    "#1b7c83",
+    "#66707b",
+    "#4b535d",
+    "#86061d",
+    "#055d20",
+    "#4e2c00",
+    "#1168e3",
+    "#844ae7",
+    "#3192aa",
+    "#88929d"
+   ]
+  }
+ },
+ {
+  "slug": "gitlab-dark",
+  "title": "GitLab Dark",
+  "license": "MIT",
+  "source": "https://github.com/albertorestifo/gitlab-webide-theme",
+  "theme": {
+   "background": "#28262b",
+   "foreground": "#ffffff",
+   "selection": "#ad95e9",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#f57f6c",
+    "#52b87a",
+    "#d99530",
+    "#7fb6ed",
+    "#f88aaf",
+    "#32c5d2",
+    "#ffffff",
+    "#666666",
+    "#fcb5aa",
+    "#91d4a8",
+    "#e9be74",
+    "#498dd1",
+    "#fcacc5",
+    "#5edee3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "gitlab-dark-grey",
+  "title": "GitLab Dark Grey",
+  "license": "MIT",
+  "source": "https://github.com/albertorestifo/gitlab-webide-theme",
+  "theme": {
+   "background": "#222222",
+   "foreground": "#ffffff",
+   "selection": "#ad95e9",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#f57f6c",
+    "#52b87a",
+    "#d99530",
+    "#7fb6ed",
+    "#f88aaf",
+    "#32c5d2",
+    "#ffffff",
+    "#666666",
+    "#fcb5aa",
+    "#91d4a8",
+    "#e9be74",
+    "#498dd1",
+    "#fcacc5",
+    "#5edee3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "gitlab-light",
+  "title": "GitLab Light",
+  "license": "MIT",
+  "source": "https://github.com/albertorestifo/gitlab-webide-theme",
+  "theme": {
+   "background": "#fafaff",
+   "foreground": "#303030",
+   "selection": "#ad95e9",
+   "cursor": "#303030",
+   "ansi": [
+    "#303030",
+    "#a31700",
+    "#0a7f3d",
+    "#af551d",
+    "#006cd8",
+    "#583cac",
+    "#00798a",
+    "#303030",
+    "#303030",
+    "#a31700",
+    "#0a7f3d",
+    "#af551d",
+    "#006cd8",
+    "#583cac",
+    "#00798a",
+    "#303030"
+   ]
+  }
+ },
+ {
+  "slug": "glacier",
+  "title": "Glacier",
+  "license": "WTFPL",
+  "source": "https://github.com/bahlo/iterm-colors",
+  "theme": {
+   "background": "#0c1115",
+   "foreground": "#ffffff",
+   "selection": "#bd2523",
+   "cursor": "#6c6c6c",
+   "ansi": [
+    "#2e343c",
+    "#bd0f2f",
+    "#35a770",
+    "#fb9435",
+    "#1f5872",
+    "#bd2523",
+    "#778397",
+    "#ffffff",
+    "#404a55",
+    "#bd0f2f",
+    "#49e998",
+    "#fddf6e",
+    "#2a8bc1",
+    "#ea4727",
+    "#a0b6d3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "gruber-darker",
+  "title": "Gruber Darker",
+  "license": "MIT",
+  "source": "https://github.com/rexim/gruber-darker-theme",
+  "theme": {
+   "background": "#181818",
+   "foreground": "#e4e4e4",
+   "selection": "#ffffff",
+   "cursor": "#ffdb00",
+   "ansi": [
+    "#181818",
+    "#ff0a36",
+    "#42dc00",
+    "#ffdb00",
+    "#92a7cb",
+    "#a095cb",
+    "#90aa9e",
+    "#e4e4e4",
+    "#54494e",
+    "#ff3851",
+    "#42dc00",
+    "#ffdb00",
+    "#92a7cb",
+    "#afafda",
+    "#90aa9e",
+    "#f5f5f5"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-dark",
+  "title": "Gruvbox Dark",
+  "license": "MIT",
+  "source": "https://github.com/morhetz/gruvbox/blob/697c00291db857ca0af00ec154e5bd514a79191f/package.json#L6",
+  "theme": {
+   "background": "#282828",
+   "foreground": "#ebdbb2",
+   "selection": "#665c54",
+   "cursor": "#ebdbb2",
+   "ansi": [
+    "#282828",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#a89984",
+    "#928374",
+    "#fb4934",
+    "#b8bb26",
+    "#fabd2f",
+    "#83a598",
+    "#d3869b",
+    "#8ec07c",
+    "#ebdbb2"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-dark-hard",
+  "title": "Gruvbox Dark Hard",
+  "license": "MIT",
+  "source": "https://github.com/morhetz/gruvbox/blob/697c00291db857ca0af00ec154e5bd514a79191f/package.json#L6",
+  "theme": {
+   "background": "#1d2021",
+   "foreground": "#ebdbb2",
+   "selection": "#665c54",
+   "cursor": "#ebdbb2",
+   "ansi": [
+    "#1d2021",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#a89984",
+    "#928374",
+    "#fb4934",
+    "#b8bb26",
+    "#fabd2f",
+    "#83a598",
+    "#d3869b",
+    "#8ec07c",
+    "#ebdbb2"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-light",
+  "title": "Gruvbox Light",
+  "license": "MIT",
+  "source": "https://github.com/morhetz/gruvbox/blob/697c00291db857ca0af00ec154e5bd514a79191f/package.json#L6",
+  "theme": {
+   "background": "#fbf1c7",
+   "foreground": "#3c3836",
+   "selection": "#cbc3a3",
+   "cursor": "#3c3836",
+   "ansi": [
+    "#fbf1c7",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#7c6f64",
+    "#928374",
+    "#9d0006",
+    "#79740e",
+    "#b57614",
+    "#076678",
+    "#8f3f71",
+    "#427b58",
+    "#3c3836"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-light-hard",
+  "title": "Gruvbox Light Hard",
+  "license": "MIT",
+  "source": "https://github.com/morhetz/gruvbox/blob/697c00291db857ca0af00ec154e5bd514a79191f/package.json#L6",
+  "theme": {
+   "background": "#f9f5d7",
+   "foreground": "#3c3836",
+   "selection": "#cac6af",
+   "cursor": "#3c3836",
+   "ansi": [
+    "#f9f5d7",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#7c6f64",
+    "#928374",
+    "#9d0006",
+    "#79740e",
+    "#b57614",
+    "#076678",
+    "#8f3f71",
+    "#427b58",
+    "#3c3836"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-material",
+  "title": "Gruvbox Material",
+  "license": "MIT",
+  "source": "https://github.com/sainnhe/gruvbox-material",
+  "theme": {
+   "background": "#1d2021",
+   "foreground": "#d4be98",
+   "selection": "#2b2c3f",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#141617",
+    "#ea6926",
+    "#c1d041",
+    "#eecf75",
+    "#6da3ec",
+    "#fd9bc1",
+    "#fe9d6e",
+    "#ffffff",
+    "#4c4c4c",
+    "#d3573b",
+    "#c1d041",
+    "#eecf75",
+    "#2c86ff",
+    "#fd9bc1",
+    "#92a5df",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-material-dark",
+  "title": "Gruvbox Material Dark",
+  "license": "MIT",
+  "source": "https://github.com/sainnhe/gruvbox-material",
+  "theme": {
+   "background": "#282828",
+   "foreground": "#d4be98",
+   "selection": "#534e44",
+   "cursor": "#d4be98",
+   "ansi": [
+    "#282828",
+    "#ea6962",
+    "#a9b665",
+    "#d8a657",
+    "#7daea3",
+    "#d3869b",
+    "#89b482",
+    "#d4be98",
+    "#7c6f64",
+    "#ea6962",
+    "#a9b665",
+    "#d8a657",
+    "#7daea3",
+    "#d3869b",
+    "#89b482",
+    "#ddc7a1"
+   ]
+  }
+ },
+ {
+  "slug": "gruvbox-material-light",
+  "title": "Gruvbox Material Light",
+  "license": "MIT",
+  "source": "https://github.com/sainnhe/gruvbox-material",
+  "theme": {
+   "background": "#fbf1c7",
+   "foreground": "#654735",
+   "selection": "#d6c7a3",
+   "cursor": "#654735",
+   "ansi": [
+    "#fbf1c7",
+    "#c14a4a",
+    "#6c782e",
+    "#b47109",
+    "#45707a",
+    "#945e80",
+    "#4c7a5d",
+    "#654735",
+    "#a89984",
+    "#c14a4a",
+    "#6c782e",
+    "#b47109",
+    "#45707a",
+    "#945e80",
+    "#4c7a5d",
+    "#4f3829"
+   ]
+  }
+ },
+ {
+  "slug": "hivacruz",
+  "title": "Hivacruz",
+  "license": "MIT",
+  "source": "https://github.com/kinoute/hivacruz-itermcolors",
+  "theme": {
+   "background": "#132638",
+   "foreground": "#ede4e4",
+   "selection": "#5e6687",
+   "cursor": "#979db4",
+   "ansi": [
+    "#202746",
+    "#c94922",
+    "#ac9739",
+    "#c08b30",
+    "#3d8fd1",
+    "#6679cc",
+    "#22a2c9",
+    "#979db4",
+    "#6b7394",
+    "#c76b29",
+    "#73ad43",
+    "#5e6687",
+    "#898ea4",
+    "#dfe2f1",
+    "#9c637a",
+    "#f5f7ff"
+   ]
+  }
+ },
+ {
+  "slug": "hopscotch",
+  "title": "Hopscotch",
+  "license": "CC0-1.0",
+  "source": "https://github.com/idleberg/Hopscotch",
+  "theme": {
+   "background": "#322931",
+   "foreground": "#b9b5b8",
+   "selection": "#5c545b",
+   "cursor": "#b9b5b8",
+   "ansi": [
+    "#322931",
+    "#dd464c",
+    "#8fc13e",
+    "#fdcc59",
+    "#1290bf",
+    "#c85e7c",
+    "#149b93",
+    "#b9b5b8",
+    "#797379",
+    "#fd8b19",
+    "#5c545c",
+    "#5c545b",
+    "#989498",
+    "#d5d3d5",
+    "#b33508",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "hopscotch-256",
+  "title": "Hopscotch.256",
+  "license": "CC0-1.0",
+  "source": "https://github.com/idleberg/Hopscotch",
+  "theme": {
+   "background": "#322931",
+   "foreground": "#b9b5b8",
+   "selection": "#5c545b",
+   "cursor": "#b9b5b8",
+   "ansi": [
+    "#322931",
+    "#dd464c",
+    "#8fc13e",
+    "#fdcc59",
+    "#1290bf",
+    "#c85e7c",
+    "#149b93",
+    "#b9b5b8",
+    "#797379",
+    "#dd464c",
+    "#8fc13e",
+    "#fdcc59",
+    "#1290bf",
+    "#c85e7c",
+    "#149b93",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "horizon",
+  "title": "Horizon",
+  "license": "MIT",
+  "source": "https://github.com/jolaleye/horizon-theme-vscode",
+  "theme": {
+   "background": "#1c1e26",
+   "foreground": "#d5d8da",
+   "selection": "#6c6f93",
+   "cursor": "#6c6f93",
+   "ansi": [
+    "#000000",
+    "#e95678",
+    "#29d398",
+    "#fab795",
+    "#26bbd9",
+    "#ee64ac",
+    "#59e1e3",
+    "#e5e5e5",
+    "#666666",
+    "#ec6a88",
+    "#3fdaa4",
+    "#fbc3a7",
+    "#3fc4de",
+    "#f075b5",
+    "#6be4e6",
+    "#e5e5e5"
+   ]
+  }
+ },
+ {
+  "slug": "horizon-bright",
+  "title": "Horizon Bright",
+  "license": "MIT",
+  "source": "https://github.com/jolaleye/horizon-theme-vscode",
+  "theme": {
+   "background": "#fdf0ed",
+   "foreground": "#16161d",
+   "selection": "#f9cec3",
+   "cursor": "#d3a89d",
+   "ansi": [
+    "#16161d",
+    "#fc4777",
+    "#00ca86",
+    "#f2a682",
+    "#00bedd",
+    "#ff58b1",
+    "#00cdcb",
+    "#bfafac",
+    "#1a1c24",
+    "#fe5f87",
+    "#00d193",
+    "#e5a688",
+    "#00c9e2",
+    "#ff6cba",
+    "#00c3c2",
+    "#fff2ef"
+   ]
+  }
+ },
+ {
+  "slug": "hybrid",
+  "title": "Hybrid",
+  "license": "MIT",
+  "source": "https://github.com/w0ng/vim-hybrid",
+  "theme": {
+   "background": "#161719",
+   "foreground": "#b7bcba",
+   "selection": "#1e1f22",
+   "cursor": "#b7bcba",
+   "ansi": [
+    "#2a2e33",
+    "#b84d51",
+    "#b3bf5a",
+    "#e4b55e",
+    "#6e90b0",
+    "#a17eac",
+    "#7fbfb4",
+    "#b5b9b6",
+    "#434548",
+    "#8d2e32",
+    "#798431",
+    "#e58a50",
+    "#4b6b88",
+    "#6e5079",
+    "#4d7b74",
+    "#5a626a"
+   ]
+  }
+ },
+ {
+  "slug": "iceberg-dark",
+  "title": "Iceberg Dark",
+  "license": "MIT",
+  "source": "https://github.com/cocopon/iceberg.vim",
+  "theme": {
+   "background": "#161821",
+   "foreground": "#c6c8d1",
+   "selection": "#42444d",
+   "cursor": "#c6c8d1",
+   "ansi": [
+    "#1e2132",
+    "#e27878",
+    "#b4be82",
+    "#e2a478",
+    "#84a0c6",
+    "#a093c7",
+    "#89b8c2",
+    "#c6c8d1",
+    "#6b7089",
+    "#e98989",
+    "#c0ca8e",
+    "#e9b189",
+    "#91acd1",
+    "#ada0d3",
+    "#95c4ce",
+    "#d2d4de"
+   ]
+  }
+ },
+ {
+  "slug": "iceberg-light",
+  "title": "Iceberg Light",
+  "license": "MIT",
+  "source": "https://github.com/cocopon/iceberg.vim",
+  "theme": {
+   "background": "#e8e9ec",
+   "foreground": "#33374c",
+   "selection": "#bbbdc4",
+   "cursor": "#33374c",
+   "ansi": [
+    "#dcdfe7",
+    "#cc517a",
+    "#668e3d",
+    "#c57339",
+    "#2d539e",
+    "#7759b4",
+    "#3f83a6",
+    "#33374c",
+    "#8389a3",
+    "#cc3768",
+    "#598030",
+    "#b6662d",
+    "#22478e",
+    "#6845ad",
+    "#327698",
+    "#262a3f"
+   ]
+  }
+ },
+ {
+  "slug": "japanesque",
+  "title": "Japanesque",
+  "license": "MIT",
+  "source": "https://github.com/aereal/vim-colors-japanesque",
+  "theme": {
+   "background": "#1e1e1e",
+   "foreground": "#f7f6ec",
+   "selection": "#175877",
+   "cursor": "#edcf4f",
+   "ansi": [
+    "#343935",
+    "#cf3f61",
+    "#7bb75b",
+    "#e9b32a",
+    "#4c9ad4",
+    "#a57fc4",
+    "#389aad",
+    "#fafaf6",
+    "#595b59",
+    "#d18fa6",
+    "#767f2c",
+    "#78592f",
+    "#135979",
+    "#604291",
+    "#76bbca",
+    "#b2b5ae"
+   ]
+  }
+ },
+ {
+  "slug": "kanagawa-dragon",
+  "title": "Kanagawa Dragon",
+  "license": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "theme": {
+   "background": "#181616",
+   "foreground": "#c5c9c5",
+   "selection": "#434342",
+   "cursor": "#c8c093",
+   "ansi": [
+    "#0d0c0c",
+    "#c4746e",
+    "#8a9a7b",
+    "#c4b28a",
+    "#8ba4b0",
+    "#a292a3",
+    "#8ea4a2",
+    "#c8c093",
+    "#a6a69c",
+    "#e46876",
+    "#87a987",
+    "#e6c384",
+    "#7fb4ca",
+    "#938aa9",
+    "#7aa89f",
+    "#c5c9c5"
+   ]
+  }
+ },
+ {
+  "slug": "kanagawa-wave",
+  "title": "Kanagawa Wave",
+  "license": "MIT",
+  "source": "https://github.com/rebelot/kanagawa.nvim",
+  "theme": {
+   "background": "#1f1f28",
+   "foreground": "#dcd7ba",
+   "selection": "#4e4d4d",
+   "cursor": "#dcd7ba",
+   "ansi": [
+    "#090618",
+    "#c34043",
+    "#76946a",
+    "#c0a36e",
+    "#7e9cd8",
+    "#957fb8",
+    "#6a9589",
+    "#c8c093",
+    "#727169",
+    "#e82424",
+    "#98bb6c",
+    "#e6c384",
+    "#7fb4ca",
+    "#938aa9",
+    "#7aa89f",
+    "#dcd7ba"
+   ]
+  }
+ },
+ {
+  "slug": "kanagawabones",
+  "title": "Kanagawabones",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#1f1f28",
+   "foreground": "#ddd8bb",
+   "selection": "#49473e",
+   "cursor": "#e6e0c2",
+   "ansi": [
+    "#1f1f28",
+    "#e46a78",
+    "#98bc6d",
+    "#e5c283",
+    "#7eb3c9",
+    "#957fb8",
+    "#7eb3c9",
+    "#ddd8bb",
+    "#49495e",
+    "#ec818c",
+    "#9ec967",
+    "#f1c982",
+    "#7bc2df",
+    "#a98fd2",
+    "#7bc2df",
+    "#a8a48d"
+   ]
+  }
+ },
+ {
+  "slug": "material",
+  "title": "Material",
+  "license": "MIT",
+  "source": "https://github.com/kaicataldo/material.vim",
+  "theme": {
+   "background": "#eaeaea",
+   "foreground": "#232322",
+   "selection": "#c2c2c2",
+   "cursor": "#16afca",
+   "ansi": [
+    "#212121",
+    "#b7141f",
+    "#457b24",
+    "#f6981e",
+    "#134eb2",
+    "#560088",
+    "#0e717c",
+    "#afafaf",
+    "#424242",
+    "#e83b3f",
+    "#7aba3a",
+    "#bfaa00",
+    "#54a4f3",
+    "#aa4dbc",
+    "#26bbd1",
+    "#d9d9d9"
+   ]
+  }
+ },
+ {
+  "slug": "material-darker",
+  "title": "Material Darker",
+  "license": "MIT",
+  "source": "https://github.com/mbadolato/iTerm2-Color-Schemes/pull/241",
+  "theme": {
+   "background": "#212121",
+   "foreground": "#eeffff",
+   "selection": "#545959",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#ff5370",
+    "#c3e88d",
+    "#ffcb6b",
+    "#82aaff",
+    "#c792ea",
+    "#89ddff",
+    "#ffffff",
+    "#545454",
+    "#ff5370",
+    "#c3e88d",
+    "#ffcb6b",
+    "#82aaff",
+    "#c792ea",
+    "#89ddff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "material-design-colors",
+  "title": "Material Design Colors",
+  "license": "MIT",
+  "source": "https://github.com/MartinSeeler/iterm2-material-design",
+  "theme": {
+   "background": "#1d262a",
+   "foreground": "#e7ebed",
+   "selection": "#4e6a78",
+   "cursor": "#eaeaea",
+   "ansi": [
+    "#435b67",
+    "#fc3841",
+    "#5cf19e",
+    "#fed032",
+    "#37b6ff",
+    "#fc226e",
+    "#59ffd1",
+    "#ffffff",
+    "#a1b0b8",
+    "#fc746d",
+    "#adf7be",
+    "#fee16c",
+    "#70cfff",
+    "#fc669b",
+    "#9affe6",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "material-ocean",
+  "title": "Material Ocean",
+  "license": "MIT",
+  "source": "https://github.com/kaicataldo/material.vim",
+  "theme": {
+   "background": "#0f111a",
+   "foreground": "#8f93a2",
+   "selection": "#1f2233",
+   "cursor": "#ffcc00",
+   "ansi": [
+    "#546e7a",
+    "#ff5370",
+    "#c3e88d",
+    "#ffcb6b",
+    "#82aaff",
+    "#c792ea",
+    "#89ddff",
+    "#ffffff",
+    "#546e7a",
+    "#ff5370",
+    "#c3e88d",
+    "#ffcb6b",
+    "#82aaff",
+    "#c792ea",
+    "#89ddff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "matrix",
+  "title": "Matrix",
+  "license": "MIT",
+  "source": "https://github.com/i3d/vim-jimbothemes/tree/2731e2279e627f64c52119ada3e13bbc2e99fabd",
+  "theme": {
+   "background": "#0f191c",
+   "foreground": "#426644",
+   "selection": "#18282e",
+   "cursor": "#384545",
+   "ansi": [
+    "#0f191c",
+    "#23755a",
+    "#82d967",
+    "#ffd700",
+    "#3f5242",
+    "#409931",
+    "#50b45a",
+    "#507350",
+    "#688060",
+    "#2fc079",
+    "#90d762",
+    "#faff00",
+    "#4f7e7e",
+    "#11ff25",
+    "#c1ff8a",
+    "#678c61"
+   ]
+  }
+ },
+ {
+  "slug": "melange-dark",
+  "title": "Melange Dark",
+  "license": "MIT",
+  "source": "https://github.com/savq/melange-nvim",
+  "theme": {
+   "background": "#292522",
+   "foreground": "#ece1d7",
+   "selection": "#5a544f",
+   "cursor": "#ece1d7",
+   "ansi": [
+    "#34302c",
+    "#bd8183",
+    "#78997a",
+    "#e49b5d",
+    "#7f91b2",
+    "#b380b0",
+    "#7b9695",
+    "#c1a78e",
+    "#867462",
+    "#d47766",
+    "#85b695",
+    "#ebc06d",
+    "#a3a9ce",
+    "#cf9bc2",
+    "#89b3b6",
+    "#ece1d7"
+   ]
+  }
+ },
+ {
+  "slug": "melange-light",
+  "title": "Melange Light",
+  "license": "MIT",
+  "source": "https://github.com/savq/melange-nvim",
+  "theme": {
+   "background": "#f1f1f1",
+   "foreground": "#54433a",
+   "selection": "#cac6c3",
+   "cursor": "#54433a",
+   "ansi": [
+    "#e9e1db",
+    "#c77b8b",
+    "#6e9b72",
+    "#bc5c00",
+    "#7892bd",
+    "#be79bb",
+    "#739797",
+    "#7d6658",
+    "#a98a78",
+    "#bf0021",
+    "#3a684a",
+    "#a06d00",
+    "#465aa4",
+    "#904180",
+    "#3d6568",
+    "#54433a"
+   ]
+  }
+ },
+ {
+  "slug": "mellifluous",
+  "title": "Mellifluous",
+  "license": "MIT",
+  "source": "https://github.com/ramojus/mellifluous.nvim",
+  "theme": {
+   "background": "#1a1a1a",
+   "foreground": "#dadada",
+   "selection": "#2d2d2d",
+   "cursor": "#bfad9e",
+   "ansi": [
+    "#1a1a1a",
+    "#d29393",
+    "#b3b393",
+    "#cbaa89",
+    "#a8a1be",
+    "#b39fb0",
+    "#c0af8c",
+    "#dadada",
+    "#5b5b5b",
+    "#c95954",
+    "#828040",
+    "#a6794c",
+    "#5a6599",
+    "#9c6995",
+    "#74a39e",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "mellow",
+  "title": "Mellow",
+  "license": "MIT",
+  "source": "https://github.com/mellow-theme/mellow.nvim",
+  "theme": {
+   "background": "#161617",
+   "foreground": "#c9c7cd",
+   "selection": "#2a2a2d",
+   "cursor": "#cac9dd",
+   "ansi": [
+    "#27272a",
+    "#f5a191",
+    "#90b99f",
+    "#e6b99d",
+    "#aca1cf",
+    "#e29eca",
+    "#ea83a5",
+    "#c1c0d4",
+    "#424246",
+    "#ffae9f",
+    "#9dc6ac",
+    "#f0c5a9",
+    "#b9aeda",
+    "#ecaad6",
+    "#f591b2",
+    "#cac9dd"
+   ]
+  }
+ },
+ {
+  "slug": "miasma",
+  "title": "Miasma",
+  "license": "CC0-1.0",
+  "source": "https://github.com/xero/miasma.nvim",
+  "theme": {
+   "background": "#222222",
+   "foreground": "#c2c2b0",
+   "selection": "#e5c47b",
+   "cursor": "#c7c7c7",
+   "ansi": [
+    "#000000",
+    "#685742",
+    "#5f875f",
+    "#b36d43",
+    "#78824b",
+    "#bb7744",
+    "#c9a554",
+    "#d7c483",
+    "#666666",
+    "#685742",
+    "#5f875f",
+    "#b36d43",
+    "#78824b",
+    "#bb7744",
+    "#c9a554",
+    "#d7c483"
+   ]
+  }
+ },
+ {
+  "slug": "molokai",
+  "title": "Molokai",
+  "license": "MIT",
+  "source": "https://github.com/tomasr/molokai",
+  "theme": {
+   "background": "#121212",
+   "foreground": "#bbbbbb",
+   "selection": "#b5d5ff",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#121212",
+    "#fa2573",
+    "#98e123",
+    "#dfd460",
+    "#1080d0",
+    "#8700ff",
+    "#43a8d0",
+    "#bbbbbb",
+    "#555555",
+    "#f6669d",
+    "#b1e05f",
+    "#fff26d",
+    "#00afff",
+    "#af87ff",
+    "#51ceff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "moonfly",
+  "title": "Moonfly",
+  "license": "MIT",
+  "source": "https://github.com/bluz71/vim-moonfly-colors",
+  "theme": {
+   "background": "#080808",
+   "foreground": "#bdbdbd",
+   "selection": "#b2ceee",
+   "cursor": "#9e9e9e",
+   "ansi": [
+    "#323437",
+    "#ff5454",
+    "#8cc85f",
+    "#e3c78a",
+    "#80a0ff",
+    "#cf87e8",
+    "#79dac8",
+    "#c6c6c6",
+    "#949494",
+    "#ff5189",
+    "#36c692",
+    "#c6c684",
+    "#74b2ff",
+    "#ae81ff",
+    "#85dc85",
+    "#e4e4e4"
+   ]
+  }
+ },
+ {
+  "slug": "neobones-dark",
+  "title": "Neobones Dark",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#0f191f",
+   "foreground": "#c6d5cf",
+   "selection": "#3a3e3d",
+   "cursor": "#ceddd7",
+   "ansi": [
+    "#0f191f",
+    "#de6e7c",
+    "#90ff6b",
+    "#b77e64",
+    "#8190d4",
+    "#b279a7",
+    "#66a5ad",
+    "#c6d5cf",
+    "#334652",
+    "#e8838f",
+    "#a0ff85",
+    "#d68c67",
+    "#92a0e2",
+    "#cf86c1",
+    "#65b8c1",
+    "#98a39e"
+   ]
+  }
+ },
+ {
+  "slug": "neobones-light",
+  "title": "Neobones Light",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#e5ede6",
+   "foreground": "#202e18",
+   "selection": "#ade48c",
+   "cursor": "#202e18",
+   "ansi": [
+    "#e5ede6",
+    "#a8334c",
+    "#567a30",
+    "#944927",
+    "#286486",
+    "#88507d",
+    "#3b8992",
+    "#202e18",
+    "#99ac9c",
+    "#94253e",
+    "#3f5a22",
+    "#803d1c",
+    "#1d5573",
+    "#7b3b70",
+    "#2b747c",
+    "#415934"
+   ]
+  }
+ },
+ {
+  "slug": "night-owlish-light",
+  "title": "Night Owlish Light",
+  "license": "MIT",
+  "source": "https://github.com/praveenpuglia/night-owlish-theme",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#403f53",
+   "selection": "#f2f2f2",
+   "cursor": "#403f53",
+   "ansi": [
+    "#011627",
+    "#d3423e",
+    "#2aa298",
+    "#daaa01",
+    "#4876d6",
+    "#403f53",
+    "#08916a",
+    "#7a8181",
+    "#7a8181",
+    "#f76e6e",
+    "#49d0c5",
+    "#dac26b",
+    "#5ca7e4",
+    "#697098",
+    "#00c990",
+    "#989fb1"
+   ]
+  }
+ },
+ {
+  "slug": "nightfox",
+  "title": "Nightfox",
+  "license": "MIT",
+  "source": "https://github.com/edeneast/nightfox.nvim",
+  "theme": {
+   "background": "#192330",
+   "foreground": "#cdcecf",
+   "selection": "#2b3b51",
+   "cursor": "#cdcecf",
+   "ansi": [
+    "#393b44",
+    "#c94f6d",
+    "#81b29a",
+    "#dbc074",
+    "#719cd6",
+    "#9d79d6",
+    "#63cdcf",
+    "#dfdfe0",
+    "#575860",
+    "#d16983",
+    "#8ebaa4",
+    "#e0c989",
+    "#86abdc",
+    "#baa1e2",
+    "#7ad5d6",
+    "#e4e4e5"
+   ]
+  }
+ },
+ {
+  "slug": "nord",
+  "title": "Nord",
+  "license": "MIT",
+  "source": "https://github.com/nordtheme/iterm2",
+  "theme": {
+   "background": "#2e3440",
+   "foreground": "#d8dee9",
+   "selection": "#eceff4",
+   "cursor": "#eceff4",
+   "ansi": [
+    "#3b4252",
+    "#bf616a",
+    "#a3be8c",
+    "#ebcb8b",
+    "#81a1c1",
+    "#b48ead",
+    "#88c0d0",
+    "#e5e9f0",
+    "#596377",
+    "#bf616a",
+    "#a3be8c",
+    "#ebcb8b",
+    "#81a1c1",
+    "#b48ead",
+    "#8fbcbb",
+    "#eceff4"
+   ]
+  }
+ },
+ {
+  "slug": "nord-light",
+  "title": "Nord Light",
+  "license": "MIT",
+  "source": "https://github.com/nordtheme/iterm2",
+  "theme": {
+   "background": "#e5e9f0",
+   "foreground": "#414858",
+   "selection": "#d8dee9",
+   "cursor": "#7bb3c3",
+   "ansi": [
+    "#3b4252",
+    "#bf616a",
+    "#96b17f",
+    "#c5a565",
+    "#81a1c1",
+    "#b48ead",
+    "#7bb3c3",
+    "#a5abb6",
+    "#4c566a",
+    "#bf616a",
+    "#96b17f",
+    "#c5a565",
+    "#81a1c1",
+    "#b48ead",
+    "#82afae",
+    "#eceff4"
+   ]
+  }
+ },
+ {
+  "slug": "nordfox",
+  "title": "Nordfox",
+  "license": "MIT",
+  "source": "https://github.com/EdenEast/nightfox.nvim/tree/main/extra",
+  "theme": {
+   "background": "#2e3440",
+   "foreground": "#cdcecf",
+   "selection": "#3e4a5b",
+   "cursor": "#cdcecf",
+   "ansi": [
+    "#3b4252",
+    "#bf616a",
+    "#a3be8c",
+    "#ebcb8b",
+    "#81a1c1",
+    "#b48ead",
+    "#88c0d0",
+    "#e5e9f0",
+    "#53648d",
+    "#d06f79",
+    "#b1d196",
+    "#f0d399",
+    "#8cafd2",
+    "#c895bf",
+    "#93ccdc",
+    "#e7ecf4"
+   ]
+  }
+ },
+ {
+  "slug": "nvim-dark",
+  "title": "Nvim Dark",
+  "license": "Apache-2.0",
+  "source": "https://github.com/neovim/neovim/pull/26540",
+  "theme": {
+   "background": "#14161b",
+   "foreground": "#e0e2ea",
+   "selection": "#4f5258",
+   "cursor": "#9b9ea4",
+   "ansi": [
+    "#07080d",
+    "#ffc0b9",
+    "#b3f6c0",
+    "#fce094",
+    "#a6dbff",
+    "#ffcaff",
+    "#8cf8f7",
+    "#eef1f8",
+    "#4f5258",
+    "#ffc0b9",
+    "#b3f6c0",
+    "#fce094",
+    "#a6dbff",
+    "#ffcaff",
+    "#8cf8f7",
+    "#eef1f8"
+   ]
+  }
+ },
+ {
+  "slug": "nvim-light",
+  "title": "Nvim Light",
+  "license": "Apache-2.0",
+  "source": "https://github.com/neovim/neovim/pull/26540",
+  "theme": {
+   "background": "#e0e2ea",
+   "foreground": "#14161b",
+   "selection": "#9b9ea4",
+   "cursor": "#9b9ea4",
+   "ansi": [
+    "#07080d",
+    "#590008",
+    "#005523",
+    "#6b5300",
+    "#004c73",
+    "#470045",
+    "#007373",
+    "#a1a4ab",
+    "#4f5258",
+    "#590008",
+    "#005523",
+    "#6b5300",
+    "#004c73",
+    "#470045",
+    "#007373",
+    "#eef1f8"
+   ]
+  }
+ },
+ {
+  "slug": "oceanic-material",
+  "title": "Oceanic Material",
+  "license": "MIT",
+  "source": "https://github.com/rahulpatel/oceanic-material-iterm",
+  "theme": {
+   "background": "#1c262b",
+   "foreground": "#c2c8d7",
+   "selection": "#6dc2b8",
+   "cursor": "#b3b8c3",
+   "ansi": [
+    "#000000",
+    "#ee2b2a",
+    "#40a33f",
+    "#ffea2e",
+    "#1e80f0",
+    "#8800a0",
+    "#16afca",
+    "#a4a4a4",
+    "#777777",
+    "#dc5c60",
+    "#70be71",
+    "#fff163",
+    "#54a4f3",
+    "#aa4dbc",
+    "#42c7da",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "one-half-dark",
+  "title": "One Half Dark",
+  "license": "MIT",
+  "source": "https://github.com/sonph/onehalf",
+  "theme": {
+   "background": "#282c34",
+   "foreground": "#dcdfe4",
+   "selection": "#474e5d",
+   "cursor": "#a3b3cc",
+   "ansi": [
+    "#282c34",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#dcdfe4",
+    "#5d677a",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#dcdfe4"
+   ]
+  }
+ },
+ {
+  "slug": "one-half-light",
+  "title": "One Half Light",
+  "license": "MIT",
+  "source": "https://github.com/sonph/onehalf",
+  "theme": {
+   "background": "#fafafa",
+   "foreground": "#383a42",
+   "selection": "#bfceff",
+   "cursor": "#a5b4e5",
+   "ansi": [
+    "#383a42",
+    "#e45649",
+    "#50a14f",
+    "#c18401",
+    "#0184bc",
+    "#a626a4",
+    "#0997b3",
+    "#bababa",
+    "#4f525e",
+    "#e06c75",
+    "#98c379",
+    "#d8b36e",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "operator-mono-dark",
+  "title": "Operator Mono Dark",
+  "license": "MIT",
+  "source": "https://github.com/vharadkou/OperatorMonoThemes",
+  "theme": {
+   "background": "#191919",
+   "foreground": "#c3cac2",
+   "selection": "#19273b",
+   "cursor": "#fcdc08",
+   "ansi": [
+    "#5a5a5a",
+    "#ca372d",
+    "#4d7b3a",
+    "#d4d697",
+    "#4387cf",
+    "#b86cb4",
+    "#72d5c6",
+    "#ced4cd",
+    "#9a9b99",
+    "#c37d62",
+    "#83d0a2",
+    "#fdfdc5",
+    "#89d3f6",
+    "#ff2c7a",
+    "#82eada",
+    "#fdfdf6"
+   ]
+  }
+ },
+ {
+  "slug": "overnight-slumber",
+  "title": "Overnight Slumber",
+  "license": "MIT",
+  "source": "https://github.com/cevr/overnight",
+  "theme": {
+   "background": "#0e1729",
+   "foreground": "#ced2d6",
+   "selection": "#1f2b41",
+   "cursor": "#ffa7c4",
+   "ansi": [
+    "#0a1222",
+    "#ffa7c4",
+    "#85cc95",
+    "#ffcb8b",
+    "#8dabe1",
+    "#c792eb",
+    "#78ccf0",
+    "#ffffff",
+    "#575656",
+    "#ffa7c4",
+    "#85cc95",
+    "#ffcb8b",
+    "#8dabe1",
+    "#c792eb",
+    "#ffa7c4",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "oxocarbon",
+  "title": "Oxocarbon",
+  "license": "MIT",
+  "source": "https://github.com/nyoom-engineering/oxocarbon.nvim",
+  "theme": {
+   "background": "#161616",
+   "foreground": "#f2f4f8",
+   "selection": "#393939",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#161616",
+    "#00dfdb",
+    "#00b4ff",
+    "#ff4297",
+    "#00c15a",
+    "#c693ff",
+    "#ff74b8",
+    "#f2f4f8",
+    "#585858",
+    "#00dfdb",
+    "#00b4ff",
+    "#ff4297",
+    "#00c15a",
+    "#c693ff",
+    "#ff74b8",
+    "#f2f4f8"
+   ]
+  }
+ },
+ {
+  "slug": "paul-millr",
+  "title": "Paul Millr",
+  "license": "MIT",
+  "source": "https://github.com/paulmillr/dotfiles/tree/master/terminal",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#f2f2f2",
+   "selection": "#414141",
+   "cursor": "#4d4d4d",
+   "ansi": [
+    "#2a2a2a",
+    "#ff0000",
+    "#79ff0f",
+    "#e7bf00",
+    "#396bd7",
+    "#b449be",
+    "#66ccff",
+    "#bbbbbb",
+    "#666666",
+    "#ff0080",
+    "#66ff66",
+    "#f3d64e",
+    "#709aed",
+    "#db67e6",
+    "#7adff2",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "poimandres",
+  "title": "Poimandres",
+  "license": "MIT",
+  "source": "https://github.com/drcmda/poimandres-theme",
+  "theme": {
+   "background": "#1a1e28",
+   "foreground": "#a6accd",
+   "selection": "#3d4251",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#1a1e28",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#89ddff",
+    "#fcc5e9",
+    "#add7ff",
+    "#ffffff",
+    "#a6accd",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#add7ff",
+    "#fae4fc",
+    "#89ddff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "poimandres-darker",
+  "title": "Poimandres Darker",
+  "license": "MIT",
+  "source": "https://github.com/drcmda/poimandres-theme",
+  "theme": {
+   "background": "#16161e",
+   "foreground": "#a6accd",
+   "selection": "#3a3c4a",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#16161e",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#89ddff",
+    "#fcc5e9",
+    "#add7ff",
+    "#ffffff",
+    "#a6accd",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#add7ff",
+    "#fae4fc",
+    "#89ddff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "poimandres-storm",
+  "title": "Poimandres Storm",
+  "license": "MIT",
+  "source": "https://github.com/drcmda/poimandres-theme",
+  "theme": {
+   "background": "#252b37",
+   "foreground": "#a6accd",
+   "selection": "#454b5d",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#252b37",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#89ddff",
+    "#f087bd",
+    "#89ddff",
+    "#ffffff",
+    "#a6accd",
+    "#d0679d",
+    "#5de4c7",
+    "#fffac2",
+    "#add7ff",
+    "#f087bd",
+    "#add7ff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "poimandres-white",
+  "title": "Poimandres White",
+  "license": "MIT",
+  "source": "https://github.com/drcmda/poimandres-theme",
+  "theme": {
+   "background": "#fefeff",
+   "foreground": "#969cbd",
+   "selection": "#e4e6ef",
+   "cursor": "#969cbd",
+   "ansi": [
+    "#fefeff",
+    "#ff2090",
+    "#01dab2",
+    "#e5ba4e",
+    "#8abacd",
+    "#eb8394",
+    "#8abacd",
+    "#000000",
+    "#969cbd",
+    "#ff2090",
+    "#01dab2",
+    "#e5ba4e",
+    "#0ebfff",
+    "#eb8394",
+    "#0ebfff",
+    "#000000"
+   ]
+  }
+ },
+ {
+  "slug": "popping-and-locking",
+  "title": "Popping And Locking",
+  "license": "MIT",
+  "source": "https://github.com/hedinne/popping-and-locking-vscode",
+  "theme": {
+   "background": "#181921",
+   "foreground": "#ebdbb2",
+   "selection": "#4d4a45",
+   "cursor": "#c7c7c7",
+   "ansi": [
+    "#1d2021",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#a89984",
+    "#928374",
+    "#f42c3e",
+    "#b8bb26",
+    "#fabd2f",
+    "#99c6ca",
+    "#d3869b",
+    "#7ec16e",
+    "#ebdbb2"
+   ]
+  }
+ },
+ {
+  "slug": "primary",
+  "title": "Primary",
+  "license": "Apache-2.0",
+  "source": "https://github.com/google/vim-colorscheme-primary",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#000000",
+   "selection": "#656565",
+   "cursor": "#000000",
+   "ansi": [
+    "#000000",
+    "#db4437",
+    "#0f9d58",
+    "#f4b400",
+    "#4285f4",
+    "#db4437",
+    "#4285f4",
+    "#bfbfbf",
+    "#000000",
+    "#db4437",
+    "#0f9d58",
+    "#f4b400",
+    "#4285f4",
+    "#4285f4",
+    "#0f9d58",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "rapture",
+  "title": "Rapture",
+  "license": "MIT",
+  "source": "https://github.com/Pustur/rapture-vscode",
+  "theme": {
+   "background": "#111e2a",
+   "foreground": "#c0c9e5",
+   "selection": "#304b66",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#fc644d",
+    "#7afde1",
+    "#fff09b",
+    "#6c9bf5",
+    "#ff4fa1",
+    "#64e0ff",
+    "#c0c9e5",
+    "#304b66",
+    "#fc644d",
+    "#7afde1",
+    "#fff09b",
+    "#6c9bf5",
+    "#ff4fa1",
+    "#64e0ff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "rebecca",
+  "title": "Rebecca",
+  "license": "MIT",
+  "source": "https://github.com/vic/rebecca-theme",
+  "theme": {
+   "background": "#292a44",
+   "foreground": "#e8e6ed",
+   "selection": "#663399",
+   "cursor": "#b89bf9",
+   "ansi": [
+    "#12131e",
+    "#dd7755",
+    "#04dbb5",
+    "#f2e7b7",
+    "#7aa5ff",
+    "#bf9cf9",
+    "#56d3c2",
+    "#e4e3e9",
+    "#666699",
+    "#ff92cd",
+    "#01eac0",
+    "#fffca8",
+    "#69c0fa",
+    "#c17ff8",
+    "#8bfde1",
+    "#f4f2f9"
+   ]
+  }
+ },
+ {
+  "slug": "red-planet",
+  "title": "Red Planet",
+  "license": "MIT",
+  "source": "https://github.com/eliquious/Red-Planet-Theme",
+  "theme": {
+   "background": "#222222",
+   "foreground": "#c2b790",
+   "selection": "#1b324a",
+   "cursor": "#c2b790",
+   "ansi": [
+    "#202020",
+    "#8c3432",
+    "#728271",
+    "#e8bf6a",
+    "#69819e",
+    "#896492",
+    "#5b8390",
+    "#b9aa99",
+    "#676767",
+    "#b55242",
+    "#869985",
+    "#ebeb91",
+    "#60827e",
+    "#de4974",
+    "#38add8",
+    "#d6bfb8"
+   ]
+  }
+ },
+ {
+  "slug": "relaxed",
+  "title": "Relaxed",
+  "license": "MIT",
+  "source": "https://github.com/Relaxed-Theme/relaxed-terminal-themes",
+  "theme": {
+   "background": "#353a44",
+   "foreground": "#d9d9d9",
+   "selection": "#6a7985",
+   "cursor": "#d9d9d9",
+   "ansi": [
+    "#151515",
+    "#bc5653",
+    "#909d63",
+    "#ebc17a",
+    "#6a8799",
+    "#b06698",
+    "#c9dfff",
+    "#d9d9d9",
+    "#636363",
+    "#bc5653",
+    "#a0ac77",
+    "#ebc17a",
+    "#7eaac7",
+    "#b06698",
+    "#acbbd0",
+    "#f7f7f7"
+   ]
+  }
+ },
+ {
+  "slug": "rose-pine",
+  "title": "Rose Pine",
+  "license": "MIT",
+  "source": "https://github.com/rose-pine/build",
+  "theme": {
+   "background": "#191724",
+   "foreground": "#e0def4",
+   "selection": "#403d52",
+   "cursor": "#e0def4",
+   "ansi": [
+    "#26233a",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4",
+    "#6e6a86",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4"
+   ]
+  }
+ },
+ {
+  "slug": "rose-pine-dawn",
+  "title": "Rose Pine Dawn",
+  "license": "MIT",
+  "source": "https://github.com/rose-pine/build",
+  "theme": {
+   "background": "#faf4ed",
+   "foreground": "#575279",
+   "selection": "#dfdad9",
+   "cursor": "#575279",
+   "ansi": [
+    "#f2e9e1",
+    "#b4637a",
+    "#286983",
+    "#ea9d34",
+    "#56949f",
+    "#907aa9",
+    "#d7827e",
+    "#575279",
+    "#9893a5",
+    "#b4637a",
+    "#286983",
+    "#ea9d34",
+    "#56949f",
+    "#907aa9",
+    "#d7827e",
+    "#575279"
+   ]
+  }
+ },
+ {
+  "slug": "rose-pine-moon",
+  "title": "Rose Pine Moon",
+  "license": "MIT",
+  "source": "https://github.com/rose-pine/build",
+  "theme": {
+   "background": "#232136",
+   "foreground": "#e0def4",
+   "selection": "#44415a",
+   "cursor": "#e0def4",
+   "ansi": [
+    "#393552",
+    "#eb6f92",
+    "#3e8fb0",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ea9a97",
+    "#e0def4",
+    "#6e6a86",
+    "#eb6f92",
+    "#3e8fb0",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ea9a97",
+    "#e0def4"
+   ]
+  }
+ },
+ {
+  "slug": "rouge-2",
+  "title": "Rouge 2",
+  "license": "MIT",
+  "source": "https://github.com/josefaidt/rouge-theme",
+  "theme": {
+   "background": "#17182b",
+   "foreground": "#a2a3aa",
+   "selection": "#5d5d6b",
+   "cursor": "#969e92",
+   "ansi": [
+    "#5d5d6b",
+    "#c6797e",
+    "#969e92",
+    "#dbcdab",
+    "#6e94b9",
+    "#4c4e78",
+    "#8ab6c1",
+    "#e8e8ea",
+    "#616274",
+    "#c6797e",
+    "#e6dcc4",
+    "#e6dcc4",
+    "#98b3cd",
+    "#8283a1",
+    "#abcbd3",
+    "#e8e8ea"
+   ]
+  }
+ },
+ {
+  "slug": "ryuuko",
+  "title": "Ryuuko",
+  "license": "MIT",
+  "source": "https://github.com/dylanaraps/ryuuko",
+  "theme": {
+   "background": "#2c3941",
+   "foreground": "#ececec",
+   "selection": "#002831",
+   "cursor": "#ececec",
+   "ansi": [
+    "#2c3941",
+    "#865f5b",
+    "#66907d",
+    "#b1a990",
+    "#6a8e95",
+    "#b18a73",
+    "#88b2ac",
+    "#ececec",
+    "#5d7079",
+    "#865f5b",
+    "#66907d",
+    "#b1a990",
+    "#6a8e95",
+    "#b18a73",
+    "#88b2ac",
+    "#ececec"
+   ]
+  }
+ },
+ {
+  "slug": "selenized-dark",
+  "title": "Selenized Dark",
+  "license": "MIT",
+  "source": "https://github.com/jan-warchol/selenized",
+  "theme": {
+   "background": "#103c48",
+   "foreground": "#adbcbc",
+   "selection": "#184956",
+   "cursor": "#adbcbc",
+   "ansi": [
+    "#184956",
+    "#fa5750",
+    "#75b938",
+    "#dbb32d",
+    "#4695f7",
+    "#f275be",
+    "#41c7b9",
+    "#adbcbc",
+    "#72898f",
+    "#ff665c",
+    "#84c747",
+    "#ebc13d",
+    "#58a3ff",
+    "#ff84cd",
+    "#53d6c7",
+    "#cad8d9"
+   ]
+  }
+ },
+ {
+  "slug": "selenized-light",
+  "title": "Selenized Light",
+  "license": "MIT",
+  "source": "https://github.com/jan-warchol/selenized",
+  "theme": {
+   "background": "#fbf3db",
+   "foreground": "#53676d",
+   "selection": "#ece3cc",
+   "cursor": "#53676d",
+   "ansi": [
+    "#ece3cc",
+    "#d2212d",
+    "#489100",
+    "#ad8900",
+    "#0072d4",
+    "#ca4898",
+    "#009c8f",
+    "#53676d",
+    "#909995",
+    "#cc1729",
+    "#428b00",
+    "#a78300",
+    "#006dce",
+    "#c44392",
+    "#00978a",
+    "#3a4d53"
+   ]
+  }
+ },
+ {
+  "slug": "seoulbones-dark",
+  "title": "Seoulbones Dark",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#4b4b4b",
+   "foreground": "#dddddd",
+   "selection": "#777777",
+   "cursor": "#e2e2e2",
+   "ansi": [
+    "#4b4b4b",
+    "#e388a3",
+    "#98bd99",
+    "#ffdf9b",
+    "#97bdde",
+    "#a5a6c5",
+    "#6fbdbe",
+    "#dddddd",
+    "#797172",
+    "#eb99b1",
+    "#8fcd92",
+    "#ffe5b3",
+    "#a2c8e9",
+    "#b2b3da",
+    "#6bcacb",
+    "#a8a8a8"
+   ]
+  }
+ },
+ {
+  "slug": "seoulbones-light",
+  "title": "Seoulbones Light",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#e2e2e2",
+   "foreground": "#555555",
+   "selection": "#cccccc",
+   "cursor": "#555555",
+   "ansi": [
+    "#e2e2e2",
+    "#dc5284",
+    "#628562",
+    "#c48562",
+    "#0084a3",
+    "#896788",
+    "#008586",
+    "#555555",
+    "#a5a0a1",
+    "#be3c6d",
+    "#487249",
+    "#a76b48",
+    "#006f89",
+    "#7f4c7e",
+    "#006f70",
+    "#777777"
+   ]
+  }
+ },
+ {
+  "slug": "seti",
+  "title": "Seti",
+  "license": "MIT",
+  "source": "https://github.com/jesseweed/seti-syntax/",
+  "theme": {
+   "background": "#111213",
+   "foreground": "#cacecd",
+   "selection": "#303233",
+   "cursor": "#e3bf21",
+   "ansi": [
+    "#323232",
+    "#c22832",
+    "#8ec43d",
+    "#e0c64f",
+    "#43a5d5",
+    "#8b57b5",
+    "#8ec43d",
+    "#eeeeee",
+    "#3f3f3f",
+    "#c22832",
+    "#8ec43d",
+    "#e0c64f",
+    "#43a5d5",
+    "#8b57b5",
+    "#8ec43d",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "shades-of-purple",
+  "title": "Shades Of Purple",
+  "license": "MIT",
+  "source": "https://github.com/ahmadawais/shades-of-purple-iterm2",
+  "theme": {
+   "background": "#1e1d40",
+   "foreground": "#ffffff",
+   "selection": "#b362ff",
+   "cursor": "#fad000",
+   "ansi": [
+    "#000000",
+    "#d90429",
+    "#3ad900",
+    "#ffe700",
+    "#6943ff",
+    "#ff2c70",
+    "#00c5c7",
+    "#c7c7c7",
+    "#686868",
+    "#f92a1c",
+    "#43d426",
+    "#f1d000",
+    "#6871ff",
+    "#ff77ff",
+    "#79e8fb",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "smyck",
+  "title": "Smyck",
+  "license": "MIT",
+  "source": "https://github.com/hukl/Smyck-Color-Scheme",
+  "theme": {
+   "background": "#1b1b1b",
+   "foreground": "#f7f7f7",
+   "selection": "#207483",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#000000",
+    "#b84131",
+    "#7da900",
+    "#c4a500",
+    "#62a3c4",
+    "#ba8acc",
+    "#207383",
+    "#a1a1a1",
+    "#7a7a7a",
+    "#d6837c",
+    "#c4f137",
+    "#fee14d",
+    "#8dcff0",
+    "#f79aff",
+    "#6ad9cf",
+    "#f7f7f7"
+   ]
+  }
+ },
+ {
+  "slug": "snazzy",
+  "title": "Snazzy",
+  "license": "MIT",
+  "source": "https://github.com/sindresorhus/iterm2-snazzy",
+  "theme": {
+   "background": "#1e1f29",
+   "foreground": "#ebece6",
+   "selection": "#81aec6",
+   "cursor": "#e4e4e4",
+   "ansi": [
+    "#000000",
+    "#fc4346",
+    "#50fb7c",
+    "#f0fb8c",
+    "#49baff",
+    "#fc4cb4",
+    "#8be9fe",
+    "#ededec",
+    "#555555",
+    "#fc4346",
+    "#50fb7c",
+    "#f0fb8c",
+    "#49baff",
+    "#fc4cb4",
+    "#8be9fe",
+    "#ededec"
+   ]
+  }
+ },
+ {
+  "slug": "snazzy-soft",
+  "title": "Snazzy Soft",
+  "license": "MIT",
+  "source": "https://github.com/mbadolato/iTerm2-Color-Schemes/pull/474",
+  "theme": {
+   "background": "#282a36",
+   "foreground": "#eff0eb",
+   "selection": "#92bcd0",
+   "cursor": "#eaeaea",
+   "ansi": [
+    "#000000",
+    "#ff5c57",
+    "#5af78e",
+    "#f3f99d",
+    "#57c7ff",
+    "#ff6ac1",
+    "#9aedfe",
+    "#f1f1f0",
+    "#686868",
+    "#ff5c57",
+    "#5af78e",
+    "#f3f99d",
+    "#57c7ff",
+    "#ff6ac1",
+    "#9aedfe",
+    "#f1f1f0"
+   ]
+  }
+ },
+ {
+  "slug": "solarized-osaka-night",
+  "title": "Solarized Osaka Night",
+  "license": "Apache-2.0",
+  "source": "https://github.com/craftzdog/solarized-osaka.nvim",
+  "theme": {
+   "background": "#1a1b26",
+   "foreground": "#c0caf5",
+   "selection": "#283457",
+   "cursor": "#c0caf5",
+   "ansi": [
+    "#15161e",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#a9b1d6",
+    "#414868",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#c0caf5"
+   ]
+  }
+ },
+ {
+  "slug": "sonokai",
+  "title": "Sonokai",
+  "license": "MIT",
+  "source": "https://github.com/sainnhe/sonokai",
+  "theme": {
+   "background": "#2c2e34",
+   "foreground": "#e2e2e3",
+   "selection": "#414550",
+   "cursor": "#e2e2e3",
+   "ansi": [
+    "#181819",
+    "#fc5d7c",
+    "#9ed072",
+    "#e7c664",
+    "#76cce0",
+    "#b39df3",
+    "#f39660",
+    "#e2e2e3",
+    "#7f8490",
+    "#fc5d7c",
+    "#9ed072",
+    "#e7c664",
+    "#76cce0",
+    "#b39df3",
+    "#f39660",
+    "#e2e2e3"
+   ]
+  }
+ },
+ {
+  "slug": "spacedust",
+  "title": "Spacedust",
+  "license": "MIT",
+  "source": "https://github.com/hallski/spacedust-theme",
+  "theme": {
+   "background": "#0a1e24",
+   "foreground": "#ecf0c1",
+   "selection": "#0a385c",
+   "cursor": "#708284",
+   "ansi": [
+    "#6e5346",
+    "#e35b00",
+    "#5cab96",
+    "#e3cd7b",
+    "#0f548b",
+    "#e35b00",
+    "#06afc7",
+    "#f0f1ce",
+    "#684c31",
+    "#ff8a3a",
+    "#aecab8",
+    "#ffc878",
+    "#67a0ce",
+    "#ff8a3a",
+    "#83a7b4",
+    "#fefff1"
+   ]
+  }
+ },
+ {
+  "slug": "spacegray",
+  "title": "Spacegray",
+  "license": "MIT",
+  "source": "https://github.com/SublimeText/Spacegray",
+  "theme": {
+   "background": "#20242d",
+   "foreground": "#b3b8c3",
+   "selection": "#16181e",
+   "cursor": "#b3b8c3",
+   "ansi": [
+    "#000000",
+    "#b04b57",
+    "#87b379",
+    "#e5c179",
+    "#7d8fa4",
+    "#a47996",
+    "#85a7a5",
+    "#b3b8c3",
+    "#4c4c4c",
+    "#b04b57",
+    "#87b379",
+    "#e5c179",
+    "#7d8fa4",
+    "#a47996",
+    "#85a7a5",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "spacegray-bright",
+  "title": "Spacegray Bright",
+  "license": "MIT",
+  "source": "https://github.com/mbadolato/iTerm2-Color-Schemes/pull/452",
+  "theme": {
+   "background": "#2a2e3a",
+   "foreground": "#f3f3f3",
+   "selection": "#cacaca",
+   "cursor": "#c6c6c6",
+   "ansi": [
+    "#080808",
+    "#bc5553",
+    "#a0b56c",
+    "#f6c987",
+    "#7baec1",
+    "#b98aae",
+    "#85c9b8",
+    "#d8d8d8",
+    "#626262",
+    "#bc5553",
+    "#a0b56c",
+    "#f6c987",
+    "#7baec1",
+    "#b98aae",
+    "#85c9b8",
+    "#f7f7f7"
+   ]
+  }
+ },
+ {
+  "slug": "spacegray-eighties",
+  "title": "Spacegray Eighties",
+  "license": "MIT",
+  "source": "https://github.com/SublimeText/Spacegray",
+  "theme": {
+   "background": "#222222",
+   "foreground": "#bdbaae",
+   "selection": "#272e35",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#15171c",
+    "#ec5f67",
+    "#81a764",
+    "#fec254",
+    "#5486c0",
+    "#bf83c1",
+    "#57c2c1",
+    "#efece7",
+    "#555555",
+    "#ff6973",
+    "#93d493",
+    "#ffd256",
+    "#4d84d1",
+    "#ff55ff",
+    "#83e9e4",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "spacegray-eighties-dull",
+  "title": "Spacegray Eighties Dull",
+  "license": "MIT",
+  "source": "https://github.com/mbadolato/iTerm2-Color-Schemes/commit/843cf2bb81ae932df2a5288d4e3f34135408ce9a",
+  "theme": {
+   "background": "#222222",
+   "foreground": "#c9c6bc",
+   "selection": "#272e36",
+   "cursor": "#bbbbbb",
+   "ansi": [
+    "#15171c",
+    "#b24a56",
+    "#92b477",
+    "#c6735a",
+    "#7c8fa5",
+    "#a5789e",
+    "#80cdcb",
+    "#b3b8c3",
+    "#555555",
+    "#ec5f67",
+    "#89e986",
+    "#fec254",
+    "#5486c0",
+    "#bf83c1",
+    "#58c2c1",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "squirrelsong-dark",
+  "title": "Squirrelsong Dark",
+  "license": "MIT",
+  "source": "https://github.com/sapegin/squirrelsong",
+  "theme": {
+   "background": "#372920",
+   "foreground": "#b19b89",
+   "selection": "#5b402e",
+   "cursor": "#b19b89",
+   "ansi": [
+    "#372920",
+    "#ba4138",
+    "#468336",
+    "#d4b139",
+    "#4395c6",
+    "#855fb8",
+    "#2f9794",
+    "#d3b9a2",
+    "#704f39",
+    "#df4d43",
+    "#659a4c",
+    "#e8c23f",
+    "#4ca4db",
+    "#9d70da",
+    "#60aca9",
+    "#f2d4bb"
+   ]
+  }
+ },
+ {
+  "slug": "srcery",
+  "title": "Srcery",
+  "license": "MIT",
+  "source": "https://github.com/srcery-colors/srcery-terminal",
+  "theme": {
+   "background": "#1c1b19",
+   "foreground": "#fce8c3",
+   "selection": "#544e44",
+   "cursor": "#fbb829",
+   "ansi": [
+    "#1c1b19",
+    "#ef2f27",
+    "#519f50",
+    "#fbb829",
+    "#2c78bf",
+    "#e02c6d",
+    "#0aaeb3",
+    "#baa67f",
+    "#918175",
+    "#f75341",
+    "#98bc37",
+    "#fed06e",
+    "#68a8e4",
+    "#ff5c8f",
+    "#2be4d0",
+    "#fce8c3"
+   ]
+  }
+ },
+ {
+  "slug": "starlight",
+  "title": "Starlight",
+  "license": "Unlicense",
+  "source": "https://github.com/CosmicToast/starlight",
+  "theme": {
+   "background": "#242424",
+   "foreground": "#ffffff",
+   "selection": "#5b5b5b",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#242424",
+    "#f62b5a",
+    "#47b413",
+    "#e3c401",
+    "#24acd4",
+    "#f2affd",
+    "#13c299",
+    "#e6e6e6",
+    "#616161",
+    "#ff4d51",
+    "#35d450",
+    "#e9e836",
+    "#5dc5f8",
+    "#feabf2",
+    "#24dfc4",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "sublette",
+  "title": "Sublette",
+  "license": "MIT",
+  "source": "https://github.com/sublee/sublette",
+  "theme": {
+   "background": "#202535",
+   "foreground": "#ccced0",
+   "selection": "#4b4f5c",
+   "cursor": "#ccced0",
+   "ansi": [
+    "#253045",
+    "#ee5577",
+    "#55ee77",
+    "#ffdd88",
+    "#5588ff",
+    "#ff77cc",
+    "#44eeee",
+    "#f5f5da",
+    "#405570",
+    "#ee6655",
+    "#99ee77",
+    "#ffff77",
+    "#77bbff",
+    "#aa88ff",
+    "#55ffbb",
+    "#ffffee"
+   ]
+  }
+ },
+ {
+  "slug": "subliminal",
+  "title": "Subliminal",
+  "license": "MIT",
+  "source": "https://github.com/gdsrosa/subliminal-itermcolors",
+  "theme": {
+   "background": "#282c35",
+   "foreground": "#d4d4d4",
+   "selection": "#484e5b",
+   "cursor": "#c7c7c7",
+   "ansi": [
+    "#7f7f7f",
+    "#e15a60",
+    "#a9cfa4",
+    "#ffe2a9",
+    "#6699cc",
+    "#f1a5ab",
+    "#5fb3b3",
+    "#d4d4d4",
+    "#7f7f7f",
+    "#e15a60",
+    "#a9cfa4",
+    "#ffe2a9",
+    "#6699cc",
+    "#f1a5ab",
+    "#5fb3b3",
+    "#d4d4d4"
+   ]
+  }
+ },
+ {
+  "slug": "sugarplum",
+  "title": "Sugarplum",
+  "license": "MIT",
+  "source": "https://github.com/lemonlime0x3C33/iTerm2-Color-Schemes-Sugarplum",
+  "theme": {
+   "background": "#111147",
+   "foreground": "#db7ddd",
+   "selection": "#5ca8dc",
+   "cursor": "#53b397",
+   "ansi": [
+    "#111147",
+    "#5ca8dc",
+    "#53b397",
+    "#249a84",
+    "#db7ddd",
+    "#d0beee",
+    "#f9f3f9",
+    "#a175d4",
+    "#44447a",
+    "#5cb5dc",
+    "#52deb5",
+    "#01f5c7",
+    "#fa5dfd",
+    "#c6a5fd",
+    "#ffffff",
+    "#b577fd"
+   ]
+  }
+ },
+ {
+  "slug": "synthwave-everything",
+  "title": "Synthwave Everything",
+  "license": "MIT",
+  "source": "https://github.com/robb0wen/synthwave-vscode",
+  "theme": {
+   "background": "#2a2139",
+   "foreground": "#f0eff1",
+   "selection": "#181521",
+   "cursor": "#72f1b8",
+   "ansi": [
+    "#fefefe",
+    "#f97e72",
+    "#72f1b8",
+    "#fede5d",
+    "#6d77b3",
+    "#c792ea",
+    "#f772e0",
+    "#fefefe",
+    "#fefefe",
+    "#f88414",
+    "#72f1b8",
+    "#fff951",
+    "#36f9f6",
+    "#e1acff",
+    "#f92aad",
+    "#fefefe"
+   ]
+  }
+ },
+ {
+  "slug": "tearout",
+  "title": "Tearout",
+  "license": "MIT",
+  "source": "https://github.com/leobeosab/tearout.nvim",
+  "theme": {
+   "background": "#34392d",
+   "foreground": "#f4d2ae",
+   "selection": "#e4c47a",
+   "cursor": "#d7c483",
+   "ansi": [
+    "#685742",
+    "#cc967b",
+    "#97976d",
+    "#6c9861",
+    "#b5955e",
+    "#c9a554",
+    "#d7c483",
+    "#b5955e",
+    "#75644f",
+    "#cc967b",
+    "#97976d",
+    "#6c9861",
+    "#b5955e",
+    "#c9a554",
+    "#d7c483",
+    "#b5955e"
+   ]
+  }
+ },
+ {
+  "slug": "terafox",
+  "title": "Terafox",
+  "license": "MIT",
+  "source": "https://github.com/edeneast/nightfox.nvim",
+  "theme": {
+   "background": "#152528",
+   "foreground": "#e6eaea",
+   "selection": "#293e40",
+   "cursor": "#e6eaea",
+   "ansi": [
+    "#2f3239",
+    "#e85c51",
+    "#7aa4a1",
+    "#fda47f",
+    "#5a93aa",
+    "#ad5c7c",
+    "#a1cdd8",
+    "#ebebeb",
+    "#4e5157",
+    "#eb746b",
+    "#8eb2af",
+    "#fdb292",
+    "#73a3b7",
+    "#b97490",
+    "#afd4de",
+    "#eeeeee"
+   ]
+  }
+ },
+ {
+  "slug": "tokyonight",
+  "title": "TokyoNight",
+  "license": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "theme": {
+   "background": "#1a1b26",
+   "foreground": "#c0caf5",
+   "selection": "#33467c",
+   "cursor": "#c0caf5",
+   "ansi": [
+    "#15161e",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#a9b1d6",
+    "#414868",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#c0caf5"
+   ]
+  }
+ },
+ {
+  "slug": "tokyonight-day",
+  "title": "TokyoNight Day",
+  "license": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "theme": {
+   "background": "#e1e2e7",
+   "foreground": "#3760bf",
+   "selection": "#99a7df",
+   "cursor": "#3760bf",
+   "ansi": [
+    "#e9e9ed",
+    "#f52a65",
+    "#587539",
+    "#8c6c3e",
+    "#2e7de9",
+    "#9854f1",
+    "#007197",
+    "#6172b0",
+    "#a1a6c5",
+    "#f52a65",
+    "#587539",
+    "#8c6c3e",
+    "#2e7de9",
+    "#9854f1",
+    "#007197",
+    "#3760bf"
+   ]
+  }
+ },
+ {
+  "slug": "tokyonight-moon",
+  "title": "TokyoNight Moon",
+  "license": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "theme": {
+   "background": "#222436",
+   "foreground": "#c8d3f5",
+   "selection": "#2d3f76",
+   "cursor": "#c8d3f5",
+   "ansi": [
+    "#1b1d2b",
+    "#ff757f",
+    "#c3e88d",
+    "#ffc777",
+    "#82aaff",
+    "#c099ff",
+    "#86e1fc",
+    "#828bb8",
+    "#444a73",
+    "#ff757f",
+    "#c3e88d",
+    "#ffc777",
+    "#82aaff",
+    "#c099ff",
+    "#86e1fc",
+    "#c8d3f5"
+   ]
+  }
+ },
+ {
+  "slug": "tokyonight-night",
+  "title": "TokyoNight Night",
+  "license": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "theme": {
+   "background": "#1a1b26",
+   "foreground": "#c0caf5",
+   "selection": "#283457",
+   "cursor": "#c0caf5",
+   "ansi": [
+    "#15161e",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#a9b1d6",
+    "#414868",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#c0caf5"
+   ]
+  }
+ },
+ {
+  "slug": "tokyonight-storm",
+  "title": "TokyoNight Storm",
+  "license": "Apache-2.0",
+  "source": "https://github.com/folke/tokyonight.nvim",
+  "theme": {
+   "background": "#24283b",
+   "foreground": "#c0caf5",
+   "selection": "#364a82",
+   "cursor": "#c0caf5",
+   "ansi": [
+    "#1d202f",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#a9b1d6",
+    "#4e5575",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#c0caf5"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow",
+  "title": "Tomorrow",
+  "license": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#4d4d4c",
+   "selection": "#d6d6d6",
+   "cursor": "#4d4d4c",
+   "ansi": [
+    "#000000",
+    "#c82829",
+    "#718c00",
+    "#eab700",
+    "#4271ae",
+    "#8959a8",
+    "#3e999f",
+    "#bfbfbf",
+    "#000000",
+    "#c82829",
+    "#718c00",
+    "#eab700",
+    "#4271ae",
+    "#8959a8",
+    "#3e999f",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow-night",
+  "title": "Tomorrow Night",
+  "license": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme/tree/master/iTerm2",
+  "theme": {
+   "background": "#1d1f21",
+   "foreground": "#c5c8c6",
+   "selection": "#373b41",
+   "cursor": "#c5c8c6",
+   "ansi": [
+    "#000000",
+    "#cc6666",
+    "#b5bd68",
+    "#f0c674",
+    "#81a2be",
+    "#b294bb",
+    "#8abeb7",
+    "#ffffff",
+    "#4c4c4c",
+    "#cc6666",
+    "#b5bd68",
+    "#f0c674",
+    "#81a2be",
+    "#b294bb",
+    "#8abeb7",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow-night-blue",
+  "title": "Tomorrow Night Blue",
+  "license": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme/tree/master/iTerm2",
+  "theme": {
+   "background": "#002451",
+   "foreground": "#ffffff",
+   "selection": "#003f8e",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#000000",
+    "#ff9da4",
+    "#d1f1a9",
+    "#ffeead",
+    "#bbdaff",
+    "#ebbbff",
+    "#99ffff",
+    "#ffffff",
+    "#4c4c4c",
+    "#ff9da4",
+    "#d1f1a9",
+    "#ffeead",
+    "#bbdaff",
+    "#ebbbff",
+    "#99ffff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow-night-bright",
+  "title": "Tomorrow Night Bright",
+  "license": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme/tree/master/iTerm2",
+  "theme": {
+   "background": "#000000",
+   "foreground": "#eaeaea",
+   "selection": "#424242",
+   "cursor": "#eaeaea",
+   "ansi": [
+    "#000000",
+    "#d54e53",
+    "#b9ca4a",
+    "#e7c547",
+    "#7aa6da",
+    "#c397d8",
+    "#70c0b1",
+    "#ffffff",
+    "#404040",
+    "#d54e53",
+    "#b9ca4a",
+    "#e7c547",
+    "#7aa6da",
+    "#c397d8",
+    "#70c0b1",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow-night-burns",
+  "title": "Tomorrow Night Burns",
+  "license": "MIT",
+  "source": "https://github.com/mbadolato/iTerm2-Color-Schemes/pull/123",
+  "theme": {
+   "background": "#151515",
+   "foreground": "#a1b0b8",
+   "selection": "#b0bec5",
+   "cursor": "#ff443e",
+   "ansi": [
+    "#252525",
+    "#832e31",
+    "#a63c40",
+    "#d3494e",
+    "#fc595f",
+    "#df9395",
+    "#ba8586",
+    "#f5f5f5",
+    "#5d6f71",
+    "#832e31",
+    "#a63c40",
+    "#d2494e",
+    "#fc595f",
+    "#df9395",
+    "#ba8586",
+    "#f5f5f5"
+   ]
+  }
+ },
+ {
+  "slug": "tomorrow-night-eighties",
+  "title": "Tomorrow Night Eighties",
+  "license": "MIT",
+  "source": "https://github.com/chriskempson/tomorrow-theme/tree/master/iTerm2",
+  "theme": {
+   "background": "#2d2d2d",
+   "foreground": "#cccccc",
+   "selection": "#515151",
+   "cursor": "#cccccc",
+   "ansi": [
+    "#000000",
+    "#f2777a",
+    "#99cc99",
+    "#ffcc66",
+    "#6699cc",
+    "#cc99cc",
+    "#66cccc",
+    "#ffffff",
+    "#595959",
+    "#f2777a",
+    "#99cc99",
+    "#ffcc66",
+    "#6699cc",
+    "#cc99cc",
+    "#66cccc",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "vague",
+  "title": "Vague",
+  "license": "MIT",
+  "source": "https://github.com/vague-theme/vague.nvim",
+  "theme": {
+   "background": "#141415",
+   "foreground": "#cdcdcd",
+   "selection": "#252530",
+   "cursor": "#cdcdcd",
+   "ansi": [
+    "#252530",
+    "#d8647e",
+    "#7fa563",
+    "#f3be7c",
+    "#6e94b2",
+    "#bb9dbd",
+    "#aeaed1",
+    "#cdcdcd",
+    "#606079",
+    "#e08398",
+    "#99b782",
+    "#f5cb96",
+    "#8ba9c1",
+    "#c9b1ca",
+    "#bebeda",
+    "#d7d7d7"
+   ]
+  }
+ },
+ {
+  "slug": "vaughn",
+  "title": "Vaughn",
+  "license": "MIT",
+  "source": "https://terminalthemes.com/themes/vaughn",
+  "theme": {
+   "background": "#25234f",
+   "foreground": "#dcdccc",
+   "selection": "#b5d5ff",
+   "cursor": "#ff5555",
+   "ansi": [
+    "#25234f",
+    "#705050",
+    "#60b48a",
+    "#dfaf8f",
+    "#5555ff",
+    "#f08cc3",
+    "#8cd0d3",
+    "#709080",
+    "#709080",
+    "#dca3a3",
+    "#60b48a",
+    "#f0dfaf",
+    "#5555ff",
+    "#ec93d3",
+    "#93e0e3",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "vesper",
+  "title": "Vesper",
+  "license": "MIT",
+  "source": "https://github.com/raunofreiberg/vesper",
+  "theme": {
+   "background": "#101010",
+   "foreground": "#ffffff",
+   "selection": "#988049",
+   "cursor": "#acb1ab",
+   "ansi": [
+    "#101010",
+    "#f5a191",
+    "#90b99f",
+    "#e6b99d",
+    "#aca1cf",
+    "#e29eca",
+    "#ea83a5",
+    "#a0a0a0",
+    "#7e7e7e",
+    "#ff8080",
+    "#99ffe4",
+    "#ffc799",
+    "#b9aeda",
+    "#ecaad6",
+    "#f591b2",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "vimbones",
+  "title": "Vimbones",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#f0f0ca",
+   "foreground": "#353535",
+   "selection": "#d7d7d7",
+   "cursor": "#353535",
+   "ansi": [
+    "#f0f0ca",
+    "#a8334c",
+    "#4f6c31",
+    "#944927",
+    "#286486",
+    "#88507d",
+    "#3b8992",
+    "#353535",
+    "#acac89",
+    "#94253e",
+    "#3f5a22",
+    "#803d1c",
+    "#1d5573",
+    "#7b3b70",
+    "#2b747c",
+    "#5c5c5c"
+   ]
+  }
+ },
+ {
+  "slug": "whimsy",
+  "title": "Whimsy",
+  "license": "MIT",
+  "source": "https://github.com/rod/iterm2-whimsy/tree/master",
+  "theme": {
+   "background": "#29283b",
+   "foreground": "#b3b0d6",
+   "selection": "#3d3c58",
+   "cursor": "#b3b0d6",
+   "ansi": [
+    "#535178",
+    "#ef6487",
+    "#5eca89",
+    "#fdd877",
+    "#65aef7",
+    "#aa7ff0",
+    "#43c1be",
+    "#ffffff",
+    "#535178",
+    "#ef6487",
+    "#5eca89",
+    "#fdd877",
+    "#65aef7",
+    "#aa7ff0",
+    "#43c1be",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "wild-cherry",
+  "title": "Wild Cherry",
+  "license": "MIT",
+  "source": "https://github.com/mashaal/wild-cherry",
+  "theme": {
+   "background": "#1f1726",
+   "foreground": "#dafaff",
+   "selection": "#002831",
+   "cursor": "#dd00ff",
+   "ansi": [
+    "#000507",
+    "#d94085",
+    "#2ab250",
+    "#ffd16f",
+    "#883cdc",
+    "#ececec",
+    "#c1b8b7",
+    "#fff8de",
+    "#009cc9",
+    "#da6bac",
+    "#f4dca5",
+    "#eac066",
+    "#308cba",
+    "#ae636b",
+    "#ff919d",
+    "#e4838d"
+   ]
+  }
+ },
+ {
+  "slug": "xcode-dark",
+  "title": "Xcode Dark",
+  "license": "ISC",
+  "source": "https://github.com/lunacookies/vim-colors-xcode",
+  "theme": {
+   "background": "#292a30",
+   "foreground": "#dfdfe0",
+   "selection": "#414453",
+   "cursor": "#dfdfe0",
+   "ansi": [
+    "#414453",
+    "#ff8170",
+    "#78c2b3",
+    "#d9c97c",
+    "#4eb0cc",
+    "#ff7ab2",
+    "#b281eb",
+    "#dfdfe0",
+    "#7f8c98",
+    "#ff8170",
+    "#acf2e4",
+    "#ffa14f",
+    "#6bdfff",
+    "#ff7ab2",
+    "#dabaff",
+    "#dfdfe0"
+   ]
+  }
+ },
+ {
+  "slug": "xcode-dark-hc",
+  "title": "Xcode Dark hc",
+  "license": "ISC",
+  "source": "https://github.com/lunacookies/vim-colors-xcode",
+  "theme": {
+   "background": "#1f1f24",
+   "foreground": "#ffffff",
+   "selection": "#43454b",
+   "cursor": "#ffffff",
+   "ansi": [
+    "#43454b",
+    "#ff8a7a",
+    "#83c9bc",
+    "#d9c668",
+    "#4ec4e6",
+    "#ff85b8",
+    "#cda1ff",
+    "#ffffff",
+    "#838991",
+    "#ff8a7a",
+    "#b1faeb",
+    "#ffa14f",
+    "#6bdfff",
+    "#ff85b8",
+    "#e5cfff",
+    "#ffffff"
+   ]
+  }
+ },
+ {
+  "slug": "xcode-light",
+  "title": "Xcode Light",
+  "license": "ISC",
+  "source": "https://github.com/lunacookies/vim-colors-xcode",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#262626",
+   "selection": "#b4d8fd",
+   "cursor": "#262626",
+   "ansi": [
+    "#b4d8fd",
+    "#d12f1b",
+    "#3e8087",
+    "#78492a",
+    "#0f68a0",
+    "#ad3da4",
+    "#804fb8",
+    "#262626",
+    "#8a99a6",
+    "#d12f1b",
+    "#23575c",
+    "#78492a",
+    "#0b4f79",
+    "#ad3da4",
+    "#4b21b0",
+    "#262626"
+   ]
+  }
+ },
+ {
+  "slug": "xcode-light-hc",
+  "title": "Xcode Light hc",
+  "license": "ISC",
+  "source": "https://github.com/lunacookies/vim-colors-xcode",
+  "theme": {
+   "background": "#ffffff",
+   "foreground": "#000000",
+   "selection": "#b4d8fd",
+   "cursor": "#000000",
+   "ansi": [
+    "#b4d8fd",
+    "#ad1805",
+    "#355d61",
+    "#78492a",
+    "#0058a1",
+    "#9c2191",
+    "#703daa",
+    "#000000",
+    "#8a99a6",
+    "#ad1805",
+    "#174145",
+    "#78492a",
+    "#003f73",
+    "#9c2191",
+    "#441ea1",
+    "#000000"
+   ]
+  }
+ },
+ {
+  "slug": "xcode-wwdc",
+  "title": "Xcode WWDC",
+  "license": "ISC",
+  "source": "https://github.com/lunacookies/vim-colors-xcode",
+  "theme": {
+   "background": "#292c36",
+   "foreground": "#e7e8eb",
+   "selection": "#494d5c",
+   "cursor": "#e7e8eb",
+   "ansi": [
+    "#494d5c",
+    "#bb383a",
+    "#94c66e",
+    "#d28e5d",
+    "#8884c5",
+    "#b73999",
+    "#00aba4",
+    "#e7e8eb",
+    "#7f869e",
+    "#bb383a",
+    "#94c66e",
+    "#d28e5d",
+    "#8884c5",
+    "#b73999",
+    "#00aba4",
+    "#e7e8eb"
+   ]
+  }
+ },
+ {
+  "slug": "zenbones",
+  "title": "Zenbones",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#f0edec",
+   "foreground": "#2c363c",
+   "selection": "#cbd9e3",
+   "cursor": "#2c363c",
+   "ansi": [
+    "#f0edec",
+    "#a8334c",
+    "#4f6c31",
+    "#944927",
+    "#286486",
+    "#88507d",
+    "#3b8992",
+    "#2c363c",
+    "#b5a7a0",
+    "#94253e",
+    "#3f5a22",
+    "#803d1c",
+    "#1d5573",
+    "#7b3b70",
+    "#2b747c",
+    "#4f5e68"
+   ]
+  }
+ },
+ {
+  "slug": "zenbones-dark",
+  "title": "Zenbones Dark",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#1c1917",
+   "foreground": "#b4bdc3",
+   "selection": "#3d4042",
+   "cursor": "#c4cacf",
+   "ansi": [
+    "#1c1917",
+    "#de6e7c",
+    "#819b69",
+    "#b77e64",
+    "#6099c0",
+    "#b279a7",
+    "#66a5ad",
+    "#b4bdc3",
+    "#4d4540",
+    "#e8838f",
+    "#8bae68",
+    "#d68c67",
+    "#61abda",
+    "#cf86c1",
+    "#65b8c1",
+    "#888f94"
+   ]
+  }
+ },
+ {
+  "slug": "zenbones-light",
+  "title": "Zenbones Light",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#f0edec",
+   "foreground": "#2c363c",
+   "selection": "#cbd9e3",
+   "cursor": "#2c363c",
+   "ansi": [
+    "#f0edec",
+    "#a8334c",
+    "#4f6c31",
+    "#944927",
+    "#286486",
+    "#88507d",
+    "#3b8992",
+    "#2c363c",
+    "#b5a7a0",
+    "#94253e",
+    "#3f5a22",
+    "#803d1c",
+    "#1d5573",
+    "#7b3b70",
+    "#2b747c",
+    "#4f5e68"
+   ]
+  }
+ },
+ {
+  "slug": "zenburned",
+  "title": "Zenburned",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#404040",
+   "foreground": "#f0e4cf",
+   "selection": "#746956",
+   "cursor": "#f3eadb",
+   "ansi": [
+    "#404040",
+    "#e3716e",
+    "#819b69",
+    "#b77e64",
+    "#6099c0",
+    "#b279a7",
+    "#66a5ad",
+    "#f0e4cf",
+    "#6f6768",
+    "#ec8685",
+    "#8bae68",
+    "#d68c67",
+    "#61abda",
+    "#cf86c1",
+    "#65b8c1",
+    "#c0ab86"
+   ]
+  }
+ },
+ {
+  "slug": "zenwritten-dark",
+  "title": "Zenwritten Dark",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#191919",
+   "foreground": "#bbbbbb",
+   "selection": "#404040",
+   "cursor": "#c9c9c9",
+   "ansi": [
+    "#191919",
+    "#de6e7c",
+    "#819b69",
+    "#b77e64",
+    "#6099c0",
+    "#b279a7",
+    "#66a5ad",
+    "#bbbbbb",
+    "#4a4546",
+    "#e8838f",
+    "#8bae68",
+    "#d68c67",
+    "#61abda",
+    "#cf86c1",
+    "#65b8c1",
+    "#8e8e8e"
+   ]
+  }
+ },
+ {
+  "slug": "zenwritten-light",
+  "title": "Zenwritten Light",
+  "license": "MIT",
+  "source": "https://github.com/zenbones-theme/zenbones.nvim",
+  "theme": {
+   "background": "#eeeeee",
+   "foreground": "#353535",
+   "selection": "#d7d7d7",
+   "cursor": "#353535",
+   "ansi": [
+    "#eeeeee",
+    "#a8334c",
+    "#4f6c31",
+    "#944927",
+    "#286486",
+    "#88507d",
+    "#3b8992",
+    "#353535",
+    "#aca9a9",
+    "#94253e",
+    "#3f5a22",
+    "#803d1c",
+    "#1d5573",
+    "#7b3b70",
+    "#2b747c",
+    "#5c5c5c"
+   ]
+  }
+ }
+]

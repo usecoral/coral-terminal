@@ -461,4 +461,215 @@ final class AgentGuardTests: XCTestCase {
         XCTAssertEqual(GuardQuote.tomlKey("claude.ai Figma"), #""claude.ai Figma""#)
         XCTAssertEqual(GuardQuote.tomlKey(""), #""""#)
     }
+
+    // MARK: A lead's edits (Missions, MS2.3)
+
+    private func leadGuard() throws -> AgentGuard {
+        let guardFiles = AgentGuard(folder: root.appendingPathComponent("guard"))
+        try guardFiles.install()
+        try guardFiles.setLeads(["L1"])
+        return guardFiles
+    }
+
+    private func payload(_ tool: String, _ input: [String: Any]) -> String {
+        let object: [String: Any] = ["tool_name": tool, "tool_input": input]
+        return String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+    }
+
+    /// The refusal's words in parentheses, or nil when the call went on.
+    private func leadDenial(_ guardFiles: AgentGuard, _ kind: String, _ payload: String, agent: String = "L1") throws -> String? {
+        let out = try guardRun(guardFiles, kind, payload, agent: agent).out
+        guard !out.isEmpty else { return nil }
+        let json = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any]
+        let hook = json?["hookSpecificOutput"] as? [String: Any]
+        XCTAssertEqual(hook?["permissionDecision"] as? String, "deny", out)
+        let reason = hook?["permissionDecisionReason"] as? String ?? ""
+        XCTAssertTrue(reason.hasPrefix("Blocked by Coral: you lead a mission"), reason)
+        return reason.range(of: #"\(([^)]*)\)"#, options: .regularExpression).map { String(reason[$0].dropFirst().dropLast()) }
+    }
+
+    func testALeadsEditToolsAreRefused() throws {
+        let guardFiles = try leadGuard()
+        for tool in ["Edit", "Write", "MultiEdit", "NotebookEdit"] {
+            XCTAssertEqual(try leadDenial(guardFiles, "claude", payload(tool, ["file_path": "/w/a.ts"])), tool.lowercased())
+        }
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("apply_patch", ["command": "*** Begin Patch\n*** End Patch"])),
+                       "apply_patch")
+        for tool in ["Read", "Grep", "Glob", "WebSearch", "TodoWrite", "Task", "mcp__coral-terminal__start_step",
+                     "mcp__coral-terminal__propose_plan", "mcp__github__get_issue", "mcp__supabase__list_tables", "ToolSearch"] {
+            XCTAssertNil(try leadDenial(guardFiles, "claude", payload(tool, ["file_path": "/w/a.ts"])), tool)
+        }
+        for tool in ["mcp__filesystem__write_file", "mcp__github__create_pull_request", "mcp__supabase__execute_sql",
+                     "mcp__linear__update_issue", "mcp__fs__move-file", "mcp__fs__save_file", "Monitor", "PowerShell", "SomeNewTool"] {
+            XCTAssertEqual(try leadDenial(guardFiles, "claude", payload(tool, [:])), tool.lowercased(), tool)
+        }
+        // Another tab, or the lead once its file is gone: nothing refused.
+        XCTAssertNil(try leadDenial(guardFiles, "claude", payload("Edit", ["file_path": "/w/a.ts"]), agent: "W1"))
+        try guardFiles.setLeads([])
+        XCTAssertNil(try leadDenial(guardFiles, "claude", payload("Edit", ["file_path": "/w/a.ts"])))
+    }
+
+    func testALeadsShellCommandsGoOnOnlyWhenTheyOnlyRead() throws {
+        let guardFiles = try leadGuard()
+        let reads = [
+            "git status", "git status --short && git diff HEAD~1 -- api | head -50", "git -C /w log --oneline -10",
+            "git show HEAD:api/server.ts", "git branch --show-current", "git branch -a", "git branch -a --list '*'", "git branch --contains HEAD",
+            "git tag --list 'v*'", "git worktree list",
+            "git remote -v", "git config --get remote.origin.url", "git ls-files | wc -l", "git diff --stat",
+            "ls -la api web; cat package.json", "/bin/ls -R src 2>/dev/null", "find . -name '*.ts' -type f | head",
+            "rg -n \"stripe\" api web", "grep -rn 'TODO' src 2>&1 | head -20", "echo \"a > b\" | grep b",
+            "cat README.md >/dev/null 2>&1", "cd api && ls", "wc -l $(printf x)".replacingOccurrences(of: "$(printf x)", with: "*.ts"),
+            "jq '.scripts' package.json", "test -d api && echo yes", "coral-terminal mission status",
+            "[ -f a ] && echo x", "/usr/bin/git log --oneline -5", "sort -rn -k 2 f", "coral-terminal read c2",
+            "head -n 40 api/server.ts\ntail -n 5 web/app.tsx",
+        ]
+        for command in reads {
+            XCTAssertNil(try leadDenial(guardFiles, "claude", payload("Bash", ["command": command])), command)
+        }
+        let writes: [(String, String)] = [
+            ("echo hi > notes.md", "a redirect into a file"), ("cat a >> b", "a redirect into a file"),
+            ("ls &> out.txt", "a redirect into a file"), ("echo x >| f", "a redirect into a file"),
+            ("cat <<EOF > f\nx\nEOF", "a redirect into a file"), ("sed -i '' s/a/b/ f", "sed"),
+            ("touch api/new.ts", "touch"), ("rm -rf web", "rm"), ("mv a b", "mv"), ("cp a b", "cp"), ("mkdir x", "mkdir"),
+            ("tee f < a", "tee"), ("python3 -c 'open(1)'", "python3"), ("bash -c 'echo x > f'", "bash"),
+            ("sh -c ls", "sh"), ("xargs rm < list", "xargs"), ("env FOO=1 ls", "env"), ("FOO=1 git diff", "a variable set before a command"),
+            ("npm install", "npm"), ("ls; rm f", "rm"), ("ls\nrm f", "rm"), ("ls && touch f", "touch"), ("ls | tee f", "tee"),
+            ("(cd api && touch x)", "touch"), ("cat $(rm f)", "a command substitution"), ("cat `rm f`", "a command substitution"),
+            ("echo \"$(rm f)\"", "a command substitution"), ("diff <(ls) <(ls a)", "a process substitution"),
+            ("echo 'unclosed", "an unclosed quote"), ("git commit -m wip", "git commit"), ("git add -A", "git add"),
+            ("git checkout -b x", "git checkout"), ("git switch main", "git switch"), ("git reset --hard", "git reset"),
+            ("git stash", "git stash"), ("git push", "git push"), ("git merge x", "git merge"), ("git apply p.diff", "git apply"),
+            ("git branch -D x", "git branch -D"), ("git tag -a v1", "git tag -a"), ("git branch new-one", "git branch new-one"), ("git branch --list x -D y", "git branch -D"), ("git tag v1", "git tag v1"),
+            ("git -c core.pager=x log", "git -c"), ("git diff --output=p.diff", "git diff --output=p.diff"),
+            ("git diff --ext-diff", "git diff --ext-diff"), ("git grep -Ovim x", "git grep -Ovim"),
+            ("git config user.name x", "git config"), ("git remote add o u", "git remote"),
+            ("find . -delete", "find -delete"), ("find . -exec rm {} +", "find -exec"), ("find . -fprint f", "find -fprint"),
+            ("sort -o f a", "sort -o"), ("tree -o f", "tree"), ("rg --pre ./x foo", "rg --pre"),
+            // The MS2 review and audit: each of these got past the first lead check.
+            ("[ -d src ] && rm -rf src", "rm"), ("./bin/test", "a program run by its path"),
+            ("node_modules/.bin/cat x", "a program run by its path"), ("sort -uo f f", "sort -uo"), ("sort --out=f a", "sort --out=f"),
+            ("sort --compress-program=x a", "sort --compress-program=x"), ("find . -maxdepth 0 $'-exec' touch p \\;", "a dollar quote"),
+            ("git log $'--output=f'", "a dollar quote"), ("git log --outp=f", "git log --outp=f"),
+            ("git grep --open='sh' hi", "git grep --open=sh"), ("git log --ext=x", "git log --ext=x"),
+            ("coral-terminal mods share x", "coral-terminal mods"), ("rg --pr x foo", "rg --pr"),
+        ]
+        for (command, why) in writes {
+            XCTAssertEqual(try leadDenial(guardFiles, "claude", payload("Bash", ["command": command])), why, command)
+        }
+        // No command Coral can read: refused, never let through.
+        XCTAssertEqual(try leadDenial(guardFiles, "claude", payload("Bash", [:])), "a command Coral couldnt read")
+        XCTAssertEqual(try leadDenial(guardFiles, "claude", #"{"tool_name":"Bash","tool_input":{"command":"ls \ud800"}}"#),
+                       "a command Coral couldnt read")
+    }
+
+    func testALeadsCodexCommandsAreReadAsTheShellRunsThem() throws {
+        let guardFiles = try leadGuard()
+        XCTAssertNil(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["bash", "-lc", "git status && ls"]])))
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["bash", "-lc", "echo x > f"]])),
+                       "a redirect into a file")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["/bin/zsh", "-c", "rm f"]])), "rm")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["touch", "f"]])), "touch")
+        XCTAssertNil(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["git", "log", "-5"]])))
+        XCTAssertNil(try leadDenial(guardFiles, "codex", payload("exec_command", ["cmd": "rg -n stripe api"])))
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("exec_command", ["cmd": "rm -rf api"])), "rm")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("exec_command", [:])), "a command Coral couldnt read")
+        // An argument list is read word by word, never joined into shell text (the MS2 audit's find -exec).
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["find", ".", "'", "-maxdepth", "0", "-exec", "sh", "-c",
+                                                                                       "touch p #'", ";"]])), "find -exec")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["./tool"]])), "a program run by its path")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("Bash", ["command": ["git", 7]])), "a command Coral couldnt read")
+        XCTAssertEqual(try leadDenial(guardFiles, "codex", payload("write_stdin", ["chars": "!sh"])), "write_stdin")
+    }
+
+    func testALeadsRulesStillHold() throws {
+        let guardFiles = try leadGuard()
+        var rules = PermissionRules()
+        rules.setCLI("rg", on: false)
+        try guardFiles.writeRules(agentID: "L1", kind: .claudeCode, rules: rules)
+        XCTAssertTrue(try guardRun(guardFiles, "claude", payload("Bash", ["command": "rg stripe api"]), agent: "L1").out
+            .contains("rg is turned off"))
+        XCTAssertNil(try leadDenial(guardFiles, "claude", payload("Bash", ["command": "git log"])))
+    }
+
+    func testSetLeadsWritesPrivateFilesAndRemovesTheRest() throws {
+        let guardFiles = AgentGuard(folder: root.appendingPathComponent("guard"))
+        try guardFiles.setLeads(["L1", "L2"])
+        XCTAssertTrue(guardFiles.isLead("L1"))
+        XCTAssertTrue(guardFiles.isLead("L2"))
+        XCTAssertEqual(try mode(guardFiles.leadURL(agentID: "L1")), 0o600)
+        XCTAssertEqual(try mode(guardFiles.agentsFolder), 0o700)
+        try guardFiles.writeRules(agentID: "W1", kind: .claudeCode, rules: PermissionRules())
+        try guardFiles.setLeads(["L2"])
+        XCTAssertFalse(guardFiles.isLead("L1"))
+        XCTAssertTrue(guardFiles.isLead("L2"))
+        XCTAssertFalse(guardFiles.isLead("W1"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: guardFiles.rulesURL(agentID: "W1").path), "only lead files go")
+        XCTAssertThrowsError(try guardFiles.setLeads(["../x"]))
+        // A link where a lead file goes is refused, never followed.
+        try FileManager.default.createSymbolicLink(atPath: guardFiles.leadURL(agentID: "W1").path,
+                                                   withDestinationPath: root.appendingPathComponent("elsewhere").path)
+        XCTAssertThrowsError(try guardFiles.setLeads(["W1"]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("elsewhere").path))
+    }
+
+    // MARK: A step's brief at session start (Missions, MS2.4)
+
+    func testTheGuardAnswersSessionStartWithTheStepsBriefOnly() throws {
+        let guardFiles = AgentGuard(folder: root.appendingPathComponent("guard"))
+        try guardFiles.install()
+        try guardFiles.setBriefs(["S1": "Coral brief: step api.\nChange only api."])
+        let start = #"{"hook_event_name":"SessionStart","source":"compact"}"#
+        let out = try run("/bin/sh", [guardFiles.scriptURL.path, "codex", "brief"], input: start,
+                          environment: [PermissionLaunch.agentVariable: "S1"]).out
+        let json = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any]
+        let hook = json?["hookSpecificOutput"] as? [String: Any]
+        XCTAssertEqual(hook?["hookEventName"] as? String, "SessionStart")
+        XCTAssertEqual(hook?["additionalContext"] as? String, "Coral brief: step api.\nChange only api.")
+        XCTAssertEqual(try mode(guardFiles.briefURL(agentID: "S1")), 0o600)
+        // Another agent, no agent, and the guard's own PreToolUse: no brief.
+        for env in [[PermissionLaunch.agentVariable: "S2"], [:]] {
+            XCTAssertEqual(try run("/bin/sh", [guardFiles.scriptURL.path, "claude", "brief"], input: start, environment: env).out, "")
+        }
+        XCTAssertEqual(try guardRun(guardFiles, "claude", payload("Edit", ["file_path": "/w/a"]), agent: "S1").out, "")
+        // Taken away with the step; a link in its place is never read.
+        try guardFiles.setBriefs([:])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: guardFiles.briefURL(agentID: "S1").path))
+        try Data("secret".utf8).write(to: root.appendingPathComponent("elsewhere.json"))
+        try FileManager.default.createSymbolicLink(atPath: guardFiles.briefURL(agentID: "S1").path,
+                                                   withDestinationPath: root.appendingPathComponent("elsewhere.json").path)
+        XCTAssertEqual(try run("/bin/sh", [guardFiles.scriptURL.path, "claude", "brief"], input: start,
+                               environment: [PermissionLaunch.agentVariable: "S1"]).out, "")
+        XCTAssertThrowsError(try guardFiles.setBriefs(["S1": "x"]))
+    }
+
+    func testClaudesGuardSettingsRunTheBriefAtSessionStart() throws {
+        let guardFiles = AgentGuard(folder: root.appendingPathComponent("guard folder"))
+        let json = try JSONSerialization.jsonObject(with: Data(guardFiles.claudeSettingsText.utf8)) as? [String: Any]
+        let hooks = json?["hooks"] as? [String: Any]
+        let start = ((hooks?["SessionStart"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first
+        XCTAssertEqual(start?["command"] as? String, guardFiles.briefCommand("claude"))
+        XCTAssertTrue(guardFiles.briefCommand("claude").hasSuffix("' claude brief"))
+        XCTAssertNotNil(hooks?["PreToolUse"])
+    }
+
+    func testTheGuardLeavesItsMarkSoCoralKnowsItRuns() throws {
+        let guardFiles = AgentGuard(folder: root.appendingPathComponent("guard"))
+        try guardFiles.install()
+        let session = "4E744389-91C6-4680-8D46-C8E8B7CB11BF"
+        XCTAssertFalse(guardFiles.ranRecently(session))
+        _ = try guardRun(guardFiles, "claude", payload("mcp__coral-terminal__propose_plan", [:]), agent: session)
+        XCTAssertTrue(guardFiles.ranRecently(session))
+        XCTAssertEqual(try mode(guardFiles.seenURL(agentID: session).deletingLastPathComponent()), 0o700)
+        XCTAssertFalse(guardFiles.ranRecently(session, within: 60, now: Date().addingTimeInterval(120)), "an old mark is no proof")
+        XCTAssertFalse(guardFiles.ranRecently("../x"))
+        // A brief's SessionStart is no proof: it runs before any tool call.
+        _ = try run("/bin/sh", [guardFiles.scriptURL.path, "claude", "brief"], input: "{}", environment: [PermissionLaunch.agentVariable: "S9"])
+        XCTAssertFalse(guardFiles.ranRecently("S9"))
+        // A day on, a folder with only the mark goes; one with rules stays.
+        try guardFiles.writeRules(agentID: "A1", kind: .claudeCode, rules: PermissionRules())
+        _ = try guardRun(guardFiles, "claude", payload("Read", [:]), agent: "A1")
+        guardFiles.sweepSeen(now: Date().addingTimeInterval(2 * 86_400))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: guardFiles.seenURL(agentID: session).deletingLastPathComponent().path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: guardFiles.rulesURL(agentID: "A1").path))
+    }
 }
