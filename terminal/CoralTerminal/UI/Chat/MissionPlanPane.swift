@@ -60,7 +60,7 @@ struct MissionPlanPane: View {
         .background(MissionCardStyle.fill, in: .rect(cornerRadius: 16, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MissionCardStyle.hairline, lineWidth: 1) }
         .clipShape(.rect(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.28), radius: 24, y: 10)
+        .shadow(color: Theme.paneShadow, radius: 24, y: 10)
         .onAppear(perform: load)
         .onExitCommand { if editing { cancelEdit() } else { MissionCards.shared.closePlan() } }
         .accessibilityElement(children: .contain)
@@ -351,12 +351,16 @@ struct MissionPlanPane: View {
 
     private func export() {
         guard let document else { return }
+        Task { await export(document) }
+    }
+
+    private func export(_ document: MissionPlanDocument) async {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = String(MissionPlanDocument.repoPath(title: document.title, taken: [])
             .dropFirst("docs/plans/".count))
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard await TrustSheets.run(panel, on: NSApp.keyWindow) == .OK, let url = panel.url else { return }
         do {
             try Data(document.exported.utf8).write(to: url, options: .atomic)
             saved = "Exported \(url.lastPathComponent)"

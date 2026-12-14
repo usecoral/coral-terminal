@@ -150,7 +150,7 @@ enum UsagePick {
     }
 
     /// `model`: the open tab's model ("Opus 5.5"), nil when unknown or a plain Terminal. `running`: the tools some
-    /// tab in the window runs. A tool under 25% takes the button only when a tab runs it: an Antigravity plan at 9%
+    /// tab of the open project (or of All) runs. A tool under 25% takes the button only when such a tab runs it: an Antigravity plan at 9%
     /// doesn't push Claude off while every agent is Claude. nil counts every tool as running.
     static func shown(_ tools: [ToolUsage], focused: CoralKit.AgentKind?, model: String? = nil,
                       running: Set<CoralKit.AgentKind>? = nil) -> Shown? {

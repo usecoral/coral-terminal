@@ -73,8 +73,10 @@ extension ConnectionsReader {
 
             done.notify(queue: .global()) { run.finishWithOutput() }
 
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds(timeout)) {
-                guard run.isPending else { return }
+            // Weak: a run that ended long before its timeout must not keep its process and pipes open until then.
+            // While it is pending its handlers or the group's notify hold it (and the process holds the pipes).
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds(timeout)) { [weak run, weak outPipe, weak errPipe] in
+                guard let run, let outPipe, let errPipe, run.isPending else { return }
                 // A child that keeps the pipes open would leave the handlers waiting: stop listening.
                 outPipe.fileHandleForReading.readabilityHandler = nil
                 errPipe.fileHandleForReading.readabilityHandler = nil

@@ -155,8 +155,7 @@ struct MissionEditForm: View {
             }
             agentMenu(binding, step)
             Button { remove(step.id) } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                Icon(.cancel, size: 10, lineWidth: 1.75)
                     .foregroundStyle(AskStyle.tertiary)
                     .frame(width: 18, height: 18)
                     .contentShape(.rect)
@@ -222,7 +221,7 @@ struct MissionEditForm: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(AskStyle.strong)
                     .lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(AskStyle.tertiary)
+                Icon(.arrowDown, size: 9, lineWidth: 1.75).foregroundStyle(AskStyle.tertiary)
             }
             .padding(.horizontal, 7)
             .frame(height: 22)
@@ -259,8 +258,7 @@ struct MissionEditForm: View {
 
     private var landRow: some View {
         HStack(spacing: 8) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 10))
+            Icon(.lock, size: 11)
                 .foregroundStyle(AskStyle.tertiary)
                 .frame(width: 10)
             Text("Land")
@@ -279,7 +277,7 @@ struct MissionEditForm: View {
     private var addRow: some View {
         Button(action: add) {
             HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .medium)).frame(width: 10)
+                Icon(.plus, size: 11, lineWidth: 1.75).frame(width: 10)
                 Text("Add step").font(.system(size: 12.5))
                 Spacer()
                 Text("⌘↵").font(.system(size: 11)).foregroundStyle(AskStyle.tertiary)

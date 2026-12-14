@@ -126,6 +126,8 @@ enum Theme {
     static let popoverShadow = dynamic(light: (0x000000, 0.14), dark: (0x000000, 0.50))
     static let toast = dynamic(light: 0x1D1D20, dark: 0x2A2A2E)
     static let toastShadow = Color.black.opacity(0.22)
+    /// Under a pane that floats over the window (a mission's plan).
+    static let paneShadow = Color.black.opacity(0.28)
     static let onToast = Color.white
     /// Coral on the toast's dark fill (its Undo).
     static let coralOnToast = Color(rgb: RGB(hex: 0xFF8F84))

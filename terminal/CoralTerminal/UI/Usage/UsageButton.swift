@@ -28,7 +28,10 @@ struct UsageBarButton: View {
     private func button(now: Date) -> some View {
         let focused = UsagePick.kind(actions.workspace.selectedTab?.kind)
         let model = actions.workspace.selectedTab?.model
-        let running = Set(actions.workspace.tabs.compactMap { UsagePick.kind($0.kind) })
+        // The agents of what's on screen: the open project's tabs, or every tab while All is shown.
+        let workspace = actions.workspace
+        let onScreen = workspace.allShown ? workspace.tabs : workspace.tabs(in: workspace.selectedProjectID)
+        let running = Set(onScreen.compactMap { UsagePick.kind($0.kind) })
         let shown = usage.consented
             ? UsagePick.shown(usage.tools.map { $0.current(at: now) }, focused: focused, model: model, running: running) : nil
         let level = shown.map { UsageLevel(percentLeft: $0.limit.percentLeft) } ?? .normal

@@ -58,8 +58,10 @@ final class ClaudeSpinnerFilesTests: XCTestCase {
 
     func testTheSharedFilesNeverHoldWords() throws {
         let command = GuardQuote.json(guardFiles.hookCommand("claude"))
+        let brief = GuardQuote.json(guardFiles.briefCommand("claude"))
         XCTAssertEqual(guardFiles.claudeSettingsText,
-                       #"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"# + command + #","timeout":30}]}]}}"#)
+                       #"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"# + command + #","timeout":30}]}],"#
+                        + #""SessionStart":[{"hooks":[{"type":"command","command":"# + brief + #","timeout":10}]}]}}"#)
         XCTAssertEqual(guardFiles.files.first { $0.path == "claude-settings.json" }?.contents, guardFiles.claudeSettingsText)
         XCTAssertFalse(try XCTUnwrap(hooks.claudeSettingsText()).contains("spinnerVerbs"))
         XCTAssertNil(hooks.claudeSettings()["spinnerVerbs"])

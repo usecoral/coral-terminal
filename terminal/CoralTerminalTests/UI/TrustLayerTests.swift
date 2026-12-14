@@ -25,6 +25,7 @@ final class TrustLayerTests: XCTestCase {
     /// icon, and the trust layer's own scrim, which only `UI/Trust` may use (`callers`).
     private static let notDims: Set<String> = [
         "Theme.swift: static let toastShadow = Color.black.opacity(0.22)",
+        "Theme.swift: static let paneShadow = Color.black.opacity(0.28)",
         "Theme.swift: static let knobShadow = Color.black.opacity(0.2)",
         "Theme.swift: static let onNeeds = Color.black.opacity(0.8)",
         "Theme.swift: static let scrim = Color.black",
@@ -44,12 +45,13 @@ final class TrustLayerTests: XCTestCase {
         "Theme.onNeeds": ["AgentRail.swift"],
         "Theme.knobShadow": ["FormCard.swift", "PermissionsPage.swift", "PartNodeView.swift"],
         "Theme.toastShadow": ["ToastView.swift", "ChangesSplit.swift"],
+        "Theme.paneShadow": ["MissionPlanPane.swift"],
         "Theme.secureBadgeNS": [],
         "TrustWindowLayer": ["WorkspaceView.swift"],
         "TrustPageSheet": ["PermissionsPage.swift", "TerminalSettingsPage.swift"],
         // TG2, TG4: More themes and a theme link's Add sheet, over Settings › Appearance.
         "trustSheet": ["Composer.swift", "SavedPromptsPage.swift", "AppearancePage.swift", "ThemeCards.swift"],
-        "TrustSheets": ["ModFiles.swift", "PrivacyActions.swift", "SettingsEffects.swift", "TerminalSettingsSheets.swift",
+        "TrustSheets": ["MissionPlanPane.swift", "ModFiles.swift", "PrivacyActions.swift", "SettingsEffects.swift", "TerminalSettingsSheets.swift",
                         "SampleMenu.swift", "WorkspaceWindowController.swift",
                         // K3+: Remove from Coral… asks on the window's sheet, as closing a group does.
                         "WorkspaceWindowController+K3Plus.swift",
@@ -61,7 +63,8 @@ final class TrustLayerTests: XCTestCase {
                         "StartCard.swift",
                         // AS7 (docs/41 §4): stopping a lead whose started tabs still work asks on the window's sheet.
                         "StopTreeSheet.swift"],
-        "SlotDim": ["MainPane.swift", "QuickComposer.swift"],
+        // MS: the plan pane dims the window behind it, as the quick composer does.
+        "SlotDim": ["MainPane.swift", "QuickComposer.swift", "MissionPlanPane.swift"],
         "PasteConfirmation": ["GhosttyRuntime.swift"],
         // T0.13: the card that ends or keeps the agents when Login Items turns the host off.
         "LoginItemsOffCard": ["MainPane.swift"],
