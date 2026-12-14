@@ -722,25 +722,21 @@ struct WorkspaceView: View {
                 layoutFrames(in: proxy.size, inspectorOpen: inspectorOpen).railed.contains($0)
             } ?? false
             let place = TopBar.menuPlace(anchor: button, width: width, window: proxy.size, railed: railed)
-            // The corner of the card nearest its button: what it grows from.
-            let corner: UnitPoint = switch (place.rises, place.leads) {
-            case (false, true): .topLeading
-            case (false, false): .topTrailing
-            case (true, true): .bottomLeading
-            case (true, false): .bottomTrailing
-            }
+            // The corner of the card nearest its button, where it grows from, in the card's unmoved frame: a transition
+            // works on the whole view, frame and offset too, so a corner of that frame would sit at the window's left.
+            // The card's top (or, rising, its bottom) is at `place.y`; its sides at `place.x` and `place.x + width`.
+            let corner = CGPoint(x: place.x + (place.leads ? 0 : width), y: place.y)
             TopMenuCard(menu: menu, actions: actions, ui: ui, maxHeight: place.maxHeight)
                 .environment(\.tipInOverlay, true)
                 .fixedSize(horizontal: false, vertical: true)
-                // On the card itself, before it is moved to its button: the scale's corner is the card's own, not
-                // the window's leading edge, so the card grows out of its button instead of sliding in from the left.
-                .transition(reduceMotion ? .opacity : .opacity
-                    .combined(with: .scale(scale: 0.97, anchor: corner))
-                    .combined(with: .offset(x: place.beside ? (place.leads ? -4 : 4) : 0,
-                                            y: place.beside ? 0 : place.rises ? 4 : -4)))
                 // A card that rises keeps its bottom edge where its button is, whatever its rows come to.
                 .frame(height: place.rises ? max(place.y, 0) : nil, alignment: .bottom)
                 .offset(x: place.x, y: place.rises ? 0 : place.y)
+                .transition(reduceMotion ? .opacity : .opacity
+                    .combined(with: .modifier(active: GrowFrom(point: corner, scale: 0.97),
+                                              identity: GrowFrom(point: corner, scale: 1)))
+                    .combined(with: .offset(x: place.beside ? (place.leads ? -4 : 4) : 0,
+                                            y: place.beside ? 0 : place.rises ? 4 : -4)))
                 .id(menu)
         }
     }
@@ -855,5 +851,22 @@ struct WorkspaceView: View {
                 with: .scale(scale: 0.97, anchor: leads ? .topLeading : .topTrailing)))
             .id(id)
         }
+    }
+}
+
+/// Scales a view around one point of its own space, for a transition: a card that grows out of its button.
+private struct GrowFrom: ViewModifier, @MainActor Animatable {
+    let point: CGPoint
+    var scale: CGFloat
+
+    var animatableData: CGFloat {
+        get { scale }
+        set { scale = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.transformEffect(CGAffineTransform(translationX: point.x, y: point.y)
+            .scaledBy(x: scale, y: scale)
+            .translatedBy(x: -point.x, y: -point.y))
     }
 }
