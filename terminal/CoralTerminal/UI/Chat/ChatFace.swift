@@ -391,7 +391,7 @@ struct UndoTurnButton: View {
                 if state.undoingTurn {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: 10.5, weight: .semibold))
+                    Icon(.undo, size: 12)
                 }
                 Text(state.undoingTurn ? "Undoing…" : "Undo turn")
                     .font(TypeScale.small.weight(.medium))
