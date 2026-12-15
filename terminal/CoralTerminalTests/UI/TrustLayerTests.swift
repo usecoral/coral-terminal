@@ -31,6 +31,12 @@ final class TrustLayerTests: XCTestCase {
         "Theme.swift: static let scrim = Color.black",
         "Theme.swift: static let mask = Color.black",
         "Theme.swift: static let secureBadgeNS = NSColor.black.withAlphaComponent(0.45)",
+        // The preview's phone (T5.21 LP11): its shadow, the status bar's words and the camera, all opaque or a shadow.
+        "PreviewPalette.swift: static let phoneShadow = Color.black.opacity(0.45)",
+        "PreviewPalette.swift: static let phoneInk = Color.black",
+        "PreviewPalette.swift: static let phoneCamera = Color.black",
+        // Screenshot's dim over the screens: the color only; ScreenshotOverlay (UI/Trust) draws it.
+        "PreviewPalette.swift: static let overlayDim = NSColor.black.withAlphaComponent(0.35)",
         // The menu bar icon's dimmed cursor dot (AppIcon.icon's cursor-dim at 45%), inside a template image.
         "MenuBarItem.swift: NSColor(white: 0, alpha: alpha).setFill()",
     ]

@@ -183,7 +183,7 @@ final class ClaudeSpinnerFilesTests: XCTestCase {
         try assertOneKeyAdded(text(found.url), base: try XCTUnwrap(hooks.claudeSettingsText()), verbs: words.verbs)
         XCTAssertFalse(try text(hooks.claudeSettingsURL).contains("spinnerVerbs"))
         let launcher = try text(try XCTUnwrap(hooks.launchURL(.claudeCode)))
-        XCTAssertEqual(launcher, "@? 11 22 1234 5678 \(found.url.path)\n--settings\n\(hooks.claudeSettingsURL.path)\n")
+        XCTAssertEqual(launcher, "@? 11 22 1234 5678 \(found.url.path)\n--mcp-config\n\(hooks.mcpConfigURL.path)\n--settings\n\(hooks.claudeSettingsURL.path)\n")
         // Another binary's words replace it; none remove it.
         var other = typed
         other.inode = 99
@@ -193,7 +193,7 @@ final class ClaudeSpinnerFilesTests: XCTestCase {
         try hooks.writeTypedWords(nil, binary: nil)
         XCTAssertTrue(hooks.typedWordsFiles().isEmpty)
         XCTAssertEqual(typedNames(), [])
-        XCTAssertEqual(try text(try XCTUnwrap(hooks.launchURL(.claudeCode))), "--settings\n\(hooks.claudeSettingsURL.path)\n")
+        XCTAssertEqual(try text(try XCTUnwrap(hooks.launchURL(.claudeCode))), "--mcp-config\n\(hooks.mcpConfigURL.path)\n--settings\n\(hooks.claudeSettingsURL.path)\n")
         // Off: no words file.
         try hooks.setOn(false)
         try hooks.writeTypedWords(words, binary: typed)
@@ -211,7 +211,8 @@ final class ClaudeSpinnerFilesTests: XCTestCase {
         XCTAssertEqual(typedNames(), ["claude-words-11-22-1234-5678.json", "claude-words-77-22-1234-5678.json"])
         let launcher = try text(try XCTUnwrap(hooks.launchURL(.claudeCode)))
         let lines = launcher.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.count, 4)
+        // Two `@?` lines, Coral's MCP server (preview tools at least), then the settings.
+        XCTAssertEqual(lines.count, 6)
         XCTAssertTrue(lines[0].hasPrefix("@? 11 22 1234 5678 ") && lines[1].hasPrefix("@? 77 22 1234 5678 "))
         XCTAssertEqual(Array(lines.suffix(2)), ["--settings", hooks.claudeSettingsURL.path])
         XCTAssertEqual(Set(hooks.typedWordsFiles().map(\.stamp)), ["11 22 1234 5678", "77 22 1234 5678"])
@@ -239,7 +240,7 @@ final class ClaudeSpinnerFilesTests: XCTestCase {
         // A stamp that doesn't read writes no words file and a plain launcher.
         try hooks.writeTypedWords(words, stamp: "1 2 x 4")
         XCTAssertEqual(typedNames(), [])
-        XCTAssertEqual(try text(try XCTUnwrap(hooks.launchURL(.claudeCode))), "--settings\n\(hooks.claudeSettingsURL.path)\n")
+        XCTAssertEqual(try text(try XCTUnwrap(hooks.launchURL(.claudeCode))), "--mcp-config\n\(hooks.mcpConfigURL.path)\n--settings\n\(hooks.claudeSettingsURL.path)\n")
     }
 
     /// A/P2: a new hooks file (here: the app moved, so the hook's path changed) makes the typed words file anew from it,
