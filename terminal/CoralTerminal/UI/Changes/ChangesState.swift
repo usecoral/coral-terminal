@@ -32,6 +32,12 @@ final class ChangesState {
     /// number (a removed line and the context line after it can share one).
     @ObservationIgnored private var commentedLines: [UUID: DiffLine] = [:]
 
+    /// Undo turn (docs/42 item 2): puts the folder back to where This turn started. Set by the window for a real tab;
+    /// nil for a sample's, which has no files.
+    @ObservationIgnored var undoTurn: (() -> Void)?
+    /// Undo turn is running: the button waits.
+    var undoingTurn = false
+
     /// Shows a toast, with what its action pill does (Redo). Set by whoever owns the window.
     @ObservationIgnored var toast: (Toast, (() -> Void)?) -> Void = { _, _ in }
 
@@ -44,8 +50,8 @@ final class ChangesState {
     struct PendingNote: Identifiable, Equatable {
         let id = UUID()
         var text: String
-        /// The undo it describes, so a redo takes the note back.
-        var undone: ChangesSession.Undone
+        /// The undo it describes, so a redo takes the note back; nil for Undo turn's (its Redo takes it by id).
+        var undone: ChangesSession.Undone?
     }
 
     init(sets: [ChangeScope: ChangeSet], agentName: String, canUndo: Bool = true) {
@@ -181,6 +187,30 @@ final class ChangesState {
 
     func removeNote(_ id: UUID) {
         change { notes.removeAll { $0.id == id } }
+    }
+
+    /// A line for the next message (Undo turn's). Its id, for Redo to take it back.
+    @discardableResult
+    func addNote(_ text: String) -> UUID {
+        let note = PendingNote(text: text, undone: nil)
+        change { notes.append(note) }
+        return note.id
+    }
+
+    /// What the next message carries before the person's own words: each line comment ("src/query.ts:45: Cap it at
+    /// 500") and each note, one a line. "" when there are none.
+    var messageNotes: String {
+        let comments = session.comments.map { "\($0.path):\($0.line): \($0.text)" }
+        let lines = (comments.isEmpty ? [] : ["About your changes:"] + comments.map { "- " + $0 }) + notes.map(\.text)
+        return lines.joined(separator: "\n")
+    }
+
+    /// The message went: its comments and notes leave the box.
+    func clearMessageNotes() {
+        change {
+            for comment in session.comments { session.removeComment(comment.id) }
+            notes = []
+        }
     }
 
     // MARK: Comments

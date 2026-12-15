@@ -854,7 +854,7 @@ public enum Message: Equatable, Sendable {
 
 extension Message {
     /// This message as a client that greeted with `version` can read it: an agent value newer than its greeting
-    /// (`HookAgent.antigravity` before version 15) goes out as `.other`, or as no foreground agent at all (what an
+    /// (`HookAgent.antigravity` before version 15, `.pi` before 17) goes out as `.other`, or as no foreground agent at all (what an
     /// older host said for it). Every other message is unchanged.
     public func forVersion(_ version: Int) -> Message {
         switch self {

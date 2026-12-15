@@ -67,6 +67,7 @@ struct AgentStates {
         case "opencode": .openCode
         case "copilot": .copilot
         case "antigravity": .antigravity
+        case "pi": .pi
         default: .other
         }
     }
@@ -210,6 +211,8 @@ struct AgentStates {
     /// The program apps that speak for each agent in their reports' `app`.
     static let reportApps: [String: HookAgent] = [
         "claude-code": .claudeCode, "codex": .codex, "opencode": .openCode, "copilot": .copilot,
+        // pi has no hooks: these reports are all Coral hears from it (pi 1.10, `ProgramStatusReporter`).
+        "pi": .pi,
     ]
 
     /// An OSC 7501 report from `agent`, the session's foreground agent, read at `now` (the host's clock, as `mono`).

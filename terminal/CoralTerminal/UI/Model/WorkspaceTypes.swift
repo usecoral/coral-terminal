@@ -2,7 +2,7 @@ import Foundation
 
 /// Which agent runs in a tab. Plain shells get the terminal mark.
 enum AgentKind: String, Sendable, CaseIterable {
-    case claudeCode, codex, copilot, openCode, antigravity, shell
+    case claudeCode, codex, copilot, openCode, antigravity, pi, shell
 
     /// The tool's name in plain words, as the hover card and toasts say it.
     var displayName: String {
@@ -12,6 +12,7 @@ enum AgentKind: String, Sendable, CaseIterable {
         case .copilot: "Copilot"
         case .openCode: "OpenCode"
         case .antigravity: "Antigravity"
+        case .pi: "pi"
         case .shell: "Terminal"
         }
     }

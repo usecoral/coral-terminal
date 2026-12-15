@@ -329,7 +329,7 @@ final class FrameTests: XCTestCase {
         XCTAssertEqual(FrameType.allCases.filter { $0.sinceVersion == 14 }.map(\.rawValue), [47, 48])
         XCTAssertEqual(FrameType.allCases.filter { $0.sinceVersion == 16 }.map(\.rawValue), Array(49...53))
         XCTAssertEqual(max(FrameType.allCases.map(\.sinceVersion).max() ?? 0, TerminalKit.commandVersion,
-                           TerminalKit.antigravityVersion), TerminalKit.protocolVersion)
+                           TerminalKit.antigravityVersion, TerminalKit.piVersion), TerminalKit.protocolVersion)
         var reader = FrameReader()
         XCTAssertThrowsError(try reader.feed([0, 0, 0, 2, 54, 1])) {
             XCTAssertEqual($0 as? ProtocolError, .unknownType(54))
@@ -485,7 +485,7 @@ final class FrameTests: XCTestCase {
     func testVersionMismatchMessage() {
         XCTAssertEqual(TerminalKit.versionMismatchMessage(host: 2, client: 1),
                        "Coral Terminal's session host is version 2, this client is 1")
-        XCTAssertEqual(TerminalKit.protocolVersion, 16)
+        XCTAssertEqual(TerminalKit.protocolVersion, 17)
         XCTAssertEqual(TerminalKit.minimumVersion, 1)
     }
 }
@@ -1089,6 +1089,29 @@ private final class OldHost: @unchecked Sendable {
     func wait() -> [UInt16] {
         _ = done.wait(timeout: .now() + 10)
         return lock.withLock { versions }
+    }
+}
+
+/// Version 17: `HookAgent.pi`, sent as `.other` to a client that greeted before it; its process is "pi".
+final class PiVersionTests: XCTestCase {
+    func testAnOlderClientGetsOtherForPi() throws {
+        let session = UUID()
+        let state = Message.agentState(AgentStateEvent(seq: 3, session: session, state: .needsYou, agent: .pi))
+        XCTAssertEqual(state.forVersion(16), .agentState(AgentStateEvent(seq: 3, session: session, state: .needsYou, agent: .other)))
+        XCTAssertEqual(state.forVersion(TerminalKit.piVersion), state)
+        let foreground = Message.agentForeground(AgentForegroundEvent(session: session, agent: .pi, folder: "/tmp"))
+        guard case .agentForeground(let e) = foreground.forVersion(15) else { return XCTFail() }
+        XCTAssertNil(e.agent, "an older host said no agent for pi")
+        XCTAssertEqual(HookAgent.antigravity.forVersion(16), .antigravity, "pi's version leaves agy as it was")
+        XCTAssertEqual(try Message(try state.frame), state)
+    }
+
+    func testThePiProcessIsPi() {
+        XCTAssertEqual(FaceAgent(processName: "pi"), .pi)
+        XCTAssertEqual(FaceAgent(processName: "/opt/homebrew/bin/pi"), .pi)
+        XCTAssertEqual(FaceAgent(processName: "pip"), .shell)
+        XCTAssertEqual(FaceAgent(name: "pi"), .pi)
+        XCTAssertFalse(FaceActParse.kinds.contains("pi"), "no guard reaches pi, so agents don't start it")
     }
 }
 

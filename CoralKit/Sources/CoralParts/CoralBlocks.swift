@@ -14,7 +14,7 @@ public enum CoralBlocks {
         block("list-row", "One line: a mono value, a label and a quiet note on the right: \":3000  api dev server  Claude 1\".",
               ["value": "text", "label": "text", "note": "text?"]),
         block("agent-row", "An agent's mark and status ring, its name and place, and what it is on.",
-              ["agent": "claudeCode|codex|copilot|openCode|antigravity|shell", "status": "needsYou|working|done|idle", "name": "text",
+              ["agent": "claudeCode|codex|copilot|openCode|antigravity|pi|shell", "status": "needsYou|working|done|idle", "name": "text",
                "place": "text?", "placeColor": "text?", "line": "text"]),
         block("code", "Code in a box with Copy, in syntax colors, numbered from 2 lines.",
               ["text": "text", "info": "text?"]),
@@ -46,12 +46,12 @@ public enum CoralBlocks {
               ["name": "text", "placeColor": "text?"]),
         // P3.10 (Figma B3, approved 2026-11-18): what the drawing test's gallery mods kept drawing by hand.
         block("status-card", "One agent as a card: its status in words, its mark, name and place, and its line. A grid of them is a wall; needs you is an amber wash and edge.",
-              ["agent": "claudeCode|codex|copilot|openCode|antigravity|shell", "status": "needsYou|working|done|idle", "name": "text",
+              ["agent": "claudeCode|codex|copilot|openCode|antigravity|pi|shell", "status": "needsYou|working|done|idle", "name": "text",
                "place": "text?", "line": "text"]),
         block("headline", "A kicker in capitals, a title (two lines at most) and a byline. lead: true makes the title large: one per screen. Put a divider between headlines.",
               ["title": "text", "kicker": "text?", "byline": "text?", "status": "needsYou|working|done|idle?", "lead": "bool?"]),
         block("ranked-row", "A row with its place: the rank numeral, the agent's mark, name and line, a status word and a value (a number or a short word; anything else is left out). Rank 1 gets a coral wash.",
-              ["rank": "number", "name": "text", "agent": "claudeCode|codex|copilot|openCode|antigravity|shell?", "line": "text?",
+              ["rank": "number", "name": "text", "agent": "claudeCode|codex|copilot|openCode|antigravity|pi|shell?", "line": "text?",
                "value": "any?", "status": "needsYou|working|done|idle?"]),
         // P4.6 (b): what Coral's own tab strip (tabs on top) is drawn with. Both draw in that strip only, from the
         // window's live tabs; anywhere else they draw nothing.

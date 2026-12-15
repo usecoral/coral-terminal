@@ -203,7 +203,7 @@ struct AgentHooks: Sendable {
         case .copilot: "copilot"
         case .openCode: "opencode"
         // agy takes no hooks for one start: no launcher (`antigravityHooksURL`).
-        case .antigravity, .shell: nil
+        case .antigravity, .pi, .shell: nil
         }
     }
 
@@ -615,7 +615,7 @@ struct AgentHooks: Sendable {
             let tools = codexToolArguments
             guard !tools.contains(where: { $0.contains("\n") }) else { return nil }
             return (["@ " + stamp] + arguments + tools).joined(separator: "\n") + "\n"
-        case .antigravity, .shell:
+        case .antigravity, .pi, .shell:
             return nil
         }
     }
@@ -704,7 +704,8 @@ struct AgentHooks: Sendable {
             let parsed = (try? Data(contentsOf: file)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
             return AntigravityHooks.hasEntry(parsed)
                 && AntigravityHooks.entryCommands(parsed).contains { $0.contains(coral.path) }
-        case .shell:
+        // pi has no hooks: its tab hears pi's own status reports (OSC 7501) instead.
+        case .pi, .shell:
             return false
         }
     }

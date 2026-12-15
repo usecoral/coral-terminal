@@ -8,6 +8,20 @@ import TerminalKit
 struct StartScript: Equatable, Sendable {
     enum Status: String, Equatable, Sendable {
         case started, missing, noFolder = "nofolder", failed
+        /// The worktree's setup command runs (docs/42 item 1); `started` follows when it ends, however it ends.
+        case settingUp = "setup"
+    }
+
+    /// A new worktree's setup, run before the agent: the person said yes to this exact command for this repo.
+    struct Setup: Equatable, Sendable {
+        /// Shell words, run by the person's shell with `-c`.
+        var command: String
+        /// The worktree's top folder, where it runs.
+        var folder: String
+        /// The file it came from, for the line the tab shows ("conductor.json").
+        var source: String
+        /// Exported for it only (CORAL_ROOT_PATH and the tool's own name for it).
+        var environment: [String: String] = [:]
     }
 
     /// 12 lowercase hex characters.
@@ -34,13 +48,13 @@ struct StartScript: Equatable, Sendable {
     /// The task as the agent gets it, as a message: a leading space when the CLI would read the word itself as
     /// something else. A task starting with "-" (a flag); a task of one word, which `claude` and `codex` take as their
     /// subcommand when it is one (`update`, `logout`, `mcp`, `exec`, `apply`, …), as the task is their positional word
-    /// and the subcommand is matched on the word as it is. A slash command ("/review") stays one: the person typed it.
+    /// and the subcommand is matched on the word as it is; a task starting with "@", which pi reads as a file to include. A slash command ("/review") stays one: the person typed it.
     /// (Claude Code trims the message before it looks for "/", so a space would not stop one anyway; a mod's task can't
     /// start with "/", "!", "@" or "#": `ModStartRequest`.)
     static func promptText(_ task: String) -> String {
         let trimmed = task.trimmingCharacters(in: .whitespacesAndNewlines)
         let oneWord = !trimmed.isEmpty && !trimmed.contains(where: \.isWhitespace)
-        return trimmed.hasPrefix("-") || oneWord ? " " + trimmed : trimmed
+        return trimmed.hasPrefix("-") || trimmed.hasPrefix("@") || oneWord ? " " + trimmed : trimmed
     }
 
     /// Whether `task` is a task at all: nil or only spaces and new lines is a start with no task.
@@ -51,7 +65,7 @@ struct StartScript: Equatable, Sendable {
     /// The script. `agentName` ("Claude Code") and `folderShown` ("~/code/app") are for its one-line messages.
     /// Without `withTask` it reads no task file and execs the agent's words alone.
     func text(command: StartCommand, workingFolder: String, agentName: String, folderShown: String,
-              withTask: Bool = true) -> String {
+              withTask: Bool = true, setup: Setup? = nil) -> String {
         let q = Shell.quote
         let status = { (s: Status) in "printf '\(s.rawValue)\\n' > \(q(statusURL.path))" }
         let say = { (line: String) in "printf '%s\\n' \(q(line))" }
@@ -75,6 +89,19 @@ struct StartScript: Equatable, Sendable {
             "[ -x \(q(exe)) ] || { \(status(.missing)); \(say("Coral: \(exeName) isn't on this Mac anymore, so \(agentName) didn't start.")); exit 127; }",
             "unset \(StartScript.inheritedClaudeVariables.joined(separator: " "))",
         ]
+        if let setup {
+            // In a subshell, so its folder and variables stay its own; the agent starts whatever it ends with.
+            let exports = setup.environment.keys.sorted().map { "export \($0)=\(q(setup.environment[$0]!)); " }.joined()
+            // ⌃C stops the setup, not this script: the subshell gets ⌃C as usual, and the agent still starts.
+            lines += [
+                status(.settingUp),
+                say("Coral: setting up the worktree (\(setup.source)). ⌃C skips it."),
+                "trap : INT",
+                "( cd \(q(setup.folder)) && \(exports)exec \"${SHELL:-/bin/zsh}\" -c \(q(setup.command)) ) "
+                    + "|| \(say("Coral: the setup didn't finish. Starting \(agentName) anyway."))",
+                "trap - INT",
+            ]
+        }
         for key in command.environment.keys.sorted() {
             lines.append("export \(key)=\(q(command.environment[key]!))")
         }
@@ -103,10 +130,10 @@ struct StartScript: Equatable, Sendable {
     /// link) and 0600. On any failure nothing written stays. No task (nil, or only spaces): no task file, and a
     /// script that starts the agent on its own prompt.
     func write(command: StartCommand, workingFolder: String, agentName: String, folderShown: String,
-               task: String?) throws {
+               task: String?, setup: Setup? = nil) throws {
         let withTask = Self.hasTask(task)
         let script = text(command: command, workingFolder: workingFolder, agentName: agentName,
-                          folderShown: folderShown, withTask: withTask)
+                          folderShown: folderShown, withTask: withTask, setup: setup)
         let dir = try Self.openPrivateFolder(folder)
         defer { close(dir) }
         let prompt = "\(id).prompt"

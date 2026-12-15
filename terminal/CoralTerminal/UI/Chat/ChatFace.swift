@@ -6,6 +6,8 @@ import SwiftUI
 struct ChatFace: View {
     let tab: TabItem
     let session: ChatSession
+    /// The tab's changes, for Undo turn under the last turn (docs/42 item 2); nil with none.
+    var changes: ChangesState? = nil
 
     @State private var width: CGFloat = 660
     @State private var viewport: CGFloat = 0
@@ -85,7 +87,7 @@ struct ChatFace: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    ChatTranscript(tab: tab, session: session)
+                    ChatTranscript(tab: tab, session: session, changes: changes)
                         .environment(\.chatColumnWidth, ChatTranscript.columnWidth(paneWidth: width))
                     Color.clear
                         .frame(height: 1)
@@ -181,6 +183,7 @@ struct ChatFace: View {
 struct ChatTranscript: View {
     let tab: TabItem
     let session: ChatSession
+    var changes: ChangesState? = nil
 
     static let margin: CGFloat = 24
     static let maxColumn: CGFloat = 640
@@ -217,6 +220,12 @@ struct ChatTranscript: View {
                 cards.view(.after(item.id))
             }
             cards.view(.end)
+            // Under the last turn, once it ended and changed files: put them back as the turn found them.
+            if !working, !starting, items.last?.entry.kind == .turnEnd, let changes, changes.undoTurn != nil,
+               !(changes.session.sets[.thisTurn]?.files.isEmpty ?? true) {
+                UndoTurnButton(state: changes)
+                    .transition(.opacity)
+            }
             // Right under the newest message, where the eye is: "Thinking" from the send until the agent writes.
             if working || session.awaiting || starting {
                 NowLine(now: working ? session.now : nil, starting: starting ? Self.startingLine(tab) : nil)
@@ -365,5 +374,41 @@ struct MissionPlacement {
             }
         }
         #endif
+    }
+}
+
+
+/// "↶ Undo turn": puts the files back to how they were when the last turn started (docs/42 item 2). The changes
+/// pane's toolbar has the same button; both run `ChangesState.undoTurn`.
+struct UndoTurnButton: View {
+    let state: ChangesState
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button { state.undoTurn?() } label: {
+            HStack(spacing: 5) {
+                if state.undoingTurn {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.uturn.backward").font(.system(size: 10.5, weight: .semibold))
+                }
+                Text(state.undoingTurn ? "Undoing…" : "Undo turn")
+                    .font(TypeScale.small.weight(.medium))
+            }
+            .foregroundStyle(hovering ? Theme.textPrimary : Theme.textSecondary)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Theme.overlay(hovering ? 0.09 : 0.05), in: .rect(cornerRadius: 6))
+            .contentShape(.rect(cornerRadius: 6))
+        }
+        .buttonStyle(PressStyle())
+        .disabled(state.undoingTurn)
+        .onHover { over in withAnimation(Motion.hover) { hovering = over } }
+        .animation(Motion.standard, value: state.undoingTurn)
+        .fixedSize()
+        .tip("Put the files back to how they were before this turn")
+        .accessibilityLabel("Undo turn")
+        .accessibilityHint("Puts the files this turn changed back to how they were before it. Redo brings them back.")
     }
 }

@@ -66,6 +66,12 @@ struct ComposerBar: View {
                     .id(modAsk.id)
                     .transition(ModSendAskView.transition(reduceMotion: reduceMotion))
             }
+            // What the person sent while the agent worked, held by Coral until it stops (docs/42 item 3).
+            if !ui.chats.prompts.items(for: tab.id).isEmpty {
+                PromptQueueStrip(tab: tab, queue: ui.chats.prompts, sendNow: { ui.sendQueuedNow?(tab, $0) },
+                                 edited: { ui.queueEdited?(tab.id) }, announce: ui.announce)
+                    .transition(stripTransition)
+            }
             // What a mod holds for this agent until it stops (I3.2c), over the box.
             if let held {
                 AgentSendStrip(held: held, agentName: tab.agentName, queue: ui.chats.sends, tab: tab.id,
@@ -76,6 +82,7 @@ struct ComposerBar: View {
             box
         }
         .animation(stripAnimation, value: held?.id)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.standard, value: ui.chats.prompts.items(for: tab.id).isEmpty)
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.3, dampingFraction: 0.86), value: modAsk?.id)
         .onChange(of: held?.phase) { _, phase in if let phase { stripPhase = phase } }
     }

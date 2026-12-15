@@ -103,6 +103,9 @@ enum Describe {
         if runtime, args.count > 1 { names.append((args[1] as NSString).lastPathComponent) }
         for name in names {
             let agent = FaceAgent(processName: name)
+            // "pi" is a common name (cln's digits of π): the pi agent only when node or bun runs pi's package, or
+            // the program lives in pi's own folders.
+            if agent == .pi, !isPiAgent(foreground, args: args, runtime: runtime) { continue }
             if agent != .shell { return agent }
         }
         let paths = ([foreground.path ?? ""] + (runtime ? Array(args.dropFirst().prefix(1)) : [])).map { $0.lowercased() }
@@ -111,7 +114,17 @@ enum Describe {
             if path.contains("@openai/codex") || path.contains("/codex/") { return .codex }
             if path.contains("@github/copilot") { return .copilot }
             if path.contains("opencode") { return .opencode }
+            if path.contains("@earendil-works/pi-coding-agent") { return .pi }
         }
         return .shell
+    }
+
+    /// Whether a process named "pi" is pi.dev's agent: a JavaScript runtime running it, or a path in its package or
+    /// its `~/.pi` folder.
+    static func isPiAgent(_ foreground: ForegroundProcess, args: [String], runtime: Bool) -> Bool {
+        let executable = foreground.path?.lowercased() ?? ""
+        let runtimeRuns = ["node", "bun"].contains((executable as NSString).lastPathComponent)
+        let paths = [executable] + args.prefix(2).map { $0.lowercased() }
+        return runtime || runtimeRuns || paths.contains { $0.contains("pi-coding-agent") || $0.contains("/.pi/") }
     }
 }

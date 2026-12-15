@@ -38,7 +38,7 @@ final class AgentCatalog {
                             }
                         case .antigravity:
                             group.addTask { await AgentModelLists.readAntigravity(executable: agent.executable, home: home) }
-                        case .copilot, .shell:
+                        case .copilot, .pi, .shell:
                             break
                         }
                     }

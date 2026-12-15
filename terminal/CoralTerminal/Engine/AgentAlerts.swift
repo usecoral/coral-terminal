@@ -103,6 +103,7 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
         case .openCode: .openCode
         case .copilot: .copilot
         case .antigravity: .antigravity
+        case .pi: .pi
         case .other: .shell
         }
     }

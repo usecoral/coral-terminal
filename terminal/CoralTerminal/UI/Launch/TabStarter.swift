@@ -35,6 +35,16 @@ final class TabStarter {
         var createModWorktree: @Sendable (_ repo: String, _ branch: String, _ from: String?) async throws -> Worktree = { _, _, _ in
             throw WorktreeError(message: "No worktrees here.")
         }
+        /// docs/42 item 1: the repo's `.env` files git leaves out of a worktree, relative to the repo.
+        var envFiles: @Sendable (_ repo: String) async -> [String] = { _ in [] }
+        /// Clones them into the worktree; returns the ones copied.
+        var copyEnvFiles: @Sendable (_ paths: [String], _ repo: String, _ worktree: String) async -> [String] = { _, _, _ in [] }
+        /// The repo's setup command and where it came from (`WorktreeSetup.find`), or nil.
+        var findSetup: @Sendable (_ repo: String) async -> WorktreeSetup.Found? = { _ in nil }
+        /// Clones the repo's `node_modules` into the worktree; returns the ones cloned.
+        var seedDependencies: @Sendable (_ repo: String, _ worktree: String) async -> [String] = { _, _ in [] }
+        /// Whether the one-time note that they were copied has shown; asking marks it shown. Tests never show it.
+        var envNoticed: @MainActor () -> Bool = { true }
         var repoTop: @Sendable (_ folder: String) async -> String?
         var currentBranch: @Sendable (_ folder: String) async -> String?
         var uncommitted: @Sendable (_ worktree: Worktree) async -> Int?
@@ -98,6 +108,24 @@ final class TabStarter {
                 claudeWordsReleased: { draw in ModSpinner.shared?.release(draw) },
                 createWorktree: { repo, task in try await Worktrees.create(repo: repo, task: task, home: home) },
                 createModWorktree: { repo, branch, from in try await Worktrees.create(repo: repo, branch: branch, from: from, home: home) },
+                envFiles: { await WorktreeEnvFiles.list(repo: $0) },
+                copyEnvFiles: { paths, repo, worktree in
+                    await Task.detached(priority: .userInitiated) {
+                        WorktreeEnvFiles.copy(paths, from: repo, to: worktree)
+                    }.value
+                },
+                findSetup: { repo in await Task.detached(priority: .userInitiated) { WorktreeSetup.find(repo: repo) }.value },
+                seedDependencies: { repo, worktree in
+                    let folders = await WorktreeSetup.dependencyFolders(repo: repo)
+                    return await Task.detached(priority: .userInitiated) {
+                        WorktreeSetup.seed(folders, from: repo, to: worktree)
+                    }.value
+                },
+                envNoticed: {
+                    let key = "CoralTerminalWorktreeEnvNoticed"
+                    defer { UserDefaults.standard.set(true, forKey: key) }
+                    return UserDefaults.standard.bool(forKey: key)
+                },
                 repoTop: { await Worktrees.repoTop($0) },
                 currentBranch: { await Worktrees.currentBranch($0) },
                 uncommitted: { await Worktrees.uncommittedCount($0) },
@@ -137,11 +165,110 @@ final class TabStarter {
     /// An agent was asked for where there is no project (Home): the window asks for the project's folder first. An
     /// agent started in the home folder could read all of it, so no start here ever puts one there.
     @ObservationIgnored var pickProjectForAgent: (() -> Void)?
+    /// A toast whose pill runs the closure (the window's `WorkspaceUI.showToast(_:action:)`); nil shows it plain.
+    @ObservationIgnored var showActionToast: ((Toast, @escaping () -> Void) -> Void)?
     /// Hand off (T5.14), set by the window; its Start opens tabs through `startHandoff`.
     @ObservationIgnored var handoffs: TerminalHandoffs?
 
     /// The open S6 sheet.
     private(set) var closing: CloseAsk?
+
+    // MARK: A new worktree's .env files and setup (docs/42 item 1)
+
+    /// A question about a worktree just made, while its start waits on the answer: "Copy your .env files?" (the
+    /// setting is Ask each time) or "Run this repo's setup?" (a command the person hasn't said yes to yet).
+    struct WorktreeAsk: Equatable, Identifiable {
+        enum Kind: Equatable { case envFiles([String]), setup(WorktreeSetup.Found) }
+        let id = UUID()
+        var kind: Kind
+        var branch: String
+        var isSetup: Bool { if case .setup = kind { true } else { false } }
+    }
+
+    /// The asks waiting, oldest first; the window shows the first.
+    private(set) var worktreeAsks: [WorktreeAsk] = []
+    var worktreeAsk: WorktreeAsk? { worktreeAsks.first }
+    @ObservationIgnored private var worktreeAnswers: [UUID: CheckedContinuation<Bool, Never>] = [:]
+    /// The setup each new worktree runs before its agent, by the worktree's folder, until its start script takes it.
+    @ObservationIgnored private var pendingSetups: [String: StartScript.Setup] = [:]
+
+    /// How long a start an agent or a mod asked for waits on an ask before it goes on without (no files, no setup):
+    /// the person may be away, and the agent that asked is waiting on its answer.
+    static let worktreeAskWait: Duration = .seconds(30)
+
+    /// Readies a worktree just made: its `.env` files, then its repo's setup (with `node_modules` cloned in first),
+    /// which the start script runs before the agent. A start never fails over either. `waitAtMost`: nil (the person's
+    /// own start) waits on an ask however long it takes.
+    func prepareWorktree(repo: String, into worktree: Worktree, waitAtMost: Duration? = nil, setup: Bool = true) async {
+        await bringEnvFiles(repo: repo, into: worktree, waitAtMost: waitAtMost)
+        // Read and checked in the worktree, where it runs: one made from another commit has that commit's files.
+        guard setup, let found = await seams.findSetup(worktree.path) else { return }
+        let path = worktree.path
+        guard let approval = await Task.detached(priority: .userInitiated, operation: {
+            WorktreeSetup.approval(repo: repo, worktree: path, command: found.command)
+        }).value else {
+            actions.showToast(Toast(text: "Coral skipped this repo's setup: it runs a file Coral can't check"))
+            return
+        }
+        if !(seams.settings?.worktreeSetupsAllowed.contains(approval) ?? false) {
+            guard await ask(.setup(found), branch: worktree.branch, waitAtMost: waitAtMost) else { return }
+            seams.settings?.allowWorktreeSetup(approval)
+        }
+        _ = await seams.seedDependencies(repo, worktree.path)
+        pendingSetups[worktree.path] = StartScript.Setup(
+            command: found.command, folder: worktree.path, source: found.source.rawValue,
+            environment: found.source.environment(root: repo, worktree: worktree.path))
+    }
+
+    /// Copies the repo's `.env` files into a worktree just made, as the setting says: at once (with a note the first
+    /// time), after the person says yes, or never.
+    func bringEnvFiles(repo: String, into worktree: Worktree, waitAtMost: Duration? = nil) async {
+        let mode = seams.settings?.worktreeEnvFiles ?? .copy
+        guard mode != .off else { return }
+        let files = await seams.envFiles(repo)
+        guard !files.isEmpty else { return }
+        if mode == .ask {
+            guard await ask(.envFiles(files), branch: worktree.branch, waitAtMost: waitAtMost) else { return }
+        }
+        let copied = await seams.copyEnvFiles(files, repo, worktree.path)
+        guard !copied.isEmpty, mode == .copy, !seams.envNoticed() else { return }
+        let toast = Toast(text: "Copied \(WorktreeEnvFiles.shortList(copied)) into the new worktree", action: "Settings",
+                          seconds: 8)
+        if let showActionToast {
+            showActionToast(toast) { SettingsWindowController.shared.show(page: .general) }
+        } else {
+            actions.showToast(toast)
+        }
+    }
+
+    private func ask(_ kind: WorktreeAsk.Kind, branch: String, waitAtMost: Duration?) async -> Bool {
+        let ask = WorktreeAsk(kind: kind, branch: branch)
+        if let waitAtMost {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: waitAtMost)
+                self?.answerWorktreeAsk(ask.id, yes: false)
+            }
+        }
+        return await withCheckedContinuation { continuation in
+            worktreeAnswers[ask.id] = continuation
+            worktreeAsks.append(ask)
+        }
+    }
+
+    /// The answer to the ask `id`: yes (Copy, Run it) or no. One already answered (a click on a sheet on its way out,
+    /// a wait that ran out) does nothing.
+    func answerWorktreeAsk(_ id: UUID, yes: Bool) {
+        guard let index = worktreeAsks.firstIndex(where: { $0.id == id }) else { return }
+        worktreeAsks.remove(at: index)
+        worktreeAnswers.removeValue(forKey: id)?.resume(returning: yes)
+    }
+
+    /// Every ask still open is a no: the window is going.
+    private func dropWorktreeAsks() {
+        for ask in worktreeAsks { answerWorktreeAsk(ask.id, yes: false) }
+        pendingSetups = [:]
+    }
+
     /// Whether each project folder is in a git work tree, once read.
     private var gitFolders: [String: Bool] = [:]
     /// The start script each starting tab waits on.
@@ -214,6 +341,7 @@ final class TabStarter {
             do {
                 let made = try await seams.createWorktree(top, task)
                 worktree = made
+                await prepareWorktree(repo: top, into: made, setup: kind != .shell)
                 working = Worktrees.workingFolder(project: folder, worktree: made)
             } catch {
                 actions.showToast(Toast(text: "Couldn't make a worktree: \(Self.message(error))"))
@@ -276,6 +404,7 @@ final class TabStarter {
             do {
                 let made = try await seams.createModWorktree(top, name, from)
                 worktree = made
+                await prepareWorktree(repo: top, into: made, waitAtMost: Self.worktreeAskWait)
                 working = Worktrees.workingFolder(project: folder, worktree: made)
             } catch {
                 // Fixed words: git's own line can quote the branch or a path, and this goes to the mod and the power log.
@@ -333,6 +462,7 @@ final class TabStarter {
             do {
                 let made = try await seams.createModWorktree(top, name, from)
                 worktree = made
+                await prepareWorktree(repo: top, into: made, waitAtMost: Self.worktreeAskWait)
                 working = Worktrees.workingFolder(project: folder, worktree: made)
             } catch {
                 // Fixed words: git's own line can quote a path.
@@ -590,9 +720,11 @@ final class TabStarter {
     private func run(_ tab: String, command: StartCommand, launch: TabLaunch, task: String, firstTime: Bool) {
         var launch = launch
         let script = StartScript.make(home: seams.home)
+        // A worktree made for this start runs its setup first, once: a restart of the tab never runs it again.
+        let setup = launch.worktree.flatMap { pendingSetups.removeValue(forKey: $0.path) }
         do {
             try script.write(command: command, workingFolder: launch.workingFolder, agentName: launch.kind.displayName,
-                             folderShown: Project.shownPath(launch.workingFolder), task: task)
+                             folderShown: Project.shownPath(launch.workingFolder), task: task, setup: setup)
         } catch {
             fail(tab, .couldNotWrite)
             return
@@ -618,6 +750,7 @@ final class TabStarter {
         polls[tab] = Task { @MainActor [weak self] in
             let clock = ContinuousClock()
             let deadline = clock.now.advanced(by: timeout)
+            var settingUp = false
             while !Task.isCancelled {
                 guard let self else { return }
                 guard self.model.launches[tab]?.scriptID == script.id,
@@ -626,10 +759,18 @@ final class TabStarter {
                     return
                 }
                 if let status = script.readStatus() {
-                    self.finish(tab, status)
-                    return
+                    guard status == .settingUp else {
+                        self.finish(tab, status)
+                        return
+                    }
+                    // The setup may install for minutes: the wait is the setup's own from here.
+                    if !settingUp {
+                        settingUp = true
+                        self.actions.updateTab(tab) { $0.last = "Setting up" }
+                    }
                 }
-                if clock.now >= deadline {
+                // A setup may install for as long as it takes; it ends with `started`, or the tab goes.
+                if !settingUp, clock.now >= deadline {
                     self.fail(tab, .noAnswer)
                     return
                 }
@@ -649,6 +790,7 @@ final class TabStarter {
         case .missing: fail(tab, .missing(executable: InstalledAgents.executableName(launch.kind)))
         case .noFolder: fail(tab, .noFolder)
         case .failed: fail(tab, .failed)
+        case .settingUp: break
         }
     }
 
@@ -1143,6 +1285,7 @@ final class TabStarter {
     /// The window closes: every agent it started is forgotten by the permissions store (its rules file goes),
     /// and the start files of starts still waiting go too.
     func endAll() {
+        dropWorktreeAsks()
         for (tab, launch) in model.launches where launch.kind != .shell && !launch.isSample && launch.room == nil {
             seams.permissions.endAgent(id: tab)
         }

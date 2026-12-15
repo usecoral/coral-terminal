@@ -226,6 +226,7 @@ final class CoralData {
         case .openCode: .opencode
         case .copilot: .copilot
         case .antigravity: .antigravity
+        case .pi: .pi
         case .shell: .shell
         }
     }

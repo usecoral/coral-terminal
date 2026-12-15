@@ -10,7 +10,7 @@ import Foundation
 // form (A, `--json`) is for scripts. A `secret` ask never carries a subject. Read only: nothing here answers anything.
 
 public enum FaceAgent: String, Sendable {
-    case claude = "cc", codex = "cx", opencode = "oc", copilot = "cp", grok = "gk", antigravity = "ag", shell = "sh"
+    case claude = "cc", codex = "cx", opencode = "oc", copilot = "cp", grok = "gk", antigravity = "ag", pi = "pi", shell = "sh"
 
     /// The agent a session's foreground process is, from its executable name.
     public init(processName: String) {
@@ -21,6 +21,7 @@ public enum FaceAgent: String, Sendable {
         case "copilot": self = .copilot
         case "grok": self = .grok
         case "agy": self = .antigravity
+        case "pi": self = .pi
         default: self = .shell
         }
     }
@@ -34,6 +35,7 @@ public enum FaceAgent: String, Sendable {
         case "copilot": self = .copilot
         case "grok": self = .grok
         case "antigravity", "agy": self = .antigravity
+        case "pi": self = .pi
         default: self = .shell
         }
     }

@@ -576,6 +576,139 @@ final class TabStarterTests: XCTestCase {
         XCTAssertEqual(fake.count("createWorktree"), 0)
     }
 
+    // MARK: .env files in a new worktree (docs/42 item 1)
+
+    private func envStarter(_ mode: TerminalSettings.WorktreeEnvFiles, noticed: Bool = false) async throws -> TabStarter {
+        let fake = fake!
+        let settings = TerminalSettings(database: try .inMemory())
+        settings.worktreeEnvFiles = mode
+        return await starter(configure: { seams in
+            seams.settings = settings
+            seams.envFiles = { repo in fake.record("envFiles \(repo)"); return [".env", "site/.env"] }
+            seams.copyEnvFiles = { paths, _, worktree in fake.record("copyEnvFiles \(worktree)"); return paths }
+            seams.envNoticed = { noticed }
+        })
+    }
+
+    func testEnvFilesCopyAtOnceWithANoteTheFirstTime() async throws {
+        let starter = try await envStarter(.copy)
+        await starter.bringEnvFiles(repo: folder, into: Worktree(repo: folder, path: "/wt", branch: "wt/x"))
+        XCTAssertEqual(fake.count("copyEnvFiles /wt"), 1)
+        XCTAssertNil(starter.worktreeAsk)
+        XCTAssertEqual(model.toast?.text, "Copied 2 .env files into the new worktree")
+    }
+
+    func testEnvFilesNoteShowsOnce() async throws {
+        let starter = try await envStarter(.copy, noticed: true)
+        await starter.bringEnvFiles(repo: folder, into: Worktree(repo: folder, path: "/wt", branch: "wt/x"))
+        XCTAssertEqual(fake.count("copyEnvFiles /wt"), 1)
+        XCTAssertNil(model.toast)
+    }
+
+    func testEnvFilesOffNeverLooks() async throws {
+        let starter = try await envStarter(.off)
+        await starter.bringEnvFiles(repo: folder, into: Worktree(repo: folder, path: "/wt", branch: "wt/x"))
+        XCTAssertEqual(fake.count("envFiles"), 0)
+        XCTAssertEqual(fake.count("copyEnvFiles"), 0)
+    }
+
+    func testEnvFilesAskWaitsForTheAnswer() async throws {
+        let starter = try await envStarter(.ask)
+        let worktree = Worktree(repo: folder, path: "/wt", branch: "wt/x")
+        let first = Task { await starter.bringEnvFiles(repo: self.folder, into: worktree) }
+        while starter.worktreeAsks.count < 1 { await Task.yield() }
+        let second = Task { await starter.bringEnvFiles(repo: self.folder, into: Worktree(repo: self.folder, path: "/wt2", branch: "wt/y")) }
+        while starter.worktreeAsks.count < 2 { await Task.yield() }
+        XCTAssertEqual(starter.worktreeAsk?.branch, "wt/x")
+        XCTAssertEqual(starter.worktreeAsk?.kind, .envFiles([".env", "site/.env"]))
+        XCTAssertEqual(fake.count("copyEnvFiles"), 0)
+        let firstID = try XCTUnwrap(starter.worktreeAsk?.id)
+        starter.answerWorktreeAsk(firstID, yes: true)
+        starter.answerWorktreeAsk(firstID, yes: false)  // a second click on the sheet on its way out: nothing
+        XCTAssertEqual(starter.worktreeAsk?.branch, "wt/y")
+        starter.answerWorktreeAsk(try XCTUnwrap(starter.worktreeAsk?.id), yes: false)
+        await first.value
+        await second.value
+        XCTAssertEqual(fake.count("copyEnvFiles /wt"), 1)
+        XCTAssertEqual(fake.count("copyEnvFiles /wt2"), 0)
+        XCTAssertNil(starter.worktreeAsk)
+        XCTAssertNil(model.toast)
+    }
+
+    func testEnvFilesAskFromAnAgentGivesUpAfterItsWait() async throws {
+        let starter = try await envStarter(.ask)
+        await starter.bringEnvFiles(repo: folder, into: Worktree(repo: folder, path: "/wt", branch: "wt/x"),
+                                    waitAtMost: .milliseconds(50))
+        XCTAssertEqual(fake.count("copyEnvFiles"), 0)
+        XCTAssertNil(starter.worktreeAsk)
+    }
+
+    func testEnvFilesAskEndsWithTheWindow() async throws {
+        let starter = try await envStarter(.ask)
+        let waiting = Task { await starter.bringEnvFiles(repo: self.folder, into: Worktree(repo: self.folder, path: "/wt", branch: "wt/x")) }
+        while starter.worktreeAsk == nil { await Task.yield() }
+        starter.endAll()
+        await waiting.value
+        XCTAssertEqual(fake.count("copyEnvFiles"), 0)
+        XCTAssertNil(starter.worktreeAsk)
+    }
+
+    private func setupStarter(allowed: Bool) async throws -> (TabStarter, TerminalSettings) {
+        let fake = fake!
+        let settings = TerminalSettings(database: try .inMemory())
+        settings.worktreeEnvFiles = .off
+        if allowed { settings.allowWorktreeSetup(try XCTUnwrap(WorktreeSetup.approval(repo: folder, worktree: folder, command: "pnpm i"))) }
+        let starter = await starter(configure: { seams in
+            seams.settings = settings
+            seams.findSetup = { _ in .init(command: "pnpm i", source: .conductor) }
+            seams.seedDependencies = { _, worktree in fake.record("seed \(worktree)"); return ["node_modules"] }
+        })
+        return (starter, settings)
+    }
+
+    func testAllowedSetupRunsInTheStartScriptBeforeTheAgent() async throws {
+        let path = root.appendingPathComponent("wt/speed-up-search").path
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        fake.worktree = Worktree(repo: folder, path: path, branch: "wt/speed-up-search")
+        let (starter, _) = try await setupStarter(allowed: true)
+        _ = await starter.start(task: "speed up search", kind: .claudeCode, model: nil, newWorktree: true, in: try project())
+        XCTAssertNil(starter.worktreeAsk)
+        XCTAssertEqual(fake.count("seed \(path)"), 1)
+        let id = try XCTUnwrap(model.selectedTabID)
+        let text = try String(contentsOf: try script(of: id).scriptURL, encoding: .utf8)
+        XCTAssertTrue(text.contains("-c 'pnpm i' )"), text)
+        XCTAssertTrue(text.contains("export CONDUCTOR_ROOT_PATH="), text)
+    }
+
+    func testANewSetupAsksAndAYesIsKept() async throws {
+        let (starter, settings) = try await setupStarter(allowed: false)
+        let worktree = Worktree(repo: folder, path: folder, branch: "wt/x")
+        let waiting = Task { await starter.prepareWorktree(repo: self.folder, into: worktree) }
+        while starter.worktreeAsk == nil { await Task.yield() }
+        XCTAssertEqual(starter.worktreeAsk?.kind, .setup(.init(command: "pnpm i", source: .conductor)))
+        XCTAssertEqual(fake.count("seed"), 0)
+        starter.answerWorktreeAsk(try XCTUnwrap(starter.worktreeAsk?.id), yes: true)
+        await waiting.value
+        XCTAssertEqual(fake.count("seed \(folder!)"), 1)
+        XCTAssertEqual(settings.worktreeSetupsAllowed, [try XCTUnwrap(WorktreeSetup.approval(repo: folder, worktree: folder, command: "pnpm i"))])
+    }
+
+    func testASetupNobodyAnsweredNeverRuns() async throws {
+        let (starter, settings) = try await setupStarter(allowed: false)
+        await starter.prepareWorktree(repo: folder, into: Worktree(repo: folder, path: folder, branch: "wt/x"),
+                                      waitAtMost: .milliseconds(50))
+        XCTAssertEqual(fake.count("seed"), 0)
+        XCTAssertEqual(settings.worktreeSetupsAllowed, [])
+        XCTAssertNil(starter.worktreeAsk)
+    }
+
+    func testATerminalInANewWorktreeIsNeverAskedToSetUp() async throws {
+        let (starter, _) = try await setupStarter(allowed: false)
+        await starter.prepareWorktree(repo: folder, into: Worktree(repo: folder, path: folder, branch: "wt/x"), setup: false)
+        XCTAssertNil(starter.worktreeAsk)
+        XCTAssertEqual(fake.count("seed"), 0)
+    }
+
     func testWorktreeThatCannotBeMade() async throws {
         fake.worktreeError = WorktreeError(message: "Git couldn't make the worktree: locked.")
         let starter = await starter()

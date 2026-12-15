@@ -690,6 +690,8 @@ final class ChatStore {
     /// What mods hold for and sent into this window's agents (`agents.send`, I3): the strip over a tab's message box
     /// and the marks on its messages. The window gives it its seams.
     let sends = AgentSendQueue()
+    /// What the person sent while the agent worked, held until it stops (docs/42 item 3).
+    let prompts = PromptQueue()
 
     init(files: SessionFiles = SessionFiles(), realSessions: Bool = SampleChats.realSessions) {
         self.files = files

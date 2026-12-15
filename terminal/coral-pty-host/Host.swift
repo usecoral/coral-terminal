@@ -675,6 +675,7 @@ final class Host {
         case .opencode: .openCode
         case .copilot: .copilot
         case .antigravity: .antigravity
+        case .pi: .pi
         case .grok, .shell: nil
         }
     }

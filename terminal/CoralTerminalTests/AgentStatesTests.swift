@@ -325,5 +325,6 @@ final class AgentStatesTests: XCTestCase {
         XCTAssertEqual(AgentStates.agent("copilot"), .copilot)
         XCTAssertEqual(AgentStates.agent("grok"), .other)
         XCTAssertEqual(AgentStates.agent("antigravity"), .antigravity)
+        XCTAssertEqual(AgentStates.agent("pi"), .pi)
     }
 }

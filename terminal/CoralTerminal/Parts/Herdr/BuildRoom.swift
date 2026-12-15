@@ -407,7 +407,7 @@ struct BuildRoom: Equatable, Sendable {
                 + ["-c", CodexHookTrust.trustOverride(codexTrust)]
             return Launch(executable: agent, permission: PermissionLaunch(arguments: arguments, environment: environment, liveGuard: true),
                           folder: url, message: message(tool: tool))
-        case .openCode, .copilot, .antigravity, .shell:
+        case .openCode, .copilot, .antigravity, .pi, .shell:
             return nil
         }
     }

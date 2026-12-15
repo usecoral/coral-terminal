@@ -96,6 +96,8 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(StartScript.promptText("--help me"), " --help me")
         XCTAssertEqual(StartScript.promptText("\n -rf everything"), " -rf everything")
         XCTAssertEqual(StartScript.promptText("a - b"), "a - b")
+        XCTAssertEqual(StartScript.promptText("@README.md please review"), " @README.md please review",
+                       "pi reads a word starting with @ as a file to include")
         XCTAssertEqual(StartScript.promptText("line 1\nline 2"), "line 1\nline 2")
     }
 
@@ -562,8 +564,9 @@ final class LaunchTests: XCTestCase {
     }
 
     func testNamesAndInstallPages() {
-        XCTAssertEqual(InstalledAgents.kinds, [.claudeCode, .codex, .openCode, .copilot, .antigravity])
-        XCTAssertEqual(InstalledAgents.kinds.map(InstalledAgents.executableName), ["claude", "codex", "opencode", "copilot", "agy"])
+        XCTAssertEqual(InstalledAgents.kinds, [.claudeCode, .codex, .openCode, .copilot, .antigravity, .pi])
+        XCTAssertEqual(InstalledAgents.kinds.map(InstalledAgents.executableName), ["claude", "codex", "opencode", "copilot", "agy", "pi"])
+        XCTAssertEqual(InstalledAgents.installURL(.pi).absoluteString, "https://pi.dev")
         XCTAssertEqual(InstalledAgents.installURL(.antigravity).absoluteString, "https://antigravity.google/docs/cli")
         XCTAssertEqual(InstalledAgents.installURL(.claudeCode).absoluteString,
                        "https://docs.anthropic.com/en/docs/claude-code/setup")

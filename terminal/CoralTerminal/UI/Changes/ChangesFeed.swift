@@ -44,11 +44,12 @@ final class ChangesSnapshots {
             let snapshot = await GitChanges.snapshot(folder: folder, at: now)
             guard !Task.isCancelled, let self else { return }
             self.pending[tab] = nil
-            if let snapshot {
-                self.saved.turns[tab] = snapshot
-                self.save()
-            }
+            // A turn whose start couldn't be read has none: never the turn before's, which Undo turn would go back to.
+            self.saved.turns[tab] = snapshot
+            self.save()
             then()
+            // Pinned, so git keeps the tree Undo turn goes back to (docs/42 item 2).
+            if let snapshot { await TurnCheckpoints.pin(tree: snapshot.tree, root: snapshot.root, tab: tab, now: now) }
         }
     }
 
@@ -67,20 +68,27 @@ final class ChangesSnapshots {
     /// The tab closed for good: its trees go.
     func forget(_ tab: String) {
         pending.removeValue(forKey: tab)?.cancel()
+        if let root = saved.turns[tab]?.root ?? saved.looked[tab]?.root {
+            Task.detached(priority: .utility) { await TurnCheckpoints.unpinAll(root: root, tab: tab) }
+        }
         guard saved.turns[tab] != nil || saved.looked[tab] != nil else { return }
         saved.turns[tab] = nil
         saved.looked[tab] = nil
         save()
     }
 
-    private func prune(_ snapshots: [String: GitChanges.Snapshot]) -> [String: GitChanges.Snapshot] {
+    private func prune(_ snapshots: [String: GitChanges.Snapshot], unpin: Bool = false) -> [String: GitChanges.Snapshot] {
         guard snapshots.count > Self.maxKept else { return snapshots }
-        return Dictionary(uniqueKeysWithValues: snapshots.sorted { $0.value.at > $1.value.at }.prefix(Self.maxKept)
-            .map { ($0.key, $0.value) })
+        let sorted = snapshots.sorted { $0.value.at > $1.value.at }
+        // A tab let go here has no Undo turn left: its pins go too, so git can let their trees go.
+        for (tab, snapshot) in sorted.dropFirst(Self.maxKept) where unpin {
+            Task.detached(priority: .utility) { await TurnCheckpoints.unpinAll(root: snapshot.root, tab: tab) }
+        }
+        return Dictionary(uniqueKeysWithValues: sorted.prefix(Self.maxKept).map { ($0.key, $0.value) })
     }
 
     private func save() {
-        saved.turns = prune(saved.turns)
+        saved.turns = prune(saved.turns, unpin: true)
         saved.looked = prune(saved.looked)
         guard let fileURL, let data = try? JSONEncoder().encode(saved) else { return }
         let folder = fileURL.deletingLastPathComponent()

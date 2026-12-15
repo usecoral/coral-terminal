@@ -30,6 +30,17 @@ struct TrustWindowLayer: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
                     .id(ask.tab)
                     .zIndex(1)
+            } else if let ask = starter.worktreeAsk {
+                TrustScrim(opacity: Self.dim) { starter.answerWorktreeAsk(ask.id, yes: false) }
+                WorktreeAskSheet(ask: ask, ui: ui) { starter.answerWorktreeAsk(ask.id, yes: $0) }
+                    .padding(.top, TopBar.height + 56)
+                    .padding(.leading, covered.minX)
+                    .padding(.trailing, max(size.width - covered.maxX - WorkspaceView.gap, 0))
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                    .id(ask.id)
+                    .zIndex(1)
             } else if let tab = ui.hooksAsk {
                 TrustScrim(opacity: Self.dim) { ui.closeHooksSheet() }
                 AgentHooksSheet(ui: ui, notNow: { ui.closeHooksSheet() }, turnOn: { ui.turnOnAgentHooks() })
@@ -172,6 +183,7 @@ struct TrustWindowLayer: View {
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: ui.layoutAsk?.entry)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: starter.closing?.tab)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: starter.worktreeAsk?.id)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: ui.hooksAsk)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: ui.crashAsk?.id)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard, value: ui.restoreAgents == nil)

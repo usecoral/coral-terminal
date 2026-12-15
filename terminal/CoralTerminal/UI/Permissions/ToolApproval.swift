@@ -91,7 +91,7 @@ struct ToolApproval: Sendable {
             return claudeYes.approves(server.name)
         case .codex:
             return !server.thisProjectOnly || codexTrusted
-        case .copilot, .openCode, .antigravity, .shell:
+        case .copilot, .openCode, .antigravity, .pi, .shell:
             return true
         }
     }

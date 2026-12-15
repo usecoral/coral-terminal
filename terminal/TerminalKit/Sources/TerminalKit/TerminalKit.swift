@@ -11,15 +11,18 @@
 /// running after its turn ended), version 14 adds `shareAsk` and `shareReply` (P8.2: an agent outside Coral asks to
 /// share, and the person's answer), version 15 adds `HookAgent.antigravity` (Google's Antigravity CLI; an older client gets
 /// `.other`, `Message.forVersion`), version 16 adds `faceAct`, `faceActReply`, `faceActRelay`, `faceActAnswer` and
-/// `faceConfig` (AS1: agents start agents through the face, the host proving which tab calls). A client greets
+/// `faceConfig` (AS1: agents start agents through the face, the host proving which tab calls), version 17 adds
+/// `HookAgent.pi` (the pi agent, pi.dev; an older client gets `.other`). A client greets
 /// with the lowest version it needs; the host serves any version from `minimumVersion` to its own, answers with its
 /// own, and never sends a client a frame newer than its greeting.
 /// So after an app update a running older host keeps serving the new app's windows, and only what needs a newer host
 /// (the watch, a list) is refused, at hello, with the versions in the message.
 public enum TerminalKit {
-    public static let protocolVersion = 16
+    public static let protocolVersion = 17
     /// The version `HookAgent.antigravity` needs (`Message.forVersion`).
     public static let antigravityVersion = 15
+    /// The version `HookAgent.pi` needs (`Message.forVersion`).
+    public static let piVersion = 17
     /// The version a create with a `command` needs: an older host would ignore the field and start a login shell.
     public static let commandVersion = 11
     /// The version an `agentType` with `strict` needs: an older host reads the flag's bit as an unknown agent and closes

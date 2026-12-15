@@ -35,6 +35,16 @@ final class RecentlyClosedTests: XCTestCase {
                                          launch: launch(), model: nil, resume: "ses_42")
         XCTAssertEqual(openCode.words, ["/bin/opencode", "--session", "ses_42", StartCommand.openCodeStandalone])
         XCTAssertEqual(openCode.sessionID, "ses_42")
+
+        // pi: a "provider/id" model, the session by id, the task as the last word (no prompt flag).
+        let pi = StartCommand.make(kind: .pi, executable: URL(fileURLWithPath: "/bin/pi"),
+                                   launch: launch(), model: "anthropic/claude-opus-5-5", resume: "0193a2b4")
+        XCTAssertEqual(pi.words, ["/bin/pi", "--model", "anthropic/claude-opus-5-5", "--session", "0193a2b4"])
+        XCTAssertNil(pi.promptFlag)
+        XCTAssertEqual(pi.sessionID, "0193a2b4")
+        let piBad = StartCommand.make(kind: .pi, executable: URL(fileURLWithPath: "/bin/pi"), launch: launch(),
+                                      model: "x; rm -rf ~", resume: "-rf")
+        XCTAssertEqual(piBad.words, ["/bin/pi"], "an unsafe model or id is dropped")
     }
 
     func testAnIDHooksWouldNotReportStartsFresh() {

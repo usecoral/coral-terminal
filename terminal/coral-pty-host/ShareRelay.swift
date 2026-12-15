@@ -167,6 +167,7 @@ final class ShareRelay {
         case .copilot: "Copilot"
         case .grok: "Grok"
         case .antigravity: "Antigravity"
+        case .pi: "pi"
         case .shell: "A program"
         }
     }

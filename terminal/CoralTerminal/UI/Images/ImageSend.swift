@@ -150,14 +150,15 @@ enum MessageSend {
 
     /// How many image placeholders `screen` shows, in the form `kind` prints them: Claude Code and Codex
     /// "[Image #3]", OpenCode "[Image 3]", Copilot "[image: shot.png]", agy one line for all it holds,
-    /// "📎 2 media attached" (once sent it reads "📎 2 image(s)", which doesn't count). 0 for a Terminal.
+    /// "📎 2 media attached" (once sent it reads "📎 2 image(s)", which doesn't count). 0 for pi and a Terminal.
     nonisolated static func placeholders(in screen: String, kind: AgentKind) -> Int {
         switch kind {
         case .claudeCode, .codex: screen.matches(of: #/\[Image #[1-9][0-9]{0,8}\]/#).count
         case .openCode: screen.matches(of: #/\[Image [1-9][0-9]{0,8}\]/#).count
         case .copilot: screen.matches(of: #/\[image: [^\]\n]+\]/#).count
         case .antigravity: screen.matches(of: #/📎 ([1-9][0-9]{0,3}) media attached/#).reduce(0) { $0 + (Int($1.1) ?? 0) }
-        case .shell: 0
+        // pi's placeholder form isn't measured yet: Coral sees none and doesn't wait on one.
+        case .pi, .shell: 0
         }
     }
 

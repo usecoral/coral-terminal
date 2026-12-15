@@ -393,6 +393,8 @@ final class ModStartReservation {
 @MainActor
 enum ModAgentStarts {
     /// The kinds Coral starts, in its own order (`app.agents`).
+    /// Not pi: no Coral guard reaches it and it asks before nothing, so an agent or mod bound by Coral's rules could
+    /// hand its work to pi to get around them. The person starts pi from New agent.
     nonisolated static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity]
     nonisolated static let taskBytes = 32 * 1024
     static let perMinute = 6

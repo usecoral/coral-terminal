@@ -58,6 +58,7 @@ enum AgentTyping {
         case .openCode: .opencode
         case .copilot: .copilot
         case .antigravity: .antigravity
+        case .pi: .pi
         case .other: nil
         }
     }

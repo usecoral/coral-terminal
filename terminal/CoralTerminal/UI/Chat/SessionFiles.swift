@@ -158,7 +158,8 @@ struct SessionFiles: Sendable {
         case .copilot: copilotFile(id: id)
         case .openCode: openCodeFile(id: id)
         case .antigravity: antigravityFile(id: id)
-        case .shell: nil
+        // pi tells Coral no session id (it has no hooks), so there is none to look up.
+        case .pi, .shell: nil
         }
     }
 

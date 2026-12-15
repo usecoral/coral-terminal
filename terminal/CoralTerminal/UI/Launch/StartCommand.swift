@@ -91,6 +91,13 @@ struct StartCommand: Equatable, Sendable {
                 argv += ["--conversation", resume]
             }
             promptFlag = "-i"
+        case .pi:
+            // "provider/id" ids: `isSafeID` keeps a "/" as for OpenCode. The task is the last word, as for Codex.
+            if let model { argv += ["--model", model] }
+            if let resume {
+                session = resume
+                argv += ["--session", resume]
+            }
         case .shell:
             break
         }

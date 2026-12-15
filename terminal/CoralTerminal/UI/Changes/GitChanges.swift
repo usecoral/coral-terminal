@@ -68,6 +68,13 @@ enum GitChanges {
         return await ConnectionsReader.runCLI(Worktrees.git, safe + filters + args, timeout, environment: env, cap: cap)
     }
 
+    /// A run with the same safe options in `root`, for `TurnCheckpoints`: git's own plumbing that runs nothing the
+    /// repository names (no filter, hook, pager or signing program).
+    static func git(_ args: [String], in root: String, environment: [String: String] = [:],
+                    cap: Int = ConnectionsReader.outputCap) async -> CLIResult? {
+        await run(args, in: root, environment: environment, cap: cap)
+    }
+
     private static func run(_ args: [String], _ repo: Repo, index: String? = nil,
                             cap: Int = ConnectionsReader.outputCap) async -> CLIResult? {
         await run(args, in: repo.root, filters: repo.filters, index: index, cap: cap)

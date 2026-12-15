@@ -86,6 +86,8 @@ final class AgentMarkTests: XCTestCase {
         XCTAssertNotNil(AgentGlyphs.shell.lineWidth)
         // Copilot's eyes are their own subpaths: a failed parse of either would leave a blank face.
         for eye in AgentGlyphs.copilotData.dropFirst() { XCTAssertFalse(SVGPath.parse(eye).isEmpty) }
+        // pi's mark fills its whole 560 box, as its favicon does.
+        XCTAssertEqual(SVGPath.parse(AgentGlyphs.piData).boundingBoxOfPath, CGRect(x: 0, y: 0, width: 560, height: 560))
     }
 
     func testIconAloneLandsOnWholePoints() {

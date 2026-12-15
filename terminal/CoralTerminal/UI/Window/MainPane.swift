@@ -278,7 +278,7 @@ struct MainPane: View {
                 VStack(spacing: 0) {
                     ZStack {
                         if face == .chat {
-                            ChatFace(tab: tab, session: ui.chats.session(for: tab, in: model.tabs))
+                            ChatFace(tab: tab, session: ui.chats.session(for: tab, in: model.tabs), changes: ui.changes(for: tab))
                                 .id(tab.id)
                                 .transition(faceTransition(.chat))
                         } else {

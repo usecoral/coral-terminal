@@ -892,6 +892,9 @@ final class AgentSendQueue {
         if status == .idle || status == .done { pump(tab) }
     }
 
+    /// Whether a message of the person's is on its way to the tab's agent.
+    func personBusy(_ tab: String) -> Bool { personPending.contains(tab) }
+
     /// The person is sending their own message to the tab's agent: anything held waits until it is in.
     func personSending(_ tab: String) {
         personPending.insert(tab)

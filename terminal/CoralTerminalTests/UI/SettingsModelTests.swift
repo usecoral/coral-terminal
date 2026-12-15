@@ -11,6 +11,8 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(s.openAtLogin, file: file, line: line)
         XCTAssertTrue(s.menuBarIcon, file: file, line: line)
         XCTAssertEqual(s.newTabOpens, .terminal, file: file, line: line)
+        XCTAssertEqual(s.worktreeEnvFiles, .copy, file: file, line: line)
+        XCTAssertEqual(s.worktreeSetupsAllowed, [], file: file, line: line)
         XCTAssertNil(s.homeStartFolder, file: file, line: line)
         XCTAssertEqual(s.repoOffersOff, [], file: file, line: line)
         XCTAssertNil(s.defaultAgent, file: file, line: line)
@@ -97,6 +99,8 @@ final class SettingsModelTests: XCTestCase {
         s.editorInPane = false
         s.suggestGreyFrom = .coral
         s.suggestAcceptKey = KeyCombo(key: "tab")
+        s.worktreeEnvFiles = .ask
+        s.worktreeSetupsAllowed = [String(repeating: "a", count: 64)]
         s.shortcuts = [ShortcutCommand.renameTab.rawValue: .cmd("j")]
     }
 
@@ -227,10 +231,10 @@ final class SettingsModelTests: XCTestCase {
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
         #if MISSIONS
-        XCTAssertEqual(TerminalSettings.allKeys.count, 42)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 44)
         XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
         #else
-        XCTAssertEqual(TerminalSettings.allKeys.count, 38)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 40)
         #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)

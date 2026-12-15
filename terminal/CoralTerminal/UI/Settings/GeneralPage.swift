@@ -52,6 +52,18 @@ struct GeneralPage: View {
                     SettingsDivider()
                     SettingsToggleRow(id: K.askNameAndGroup, isOn: animated($settings.askNameAndGroup))
                 }
+                SettingsDivider()
+                SettingsMenuRow(id: K.worktreeEnvFiles, selection: animated($settings.worktreeEnvFiles)) {
+                    Text("Copy").tag(TerminalSettings.WorktreeEnvFiles.copy)
+                    Text("Ask each time").tag(TerminalSettings.WorktreeEnvFiles.ask)
+                    Text("Don't copy").tag(TerminalSettings.WorktreeEnvFiles.off)
+                }
+                SettingsDivider()
+                SettingsRow(id: K.worktreeSetupsAllowed, label: SettingsIndex.row(K.worktreeSetupsAllowed)?.label ?? "",
+                            detail: setupsLine) {
+                    Button("Ask again") { withAnimation(Motion.standard) { settings.worktreeSetupsAllowed = [] } }
+                        .disabled(settings.worktreeSetupsAllowed.isEmpty)
+                }
             }
             // T2.11 (Figma K6): where Home's Terminals start, and the repos put off with Not now.
             SettingsSection("Home") {
@@ -204,6 +216,15 @@ struct GeneralPage: View {
     /// A menu choice the system ticks when it is the one in use.
     private func choice(_ title: String, picked: Bool, _ pick: @escaping () -> Void) -> some View {
         Toggle(title, isOn: Binding(get: { picked }, set: { if $0 { pick() } }))
+    }
+
+    /// "2 allowed. Each runs before the agent in a new worktree." or what the row is for.
+    private var setupsLine: String {
+        switch settings.worktreeSetupsAllowed.count {
+        case 0: SettingsIndex.row(K.worktreeSetupsAllowed)?.detail ?? ""
+        case 1: "1 allowed. It runs in each new worktree before the agent starts."
+        case let n: "\(n) allowed. Each runs in its repo's new worktrees before the agent starts."
+        }
     }
 
     /// "2 repos. Coral won't offer them as projects." or what Not now does.

@@ -210,6 +210,7 @@ enum GuardNames {
         case .openCode: return "\(server)_"
         case .copilot: return "\(server)-"
         case .antigravity: return "mcp_\(server)_"
+        case .pi: return "mcp__\(server)__"
         case .shell: return nil
         }
     }

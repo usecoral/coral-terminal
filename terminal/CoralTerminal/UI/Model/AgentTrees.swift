@@ -295,6 +295,7 @@ enum AgentTrees {
         case .openCode: "oc"
         case .copilot: "cp"
         case .antigravity: "ag"
+        case .pi: "pi"
         case .shell: "sh"
         }
     }

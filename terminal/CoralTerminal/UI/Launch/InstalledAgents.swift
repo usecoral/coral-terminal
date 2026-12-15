@@ -15,7 +15,7 @@ struct InstalledAgent: Hashable, Sendable {
 /// Finds the agents Coral can start and their versions. Never runs an agent beyond `--version`.
 enum InstalledAgents {
     /// Agent kinds Coral can start, in menu order.
-    static let kinds: [AgentKind] = [.claudeCode, .codex, .openCode, .copilot, .antigravity]
+    static let kinds: [AgentKind] = [.claudeCode, .codex, .openCode, .copilot, .antigravity, .pi]
 
     /// How long `--version` may take.
     static let versionTimeout: Duration = .seconds(5)
@@ -28,6 +28,7 @@ enum InstalledAgents {
         case .openCode: "opencode"
         case .copilot: "copilot"
         case .antigravity: "agy"
+        case .pi: "pi"
         case .shell: ""
         }
     }
@@ -41,6 +42,7 @@ enum InstalledAgents {
         case .openCode: "https://opencode.ai/docs"
         case .copilot: "https://github.com/github/copilot-cli"
         case .antigravity: "https://antigravity.google/docs/cli"
+        case .pi: "https://pi.dev"
         case .shell: "about:blank"
         }
         return URL(string: page)!
@@ -65,6 +67,7 @@ enum InstalledAgents {
             case .antigravity:
                 // Its installer puts it in ~/.local/bin.
                 url = reader.findBinary("agy") ?? locate("agy", in: [home.appendingPathComponent(".local/bin").path])
+            case .pi: url = reader.findBinary("pi")
             case .shell: break
             }
             if url == nil, let loginPATH { url = locate(executableName(kind), in: loginPATH) }

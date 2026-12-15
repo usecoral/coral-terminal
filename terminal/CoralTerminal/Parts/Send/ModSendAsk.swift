@@ -31,7 +31,8 @@ struct ModSendAskView: View {
         case .codex: ("Codex", "OpenAI")
         case .copilot: ("Copilot", "GitHub")
         case .antigravity: ("Antigravity", "Google")
-        case .openCode, .shell: nil
+        // OpenCode and pi send to whichever provider the person set up.
+        case .openCode, .pi, .shell: nil
         }
     }
 

@@ -62,7 +62,7 @@ enum PartAsks {
     nonisolated static func route(for kind: AgentKind) -> PartAskRoute {
         switch kind {
         case .claudeCode, .codex, .antigravity: .type
-        case .copilot, .openCode, .shell: .paste
+        case .copilot, .openCode, .pi, .shell: .paste
         }
     }
 

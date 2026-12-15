@@ -469,6 +469,7 @@ final class TabMenus: NSObject, NSMenuDelegate {
         case .claudeCode: cd + "claude --resume \(id)"
         case .codex: cd + "codex resume \(id)"
         case .antigravity: cd + "agy --conversation \(id)"
+        case .pi: cd + "pi --session \(id)"
         case .copilot, .openCode, .shell: nil
         }
     }

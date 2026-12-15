@@ -19,6 +19,8 @@ final class TerminalSettings {
     enum WhenYouQuit: String, Codable, CaseIterable, Sendable { case keepRunning, endThem }
     /// T1.9: whose grey text shows when the shell has its own (zsh-autosuggestions, fish, ble.sh).
     enum GreyTextFrom: String, Codable, CaseIterable, Sendable { case theirs, coral }
+    /// docs/42 item 1: whether a new worktree gets the repo's `.env` files (`WorktreeEnvFiles`).
+    enum WorktreeEnvFiles: String, Codable, CaseIterable, Sendable { case copy, ask, off }
 
     /// The keys in the `setting` table, one per property.
     enum Key {
@@ -34,6 +36,8 @@ final class TerminalSettings {
         static let whenYouQuit = "general.whenYouQuit"
         static let askBeforeQuit = "general.askBeforeQuit"
         static let askBeforeClose = "general.askBeforeClose"
+        static let worktreeEnvFiles = "general.worktreeEnvFiles"
+        static let worktreeSetupsAllowed = "general.worktreeSetupsAllowed"
         static let handOffAt = "agents.handOffAt"
         static let agentUpdates = "agents.updates"
         static let agentsStartAgents = "agents.startAgents"
@@ -73,7 +77,7 @@ final class TerminalSettings {
     /// Every key, in the order the window shows them.
     nonisolated static let allKeys: [String] = [
         Key.onLaunch, Key.openAtLogin, Key.menuBarIcon, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
-        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
+        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.worktreeEnvFiles, Key.worktreeSetupsAllowed, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
         Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.cursorShape, Key.cursorBlink,
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
@@ -141,6 +145,10 @@ final class TerminalSettings {
     var newTabOpens: NewTabOpens = .terminal {
         didSet { if newTabOpens != oldValue { save(newTabOpens, Key.newTabOpens) } }
     }
+    /// Whether a new worktree gets the repo's `.env` files: copied (the default), asked each time, or never.
+    var worktreeEnvFiles: WorktreeEnvFiles = .copy {
+        didSet { if worktreeEnvFiles != oldValue { save(worktreeEnvFiles, Key.worktreeEnvFiles) } }
+    }
     /// T2.11 (Figma K6): where a Terminal in Home starts, picked in All's menu. Nil: the folder most projects sit in
     /// (`HomeStart.automatic`). A folder gone since falls back the same way.
     var homeStartFolder: String? = nil {
@@ -152,6 +160,22 @@ final class TerminalSettings {
         didSet { if repoOffersOff != oldValue { save(repoOffersOff.isEmpty ? nil : repoOffersOff, Key.repoOffersOff) } }
     }
     nonisolated static let repoOffersOffLimit = 200
+
+    /// docs/42 item 1: the worktree setup commands the person said yes to, each as `WorktreeSetup.approval` (a hash
+    /// of the repo and the exact command: a changed command asks again). The newest `worktreeSetupsLimit` are kept.
+    var worktreeSetupsAllowed: [String] = [] {
+        didSet {
+            if worktreeSetupsAllowed != oldValue {
+                save(worktreeSetupsAllowed.isEmpty ? nil : worktreeSetupsAllowed, Key.worktreeSetupsAllowed)
+            }
+        }
+    }
+
+    nonisolated static let worktreeSetupsLimit = 200
+
+    func allowWorktreeSetup(_ approval: String) {
+        worktreeSetupsAllowed = Array((worktreeSetupsAllowed.filter { $0 != approval } + [approval]).suffix(Self.worktreeSetupsLimit))
+    }
 
     /// Not now on a repo's card: kept, newest last, the oldest let go past the limit.
     func putOffRepoOffer(_ folder: String) {
@@ -557,8 +581,10 @@ final class TerminalSettings {
         openAtLogin = false
         menuBarIcon = true
         newTabOpens = .terminal
+        worktreeEnvFiles = .copy
         homeStartFolder = nil
         repoOffersOff = []
+        worktreeSetupsAllowed = []
         defaultAgent = nil
         newAgentFace = .terminal
         askNameAndGroup = false
@@ -618,7 +644,11 @@ final class TerminalSettings {
         if let v = read(Key.openAtLogin, Bool.self) { openAtLogin = v }
         if let v = read(Key.menuBarIcon, Bool.self) { menuBarIcon = v }
         if let v = read(Key.newTabOpens, NewTabOpens.self) { newTabOpens = v }
+        if let v = read(Key.worktreeEnvFiles, WorktreeEnvFiles.self) { worktreeEnvFiles = v }
         if let v = read(Key.homeStartFolder, String.self), v.hasPrefix("/") { homeStartFolder = v }
+        if let v = read(Key.worktreeSetupsAllowed, [String].self) {
+            worktreeSetupsAllowed = Array(v.filter { $0.count == 64 }.suffix(Self.worktreeSetupsLimit))
+        }
         if let v = read(Key.repoOffersOff, [String].self) {
             repoOffersOff = Array(v.filter { $0.hasPrefix("/") }.suffix(Self.repoOffersOffLimit))
         }

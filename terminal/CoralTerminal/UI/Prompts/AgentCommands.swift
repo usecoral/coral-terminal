@@ -106,7 +106,7 @@ enum AgentCommands {
             return out
         case .codex:
             return codexBuiltIns
-        case .copilot, .openCode, .antigravity, .shell:
+        case .copilot, .openCode, .antigravity, .pi, .shell:
             return []
         }
     }

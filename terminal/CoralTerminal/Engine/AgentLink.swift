@@ -388,7 +388,7 @@ final class AgentLink: @unchecked Sendable {
     private func session() -> Bool {
         var greeted: HostConnection?
         var version = 0
-        for next in [FrameType.faceAct.sinceVersion, TerminalKit.antigravityVersion, FrameType.shareAsk.sinceVersion, FrameType.agentBackground.sinceVersion,
+        for next in [TerminalKit.piVersion, FrameType.faceAct.sinceVersion, TerminalKit.antigravityVersion, FrameType.shareAsk.sinceVersion, FrameType.agentBackground.sinceVersion,
                      TerminalKit.strictTypingVersion]
             + [FrameType.shellEvent, .agentSince, .agentForeground, .agentType, .agentState].map(\.sinceVersion) {
             version = next

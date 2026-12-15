@@ -3,7 +3,7 @@ import XCTest
 
 final class CoralTerminalTests: XCTestCase {
     func testProtocolVersion() {
-        XCTAssertEqual(TerminalKit.protocolVersion, 16)
+        XCTAssertEqual(TerminalKit.protocolVersion, 17)
     }
 
     func testAppBundleIdentifier() {

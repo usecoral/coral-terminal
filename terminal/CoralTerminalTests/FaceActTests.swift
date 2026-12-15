@@ -127,7 +127,7 @@ final class FaceActTests: XCTestCase {
             XCTAssertEqual(try Message(message.frame), message)
             XCTAssertEqual(try message.frame.type.sinceVersion, 16)
         }
-        XCTAssertEqual(TerminalKit.protocolVersion, 16)
+        XCTAssertEqual(TerminalKit.protocolVersion, 17)
         XCTAssertEqual(FaceExit.allCodes, [0, 1, 2, 3, 4, 5, 6])
     }
 

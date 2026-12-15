@@ -191,7 +191,7 @@ final class AgentTypingTests: XCTestCase {
         XCTAssertThrowsError(try Message(Frame(.agentType, zero + zero))) {
             XCTAssertEqual($0 as? ProtocolError, .malformed(.agentType, "32 bytes, expected at least 33"))
         }
-        XCTAssertThrowsError(try Message(Frame(.agentType, zero + zero + [7])))
+        XCTAssertThrowsError(try Message(Frame(.agentType, zero + zero + [8])))
         guard case .agentType(let empty) = try Message(Frame(.agentType, zero + zero + [1])) else {
             return XCTFail("an empty message is fine on the wire")
         }

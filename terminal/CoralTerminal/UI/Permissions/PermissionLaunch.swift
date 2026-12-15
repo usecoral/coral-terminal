@@ -47,7 +47,7 @@ struct PermissionLaunch: Equatable, Sendable {
                                                                            servers: servers)
             launch.liveGuard = true
         // agy takes no hook for one start (terminal/docs/antigravity.md): no guard; its secrets still go.
-        case .antigravity, .shell:
+        case .antigravity, .pi, .shell:
             return launch
         }
         launch.environment[agentVariable] = agentID
@@ -97,7 +97,7 @@ struct PermissionLaunch: Equatable, Sendable {
         case .openCode:
             arguments.append("--standalone")
             environment["OPENCODE_CONFIG_CONTENT"] = openCodeConfig(rules: rules, plugin: nil, servers: servers)
-        case .antigravity, .shell:
+        case .antigravity, .pi, .shell:
             break
         }
         return PermissionLaunch(arguments: arguments, environment: environment, liveGuard: false,
@@ -123,7 +123,7 @@ struct PermissionLaunch: Equatable, Sendable {
     static func flagsServer(_ server: String, kind: AgentKind, servers: Set<String>) -> Bool {
         switch kind {
         case .claudeCode, .openCode: return true
-        case .antigravity, .shell: return false
+        case .antigravity, .pi, .shell: return false
         case .codex, .copilot:
             return GuardNames.spellings(server, in: servers).contains {
                 servers.contains($0) && (kind == .copilot || codexFlags($0))
@@ -222,7 +222,7 @@ extension PermissionLaunch {
             }
             launch.environment["OPENCODE_CONFIG_CONTENT"] = String(decoding: data, as: UTF8.self)
         // agy's hooks are the shared entry in ~/.gemini/config/hooks.json, not a start flag.
-        case .antigravity, .shell:
+        case .antigravity, .pi, .shell:
             return self
         }
         // Coral's set holds the guard's hook: with an agent id, the guard holds from now on (Codex too, whose own

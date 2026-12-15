@@ -61,6 +61,10 @@ private struct ChangesToolbar: View {
                 .transition(.opacity)
             }
             Spacer(minLength: 8)
+            if state.undoTurn != nil, state.session.scope == .thisTurn, !set.files.isEmpty {
+                UndoTurnButton(state: state)
+                    .transition(.opacity)
+            }
             LayoutSwitch(state: state)
             MoreMenu(state: state, inWindow: inWindow, onPopOut: onPopOut)
             GlyphButton(glyph: "×", help: inWindow ? "Close" : "Close changes", action: onClose)
@@ -243,7 +247,7 @@ struct GlyphButton: View {
     }
 }
 
-private struct GlyphLabel: View {
+struct GlyphLabel: View {
     let glyph: String
 
     @State private var hovering = false

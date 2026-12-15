@@ -34,6 +34,9 @@ enum AgentGlyphs {
     /// by `AntigravityFill`, since its color is the gradient itself.
     static let antigravity = Glyph(path: Path(AntigravityLogo.path), box: AntigravityLogo.box)
 
+    /// pi: its own mark (pi.dev's favicon and press-kit badge, viewBox 560), one color with the theme like Codex's.
+    static let pi = Glyph(path: Path(SVGPath.parse(piData)), box: 560)
+
     static func glyph(_ kind: AgentKind) -> Glyph {
         switch kind {
         case .claudeCode: claude
@@ -41,6 +44,7 @@ enum AgentGlyphs {
         case .copilot: copilot
         case .openCode: openCode
         case .antigravity: antigravity
+        case .pi: pi
         case .shell: shell
         }
     }
@@ -58,6 +62,9 @@ enum AgentGlyphs {
         "M6.46854 9.0301C6.83097 9.0301 7.12479 9.32391 7.12479 9.68635V10.9988C7.12479 11.3613 6.83097 11.6551 6.46854 11.6551C6.1061 11.6551 5.81229 11.3613 5.81229 10.9988V9.68635C5.81229 9.32391 6.1061 9.0301 6.46854 9.0301Z",
         "M10.1873 9.68635C10.1873 9.32391 9.89347 9.0301 9.53104 9.0301C9.1686 9.0301 8.87479 9.32391 8.87479 9.68635V10.9988C8.87479 11.3613 9.1686 11.6551 9.53104 11.6551C9.89347 11.6551 10.1873 11.3613 10.1873 10.9988V9.68635Z",
     ]
+
+    /// pi (pi.dev's `favicon.svg`, viewBox 560): the blocky π, three filled shapes.
+    static let piData = "M420 280H280V140H0V0H420V280Z M560 560H420V280H560V560Z M140 560H0V140H140V280H280V420H140V560Z"
 
     /// OpenCode (`opencode.svg`, viewBox 16, even-odd).
     static let openCodeData = "M13 14H3V2H13V14ZM10.5 4.4H5.5V11.6H10.5V4.4Z"
@@ -132,7 +139,7 @@ struct ViewBoxFill: View {
 }
 
 /// The agent's icon without any status decoration (Figma "Agent marks · T2.7 · options", B): the maker's own
-/// icon in the maker's own color. Claude's is orange; Antigravity's is its gradient; Codex, Copilot and OpenCode
+/// icon in the maker's own color. Claude's is orange; Antigravity's is its gradient; Codex, Copilot, OpenCode and pi
 /// are black or white with the theme, the only colors their makers allow. No disc sits behind it.
 struct AgentGlyph: View {
     let kind: AgentKind

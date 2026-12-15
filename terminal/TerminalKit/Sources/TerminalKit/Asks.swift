@@ -114,13 +114,19 @@ public enum AgentHookState: UInt8, Sendable, Equatable {
     case working = 1, needsYou = 2, done = 3, idle = 4, gone = 5
 }
 
-/// Which agent sent the hooks. `antigravity` came with version 15: a host sends an older client `.other` in its place
+/// Which agent sent the hooks. `antigravity` came with version 15 and `pi` with 17: a host sends an older client `.other` in its place
 /// (`Message.forVersion`), since an older client closes the connection on a value it doesn't know.
 public enum HookAgent: UInt8, Sendable, Equatable {
-    case claudeCode = 1, codex = 2, openCode = 3, copilot = 4, other = 5, antigravity = 6
+    case claudeCode = 1, codex = 2, openCode = 3, copilot = 4, other = 5, antigravity = 6, pi = 7
 
     /// The version that brought this value.
-    public var sinceVersion: Int { self == .antigravity ? TerminalKit.antigravityVersion : 4 }
+    public var sinceVersion: Int {
+        switch self {
+        case .antigravity: TerminalKit.antigravityVersion
+        case .pi: TerminalKit.piVersion
+        default: 4
+        }
+    }
 
     /// This value, or `.other` for a client that greeted before it existed.
     public func forVersion(_ version: Int) -> HookAgent { version >= sinceVersion ? self : .other }

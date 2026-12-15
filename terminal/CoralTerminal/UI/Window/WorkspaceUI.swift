@@ -339,6 +339,10 @@ final class WorkspaceUI {
 
     /// Asks for a project's folder before an agent starts where there is none (the window's Add project panel).
     @ObservationIgnored var pickProjectForAgent: (() -> Void)?
+    /// Send now on a queued message (docs/42 item 3): typed into the agent while it works.
+    @ObservationIgnored var sendQueuedNow: ((TabItem, PromptQueue.Item) -> Void)?
+    /// A queued message's edit box closed: the queue goes on if the agent already stopped.
+    @ObservationIgnored var queueEdited: ((String) -> Void)?
 
     /// Text the next start card to show takes as its task, once (`takeComposerPreset`). Observed, so a card already
     /// showing takes it too.
@@ -809,6 +813,25 @@ final class WorkspaceUI {
         withAnimation(Motion.hover) { closeSheetFocus = all[next] }
     }
 
+    // MARK: A new worktree's ask: .env files, setup (docs/42 item 1)
+
+    enum EnvSheetChoice: Int, CaseIterable, Sendable {
+        case skip, copy
+    }
+
+    /// The ringed button while the sheet shows; Copy when it opens.
+    var envSheetFocus: EnvSheetChoice = .copy
+    /// A setup's Run it answers only once its card has been up a moment in the key window.
+    let worktreeArm = CardArm()
+    /// The ask the arm is up for: a card fading out never disarms the one that took its place.
+    var worktreeArmFor: UUID?
+
+    func moveEnvSheetFocus(_ step: Int) {
+        let all = EnvSheetChoice.allCases
+        let next = (envSheetFocus.rawValue + step + all.count) % all.count
+        withAnimation(Motion.hover) { envSheetFocus = all[next] }
+    }
+
     // MARK: Restore agents? (T4.2)
 
     /// The restore offer this window asks about after the Mac restarted, while it is asked.
@@ -983,6 +1006,8 @@ final class WorkspaceUI {
     /// The folder a real agent tab works in (its launch's); nil for a sample tab, a shell, or a tab not started from
     /// Coral Terminal. Set by the window controller.
     @ObservationIgnored var changesFolder: (TabItem) -> String? = { _ in nil }
+    /// Every tab in the window, for Undo turn's look at other agents in the same folder.
+    @ObservationIgnored var allTabs: () -> [TabItem] = { [] }
     /// Each real tab's agent name, for a state made when its read comes back.
     @ObservationIgnored private var changesAgents: [String: String] = [:]
     /// How each tab shows its changes: beside the chat, full width, or in their own window. Absent: hidden.
@@ -1046,6 +1071,7 @@ final class WorkspaceUI {
         } else if changed {
             let state = ChangesState(sets: read.sets, agentName: changesAgents[tabID] ?? "the agent", canUndo: false)
             attach(state, for: tabID)
+            state.undoTurn = { [weak self] in self?.undoTurn(tabID) }
             withAnimation(Motion.standard) {
                 changeStates[tabID] = state
                 changesRevision += 1
@@ -1065,6 +1091,95 @@ final class WorkspaceUI {
     func changesTurnStarted(_ tab: TabItem) {
         guard let folder = changesFolder(tab) else { return }
         changesFeed.snapshots.turnStarted(tab.id, folder: folder) { [weak self] in self?.refreshChanges(tab) }
+    }
+
+    // MARK: Undo turn (docs/42 item 2)
+
+    /// Why Undo turn can't run for `tab` now, in the toast's words; nil when it can. Not while its agent works (it
+    /// would write over the files being put back), nor while another agent works in the same repository (its files
+    /// are in the same trees).
+    func undoTurnBlocker(_ tab: TabItem) -> String? {
+        if tab.status == .working || tab.status == .needsYou { return "Wait for \(tab.agentName) to finish this turn" }
+        guard let start = changesFeed.snapshots.turn(tab.id) else { return "There's no turn to undo yet" }
+        let busy = allTabs().first { other in
+            other.id != tab.id && other.isAgent && (other.status == .working || other.status == .needsYou)
+                && (changesFolder(other).map { GitChanges.contains(start.root, $0) } ?? false)
+        }
+        return busy.map { "Wait for \($0.agentName): it's working in the same repo" }
+    }
+
+    /// Puts the tab's folder back to where This turn started (`TurnCheckpoints.restore`). A toast says how many files
+    /// went back, with Redo, and the next message tells the agent.
+    func undoTurn(_ tabID: String) {
+        guard let tab = allTabs().first(where: { $0.id == tabID }), let state = changeStates[tabID], !state.undoingTurn,
+              let folder = changesFolder(tab) else { return }
+        if let why = undoTurnBlocker(tab) {
+            showToast(Toast(text: why, changesTab: tabID))
+            return
+        }
+        withAnimation(Motion.standard) { state.undoingTurn = true }
+        Task { @MainActor [weak self] in
+            // This turn's own start, never the one before: a save still running is waited for, and one that failed
+            // left none (`ChangesSnapshots.turnStarted`).
+            await self?.changesFeed.snapshots.settled(tabID)
+            guard let self, let start = self.changesFeed.snapshots.turn(tabID) else {
+                withAnimation(Motion.standard) { state.undoingTurn = false }
+                return
+            }
+            let done = await TurnCheckpoints.restore(folder: folder, to: start.tree, tab: tabID, since: start.at)
+            withAnimation(Motion.standard) { state.undoingTurn = false }
+            self.refreshChanges(tab)
+            guard let done else {
+                self.showToast(Toast(text: "Coral couldn't undo the turn: git couldn't read the folder", changesTab: tabID))
+                return
+            }
+            guard done.count > 0 else {
+                self.showToast(Toast(text: "Nothing to undo: the files are as the turn found them", changesTab: tabID))
+                return
+            }
+            let note = state.addNote(Self.undoTurnNote(done))
+            let undoneAt = Date()
+            self.showToast(Toast(text: Self.undoTurnToast(done), action: "Redo", changesTab: tabID)) { [weak self] in
+                self?.redoTurn(tabID, folder: folder, back: done.before, since: undoneAt, note: note)
+            }
+        }
+    }
+
+    /// Redo after Undo turn: the files come back as they were just before it, and its note leaves the message box.
+    private func redoTurn(_ tabID: String, folder: String, back tree: String, since: Date, note: UUID) {
+        guard let tab = allTabs().first(where: { $0.id == tabID }), let state = changeStates[tabID], !state.undoingTurn
+        else { return }
+        if let why = undoTurnBlocker(tab) {
+            showToast(Toast(text: why, changesTab: tabID))
+            return
+        }
+        withAnimation(Motion.standard) { state.undoingTurn = true }
+        Task { @MainActor [weak self] in
+            let done = await TurnCheckpoints.restore(folder: folder, to: tree, tab: tabID, since: since.addingTimeInterval(-5))
+            guard let self else { return }
+            withAnimation(Motion.standard) { state.undoingTurn = false }
+            self.refreshChanges(tab)
+            guard done != nil else {
+                // The files are still undone: the note stays for the agent.
+                self.showToast(Toast(text: "Coral couldn't redo: git couldn't read the folder", changesTab: tabID))
+                return
+            }
+            state.removeNote(note)
+        }
+    }
+
+    /// "Undid the turn: 12 files put back" (and "2 left as they were" when some stayed).
+    nonisolated static func undoTurnToast(_ done: TurnCheckpoints.Restore) -> String {
+        let n = done.count
+        var text = "Undid the turn: \(n) \(n == 1 ? "file" : "files") put back"
+        if !done.left.isEmpty { text += ", \(done.left.count) left as \(done.left.count == 1 ? "it was" : "they were")" }
+        return text
+    }
+
+    /// What the agent reads with the next message.
+    nonisolated static func undoTurnNote(_ done: TurnCheckpoints.Restore) -> String {
+        done.count == 1 ? "I undid your last turn: the file you changed is back to how it was before it."
+            : "I undid your last turn: the \(done.count) files you changed are back to how they were before it."
     }
 
     /// The open tab's changes follow its folder while it shows (the window's task for the selected tab).

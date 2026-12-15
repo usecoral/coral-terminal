@@ -366,6 +366,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             guard let launch = model?.launches[tab.id], !launch.isSample else { return nil }
             return launch.workingFolder
         }
+        ui.allTabs = { [weak model] in model?.tabs ?? [] }
         ui.chats.liveTab = { [weak self, weak model] tab in
             guard let launch = model?.launches[tab], ChatLive.allows(launch, linked: self?.chatLinked(tab) ?? false)
             else { return nil }
@@ -396,7 +397,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             // ended long ago isn't "done" now, and Needs you stays until its card goes.
             if ended, status == .working {
                 actions.setStatus(.done, of: tab)
-                // A mod's send held for this agent goes at its stop (I3).
+                // The person's held message, then a mod's send held for this agent, go at its stop (I3).
+                self?.promptsHeard(.done, after: .working, tab: tab)
                 self?.ui.chats.sends.agentState(.done, of: tab)
             }
             if !ended, status == .done || status == .idle {
@@ -501,8 +503,25 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             ui?.forgetChanges(tab)
             starter?.handoffs?.tabClosed(tab)
             ui?.chats.sends.tabClosed(tab)
+            ui?.chats.prompts.clear(tab)
         }
         ui.sendMessage = { [weak self] tab in self?.sendMessage(tab) }
+        ui.sendQueuedNow = { [weak self] tab, item in
+            guard let self else { return }
+            // Never into an open ask: the words would answer it.
+            if self.model.tabs.first(where: { $0.id == tab.id })?.status == .needsYou {
+                self.actions.showToast(Toast(text: "\(tab.agentName) is asking you something. Answer it first."))
+                return
+            }
+            guard self.ui.chats.prompts.take(item.id, tab: tab.id) != nil else { return }
+            self.sendMessage(tab, queued: item)
+        }
+        ui.queueEdited = { [weak self] tab in
+            // The queue waited for the edit: an agent that stopped meanwhile gets the next one now.
+            guard let self, let status = self.model.tabs.first(where: { $0.id == tab })?.status,
+                  status == .idle || status == .done, !self.ui.chats.sends.personBusy(tab) else { return }
+            self.sendNextQueued(tab)
+        }
         ui.claudeSession = { [weak self] tab in self?.claudeSession(of: tab) }
         ui.sqlActions = { [weak self] tab in self?.sqlActions(for: tab) }
         ui.draftAgent = { [weak self] text, tab in self?.draftForAgent(text, tab: tab) }
@@ -582,6 +601,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             self?.showAddProject(message: "Agents start in a project. Pick its folder.")
         }
         starter.pickProjectForAgent = pickProject
+        starter.showActionToast = { [weak ui] toast, action in ui?.showToast(toast, action: action) }
         ui.pickProjectForAgent = pickProject
         // Hand off (T5.14): the note request goes in as Chat's messages do; Start opens the new tab through the starter.
         let handoffs = TerminalHandoffs(actions: actions, seams: .init(
@@ -932,6 +952,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         ui.galleryAsk?.inKeyWindow = true
         ui.herdrAsk?.inKeyWindow = true
         ui.layoutArm.inKeyWindow = true
+        ui.worktreeArm.inKeyWindow = true
         ModConsent.shared.windowBecameKey(ObjectIdentifier(ui))
         ModActionAsks.shared.windowBecameKey(AnyHashable(ObjectIdentifier(ui)))
         AgentStartAsks.shared.windowBecameKey(AnyHashable(ObjectIdentifier(ui)))
@@ -973,6 +994,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         ui.galleryAsk?.inKeyWindow = false
         ui.herdrAsk?.inKeyWindow = false
         ui.layoutArm.inKeyWindow = false
+        ui.worktreeArm.inKeyWindow = false
         ModConsent.shared.windowResignedKey(ObjectIdentifier(ui))
         ModActionAsks.shared.windowResignedKey(AnyHashable(ObjectIdentifier(ui)))
         AgentStartAsks.shared.windowResignedKey(AnyHashable(ObjectIdentifier(ui)))
@@ -1098,7 +1120,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
 
     /// The sheets and cards of the trust layer, which show over the first run and keep their keys there.
     var trustSheetIsUp: Bool {
-        window.attachedSheet != nil || starter.closing != nil || ui.hooksAsk != nil || ui.layoutAsk != nil
+        window.attachedSheet != nil || starter.closing != nil || starter.worktreeAsk != nil || ui.hooksAsk != nil || ui.layoutAsk != nil
             || ui.restoreAgents != nil || ui.cloneAsk != nil || ui.feedbackAsk != nil || ui.crashAsk != nil || ui.shareAsk != nil || ui.galleryAsk != nil
             || ui.herdrAsk != nil || ModConsent.shared.asking(in: ObjectIdentifier(ui)) != nil
     }
@@ -1630,6 +1652,30 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             case 124: ui.moveCloseSheetFocus(1)
             default:
                 if mods.contains(.command), key != "w" { return false }
+            }
+            return true
+        }
+
+        // A new worktree's ask (docs/42 item 1) holds them the same way: Esc is no. A setup's yes runs a command, so
+        // it answers only once the card is armed (`CardArm`); a press before that starts the wait over.
+        if let ask = starter.worktreeAsk {
+            switch keyCode {
+            case 53: starter.answerWorktreeAsk(ask.id, yes: false)
+            // Space never runs a setup: a person typing elsewhere could press it before reading the command.
+            case 49 where ask.isSetup: ui.worktreeArm.rearm()
+            case 36, 76, 49:
+                if ui.envSheetFocus == .copy, ask.isSetup, !ui.worktreeArm.canPress {
+                    ui.worktreeArm.rearm()
+                } else {
+                    starter.answerWorktreeAsk(ask.id, yes: ui.envSheetFocus == .copy)
+                }
+            case 48, 123, 124:
+                ui.moveEnvSheetFocus(keyCode == 123 || (keyCode == 48 && mods.contains(.shift)) ? -1 : 1)
+                if ask.isSetup { ui.worktreeArm.rearm() }
+            default:
+                if mods.contains(.command), key != "w" { return false }
+                // Any other key starts the wait over, as on the consent card.
+                if ask.isSetup { ui.worktreeArm.rearm() }
             }
             return true
         }
@@ -2843,8 +2889,11 @@ extension WorkspaceWindowController: AgentLinkListener {
                 ui.chats.sends.agentGone(tab)
             } else {
                 starter.handoffs?.agentState(AgentStatus(e.state), of: tab)
+                // The person's held message goes first: its send marks the person busy before a mod's pump looks.
+                promptsHeard(AgentStatus(e.state), after: before, tab: tab)
                 ui.chats.sends.agentState(AgentStatus(e.state), of: tab)
             }
+            if e.state == .gone { promptsHeard(nil, after: before, tab: tab) }
             // A turn that starts sends the images pasted before it (T5.7).
             imagesHeard(AgentStatus(e.state), after: before, tab: tab)
             // A turn that starts saves where This turn starts; any other state reads the changes again (R.3).
@@ -2923,22 +2972,66 @@ extension WorkspaceWindowController {
     /// process. Claude Code first needs its prompt box drawn (`ChatLive.claudeReady`); Codex keeps what comes early.
     /// Images in the box (T5.7) go in first, as one paste of their paths, and the text once the agent shows them
     /// (`MessageSend`). A message sent while an earlier one is still going in waits behind it (`SendLine`).
-    func sendMessage(_ tab: TabItem) {
-        let text = ui.chats.drafts[tab.id] ?? ""
-        let images = ui.chats.draftImages.images(for: tab.id, in: ui.images)
+    ///
+    /// While the agent works, a message from the box with no images waits in Coral's queue (`PromptQueue`, docs/42
+    /// item 3) and goes at its next stop. `queued`: one of those, going now; it never waits again.
+    func sendMessage(_ tab: TabItem, queued: PromptQueue.Item? = nil) {
+        let fromBox = queued == nil
+        // Line comments and notes from the changes view go first, then the person's own words.
+        let changes = ui.changes(for: tab)
+        // Undo turn is writing the files: a new turn now would work on them as they change.
+        if changes?.undoingTurn == true {
+            actions.showToast(Toast(text: "Wait a moment: Coral is undoing the turn. Your message is still \(fromBox ? "here" : "queued")."))
+            if let queued { ui.chats.prompts.putBack(queued, tab: tab.id) }
+            return
+        }
+        let typed = queued?.text ?? ui.chats.drafts[tab.id] ?? ""
+        let notes = fromBox ? changes?.messageNotes ?? "" : ""
+        let text = notes.isEmpty ? typed : typed.isEmpty ? notes : notes + "\n\n" + typed
+        let images = fromBox ? ui.chats.draftImages.images(for: tab.id, in: ui.images) : []
         guard MessageSend.Message(text: text, images: images).hasText || !images.isEmpty else { return }
         guard let launch = model.launches[tab.id], ChatLive.allows(launch, linked: chatLinked(tab.id)),
               let agent = ChatLive.hookAgent(launch.kind), let session = store.session(of: tab.id),
               let link = AgentLink.forSession(session) else {
-            actions.showToast(Toast(text: "Couldn't reach \(tab.agentName). Your message is still here."))
+            if let queued { ui.chats.prompts.putBack(queued, tab: tab.id) }
+            actions.showToast(Toast(text: "Couldn't reach \(tab.agentName). Your message is still \(fromBox ? "here" : "queued")."))
             return
         }
+        let status = model.tabs.first(where: { $0.id == tab.id })?.status
+        if fromBox, status == .working {
+            // Held messages go in order: one with an image can't wait in the queue, so it can't jump it either.
+            guard images.isEmpty else {
+                if !ui.chats.prompts.items(for: tab.id).isEmpty {
+                    actions.showToast(Toast(text: "An image can't wait in the queue. Send it when \(tab.agentName) stops."))
+                    return
+                }
+                return sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
+                               changes: changes, fromBox: fromBox)
+            }
+            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id)
+            ui.clearComposer(tab.id)
+            changes?.clearMessageNotes()
+            ui.announce("Queued. It goes when \(tab.agentName) stops.")
+            return
+        }
+        sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
+                changes: changes, fromBox: fromBox)
+    }
+
+    /// Which agent run a queued message is for: the launch's start (a start again makes a new one).
+    static func queueAgent(_ launch: TabLaunch) -> String { launch.scriptID ?? launch.sessionID ?? "" }
+
+    private func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
+                         session: UUID, link: AgentLink, changes: ChangesState?, fromBox: Bool) {
         // File chips (T5.13) in the form this agent takes them.
         let folder = launch.workingFolder ?? model.projects.first { $0.id == tab.projectID }?.folder
         let message = MessageSend.Message(text: ComposerFileChips.forAgent(text, kind: launch.kind, folder: folder),
                                           images: images)
-        ui.clearComposer(tab.id)
-        _ = ui.chats.draftImages.take(tab.id, store: ui.images)
+        if fromBox {
+            ui.clearComposer(tab.id)
+            changes?.clearMessageNotes()
+            _ = ui.chats.draftImages.take(tab.id, store: ui.images)
+        }
         // The person's own message goes before anything a mod holds for this agent (I3).
         ui.chats.sends.personSending(tab.id)
         sends.add(message, tab: tab.id) { [weak self] message in
@@ -2969,6 +3062,41 @@ extension WorkspaceWindowController {
             if outcome != .sent { self?.ui.chats.sends.personSendEnded(tab.id, sent: false, at: Date()) }
             self?.sendEnded(tab, message, outcome, behind: behind)
         }
+    }
+
+    /// The person's queue (docs/42 item 3): a turn that ended sends the next message held for the tab, one a turn,
+    /// before anything a mod holds. The agent gone (`status` nil): what it held goes. Never at an ask: an answer
+    /// typed there would be the wrong one.
+    func promptsHeard(_ status: AgentStatus?, after before: AgentStatus?, tab: String) {
+        guard let status else {
+            returnQueued(tab, why: "quit")
+            return
+        }
+        // A stop after a turn, or after an ask it ended on.
+        guard status == .idle || status == .done, before == .working || before == .needsYou else { return }
+        sendNextQueued(tab)
+    }
+
+    /// The next held message, if the tab's agent is the one it was queued for; otherwise every held message goes
+    /// back to the box.
+    func sendNextQueued(_ tab: String) {
+        guard let item = model.tabs.first(where: { $0.id == tab }), let launch = model.launches[tab],
+              let next = ui.chats.prompts.popFirst(tab) else { return }
+        guard next.agent == Self.queueAgent(launch) else {
+            ui.chats.prompts.putBack(next, tab: tab)
+            returnQueued(tab, why: "started again")
+            return
+        }
+        ui.announce("Sending your queued message")
+        sendMessage(item, queued: next)
+    }
+
+    /// What the tab held goes back into its message box, before anything typed there since, and a toast says why.
+    private func returnQueued(_ tab: String, why: String) {
+        let held = ui.chats.prompts.takeAll(tab)
+        guard !held.isEmpty, let item = model.tabs.first(where: { $0.id == tab }) else { return }
+        ui.restoreComposer(tab, text: held.map(\.text).joined(separator: "\n\n"))
+        actions.showToast(Toast(text: "\(item.agentName) \(why). Your queued messages are back in the box."))
     }
 
     /// Hand off's keys on the open tab (T5.14). Never while typing or in the terminal, where ⇧H is a capital H.
@@ -3191,6 +3319,7 @@ extension WorkspaceWindowController {
         case .openCode: .openCode
         case .copilot: .copilot
         case .antigravity: .antigravity
+        case .pi: .pi
         case .claudeCode: .claudeCode
         case .codex: .codex
         case .shell: nil
@@ -4044,7 +4173,7 @@ extension WorkspaceWindowController: NSMenuItemValidation {
 
     /// Not while a sheet is up: the window's, the close worktree sheet, or one on Connections (as for ⌘T).
     var canOpenTerminal: Bool {
-        window.attachedSheet == nil && starter.closing == nil && ui.hooksAsk == nil && ui.layoutAsk == nil
+        window.attachedSheet == nil && starter.closing == nil && starter.worktreeAsk == nil && ui.hooksAsk == nil && ui.layoutAsk == nil
             && ui.restoreAgents == nil && ui.cloneAsk == nil && ui.feedbackAsk == nil && ui.shareAsk == nil && ui.galleryAsk == nil && ui.herdrAsk == nil
             && ModConsent.shared.asking(in: ObjectIdentifier(ui)) == nil
             && ModActionAsks.shared.asking(in: AnyHashable(ObjectIdentifier(ui))) == nil

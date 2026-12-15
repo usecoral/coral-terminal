@@ -27,7 +27,7 @@ final class AgentForegroundTests: XCTestCase {
         }
         XCTAssertNil(AgentForegroundEvent(session: session, agent: nil, folder: "/tmp").folder, "no agent, no folder")
         XCTAssertEqual(FrameType.agentForeground.sinceVersion, 8)
-        XCTAssertEqual(TerminalKit.protocolVersion, 16)
+        XCTAssertEqual(TerminalKit.protocolVersion, 17)
     }
 
     func testAnUnknownAgentIsRejected() {
@@ -133,6 +133,75 @@ final class AgentForegroundTests: XCTestCase {
             }
         }
         XCTAssertEqual(seen, [.working, .done], "the report naming codex was dropped")
+    }
+
+    /// "pi" is a common name (cln installs one that prints π): a program named pi that isn't pi.dev's agent (a copy of
+    /// `/bin/cat`) leaves the tab a Terminal.
+    func testAProgramNamedPiIsntThePiAgent() throws {
+        try startHost()
+        let fake = dir + "/pi"
+        try FileManager.default.copyItem(atPath: "/bin/cat", toPath: fake)
+        let sign = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["-f", "-s", "-", fake])
+        sign.waitUntilExit()
+        XCTAssertEqual(sign.terminationStatus, 0)
+        let session = UUID()
+        let window = try create(session, ["/bin/sh"])
+        let app = try subscribe(version: TerminalKit.piVersion)
+        try window.send(.input(Array("\(fake)\n".utf8)))
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            if case .agentForeground(let e)? = try? app.receive(timeout: 0.2), e.session == session, e.agent != nil {
+                XCTFail("a program named pi became \(String(describing: e.agent))")
+            }
+        }
+        try window.send(.input([4]))
+    }
+
+    /// The real pi (pi.dev), when this Mac has it: no hooks, so its own OSC 7501 reports (pi 1.10) are all Coral
+    /// hears. Its tab becomes a pi tab, a dialog (a scratch extension's yes/no at session start, what pi reports as
+    /// blocked) makes it need you, and Esc ends that. A scratch HOME, no session file, no other extensions and no
+    /// network, so nothing of the person's pi is read or written.
+    func testARealPiReportsItsState() throws {
+        guard let pi = ["/opt/homebrew/bin/pi", "/usr/local/bin/pi"].first(where: FileManager.default.isExecutableFile)
+        else { throw XCTSkip("pi isn't installed") }
+        try startHost()
+        let ask = dir + "/ask.js"
+        try """
+            export default function (pi) {
+              pi.on("session_start", async (_event, ctx) => { if (ctx.hasUI) await ctx.ui.confirm("Coral test", "Go on?"); });
+            }
+            """.write(toFile: ask, atomically: true, encoding: .utf8)
+        let session = UUID()
+        let window = try create(session, ["/bin/sh"])
+        let app = try subscribe(version: TerminalKit.piVersion)
+        let bin = (pi as NSString).deletingLastPathComponent
+        try window.send(.input(Array("PATH=\(bin):/usr/bin:/bin \(pi) --no-session --offline --no-extensions -e \(ask)\n".utf8)))
+        var agents: [HookAgent?] = [], states: [AgentHookState] = [], screen: [UInt8] = []
+        // A receive that times out throws: here that only means nothing came yet.
+        func listen(until done: () -> Bool, timeout: TimeInterval) throws {
+            let deadline = Date().addingTimeInterval(timeout)
+            while !done(), Date() < deadline {
+                while let message = try? window.receive(timeout: 0.05) {
+                    if case .output(let bytes) = message { screen += bytes }
+                }
+                guard let message = try? app.receive(timeout: 0.2) else { continue }
+                switch message {
+                case .agentForeground(let e) where e.session == session: agents.append(e.agent)
+                case .agentState(let e) where e.session == session:
+                    XCTAssertEqual(e.agent, .pi)
+                    states.append(e.state)
+                default: break
+                }
+            }
+        }
+        try listen(until: { agents.contains(.pi) && states.last == .needsYou }, timeout: 25)
+        XCTAssertTrue(agents.contains(.pi), "pi runs in front: \(agents); screen: \(String(decoding: screen.suffix(600), as: UTF8.self))")
+        XCTAssertEqual(states.last, .needsYou, "the dialog waits on the person: \(states)")
+        // Esc cancels the dialog: pi no longer waits on the person.
+        try window.send(.input([0x1b]))
+        try listen(until: { states.last != .needsYou }, timeout: 15)
+        XCTAssertEqual(states.last, .idle, "\(states)")
+        print("pi states: \(states)")
     }
 
     // MARK: Harness

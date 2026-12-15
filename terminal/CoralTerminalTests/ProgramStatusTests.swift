@@ -72,6 +72,17 @@ final class ProgramStatusTests: XCTestCase {
         XCTAssertEqual(states.entries[tab]?.reports, true)
     }
 
+    /// pi has no hooks: its own reports (pi 1.10's `ProgramStatusReporter`, `app=pi`) are its whole state.
+    func testPiSpeaksForItsTabByReports() {
+        XCTAssertEqual(AgentStates.reportApps["pi"], .pi)
+        XCTAssertEqual(scan("\u{1b}]7501;state=working:app=pi\u{07}"), [.report(.init(state: .working, app: "pi"))])
+        XCTAssertEqual(report(.idle, agent: .pi), .idle, "pi says idle as it starts")
+        XCTAssertEqual(report(.working, agent: .pi), .working)
+        XCTAssertEqual(report(.blocked, agent: .pi), .needsYou, "an extension's dialog waits on the person")
+        XCTAssertEqual(report(.working, agent: .pi), .working)
+        XCTAssertEqual(report(.done, agent: .pi), .done)
+    }
+
     /// Codex says idle as it starts the next turn: a finished turn stays done until working says so.
     func testIdleAfterDoneKeepsDone() {
         report(.working)

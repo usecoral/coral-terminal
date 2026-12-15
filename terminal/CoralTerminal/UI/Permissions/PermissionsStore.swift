@@ -225,6 +225,10 @@ final class PermissionsStore {
         let agent = entry?.agents[id]
         guard let kind = agent.flatMap({ AgentKind(rawValue: $0.kind) }) ?? fallback else { return .live(.strong) }
         if kind == .shell { return .none }
+        // pi takes no guard and no flags; only its secrets go (`PermissionLaunch`), so no other switch holds for it.
+        if kind == .pi {
+            if case .secret = target {} else { return .none }
+        }
         let strength = PermissionStrength.of(target, kind: kind)
         let now = effectiveRules(.agent(id), project: project).allows(target)
         guard let agent, let startRules = agent.startRules else { return now ? .live(strength) : .nextStart }

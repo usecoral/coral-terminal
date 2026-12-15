@@ -75,7 +75,7 @@ final class AgentCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.installed.map(\.kind), [.claudeCode, .codex, .copilot])
         XCTAssertEqual(catalog.installed(.claudeCode)?.version, "2.1.311")
         XCTAssertNil(catalog.installed(.openCode))
-        XCTAssertEqual(catalog.missing, [.openCode, .antigravity])
+        XCTAssertEqual(catalog.missing, [.openCode, .antigravity, .pi])
         XCTAssertEqual(catalog.models, [.claudeCode: list(.claudeCode, ["opus"])])
     }
 
@@ -95,7 +95,7 @@ final class AgentCatalogTests: XCTestCase {
         catalog.refresh(force: true)
         await waitUntil { catalog.installed.count == 2 }
         XCTAssertEqual(fake.finds, 2)
-        XCTAssertEqual(catalog.missing, [.openCode, .copilot, .antigravity])
+        XCTAssertEqual(catalog.missing, [.openCode, .copilot, .antigravity, .pi])
         await catalog.refreshNow()
         XCTAssertEqual(fake.finds, 3)
     }
@@ -115,7 +115,7 @@ final class AgentCatalogTests: XCTestCase {
         fake.agents = [agent(.codex)]
         await catalog.refreshNow()
         XCTAssertNil(catalog.models[.claudeCode])
-        XCTAssertEqual(catalog.missing, [.claudeCode, .openCode, .copilot, .antigravity])
+        XCTAssertEqual(catalog.missing, [.claudeCode, .openCode, .copilot, .antigravity, .pi])
     }
 
     func testNewerRefreshWins() async {
@@ -140,7 +140,7 @@ final class AgentCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.installed.map(\.kind), [.claudeCode, .codex, .openCode])
         XCTAssertEqual(catalog.installed.map(\.version), ["2.1.311", "0.162.0", "1.2.4"])
         XCTAssertEqual(catalog.installed(.claudeCode)?.executable.path, "/Users/x/.local/bin/claude")
-        XCTAssertEqual(catalog.missing, [.copilot, .antigravity])
+        XCTAssertEqual(catalog.missing, [.copilot, .antigravity, .pi])
         XCTAssertEqual(catalog.models[.claudeCode]?.defaultName, "Opus")
         XCTAssertEqual(catalog.models[.claudeCode]?.options.map(\.id), ["opus", "sonnet", "haiku"])
         XCTAssertEqual(catalog.models[.codex]?.options.count, 2)
