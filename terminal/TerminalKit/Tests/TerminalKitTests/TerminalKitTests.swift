@@ -1111,7 +1111,7 @@ final class PiVersionTests: XCTestCase {
         XCTAssertEqual(FaceAgent(processName: "/opt/homebrew/bin/pi"), .pi)
         XCTAssertEqual(FaceAgent(processName: "pip"), .shell)
         XCTAssertEqual(FaceAgent(name: "pi"), .pi)
-        XCTAssertFalse(FaceActParse.kinds.contains("pi"), "no guard reaches pi, so agents don't start it")
+        XCTAssertTrue(FaceActParse.kinds.contains("pi"))
     }
 }
 

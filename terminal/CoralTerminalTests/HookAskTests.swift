@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
+@testable import CoralTerminal
 
 /// Held hooks as asks (T0.12 step 2b): the real coral-hook from the app under test, a Debug coral-pty-host serving the
 /// hook socket in a short scratch HOME's `run` folder (every host does, T0.14), and app clients answering through the
@@ -75,6 +76,23 @@ final class HookAskTests: XCTestCase {
         let (status, output) = try hook.finish()
         XCTAssertEqual(status, 0)
         XCTAssertEqual(output, String(decoding: winner, as: UTF8.self) + "\n")
+    }
+
+    /// pi's ask (Coral Terminal's pi extension runs `coral-hook --agent pi`) is held like Claude Code's, and coral-hook
+    /// prints the card's answer, which the extension reads.
+    func testPisAskIsHeldAndTheHookPrintsTheAnswer() throws {
+        let client = try Client(open())
+        try client.sync(after: 0)
+        let hook = try startHook("P1-pi-PermissionRequest.json")
+        let event = try client.waitForAnyOpen()
+        XCTAssertEqual(FaceAskSummary.from(payload: event.payload)?.subject, "git push --dry-run origin main")
+        let deny = Array(#"{"hookSpecificOutput":{"decision":{"behavior":"deny"},"hookEventName":"PermissionRequest"}}"#.utf8)
+        let answer = HeldAskAnswer(answerID: UUID(), askID: event.id, reply: deny)
+        try client.connection.send(.askAnswer(answer))
+        XCTAssertEqual(try client.waitForResult(answer.answerID), .won)
+        let (status, output) = try hook.finish()
+        XCTAssertEqual(status, 0)
+        XCTAssertEqual(output, String(decoding: deny, as: UTF8.self) + "\n")
     }
 
     /// The agent's own screen answered first: Claude Code ends the hook, and the host sees it gone within its probe
@@ -688,6 +706,84 @@ final class HookAskTests: XCTestCase {
             out += buffer[0..<n].filter { $0 != 0 }
         }
         return out
+    }
+
+    /// The real pi (when this Mac has pi and node) with Coral's extension, its guard and the real coral-hook, under a
+    /// host that keeps only its own sessions' hooks (as the app runs it: "ForeignAgent" in the name turns off the test
+    /// switch). pi answers from a local test model, so no account is used. pi's session report gives the tab pi's own
+    /// session id (Chat follows it, even for a pi typed in a tab); its state still comes from its own reports; and a
+    /// risky call's ask reaches the host as this tab's card. (Before coral-hook sent pi's terminal, the host dropped
+    /// every pi hook.)
+    func testARealPiReportsItsSessionAndAsksNoForeignAgent() throws {
+        let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].first(where: FileManager.default.isExecutableFile)
+        guard let pi = ["/opt/homebrew/bin/pi", "/usr/local/bin/pi"].first(where: FileManager.default.isExecutableFile),
+              let node else { throw XCTSkip("pi or node isn't installed") }
+        let port = Int.random(in: 41_000..<49_000)
+        try #"""
+            import { createServer } from "node:http"
+            const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "test", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+            createServer((req, res) => {
+              let body = ""; req.on("data", (d) => (body += d)); req.on("end", () => {
+                let msgs = []; try { msgs = JSON.parse(body).messages ?? [] } catch {}
+                const last = msgs[msgs.length - 1]
+                res.writeHead(200, { "Content-Type": "text/event-stream" })
+                if (last?.role === "user" && JSON.stringify(last.content).includes("push")) {
+                  res.write(chunk({ role: "assistant", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "git push --dry-run" }) } }] }))
+                  res.write(chunk({}, "tool_calls")); res.end("data: [DONE]\n\n"); return
+                }
+                res.write(chunk({ role: "assistant", content: "Hi there." })); res.write(chunk({}, "stop")); res.end("data: [DONE]\n\n")
+              })
+            }).listen(Number(process.argv[2]), "127.0.0.1")
+            """#.write(toFile: home + "/model.mjs", atomically: true, encoding: .utf8)
+        let model = Process()
+        model.executableURL = URL(fileURLWithPath: node)
+        model.arguments = [home + "/model.mjs", String(port)]
+        model.standardOutput = FileHandle.nullDevice
+        model.standardError = FileHandle.nullDevice
+        try model.run()
+        defer { model.terminate() }
+        try AgentHooks.piExtensionTemplate.replacingOccurrences(of: AgentHooks.piHookPlaceholder, with: GuardQuote.json(Self.hook))
+            .write(toFile: home + "/coral.js", atomically: true, encoding: .utf8)
+        try AgentGuard.piGuard(guardFolder: home + "/g").write(toFile: home + "/guard.js", atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(atPath: home + "/.pi", withIntermediateDirectories: true)
+        try #"{"providers":{"test":{"baseUrl":"http://127.0.0.1:\#(port)/v1","api":"openai-completions","apiKey":"x","models":[{"id":"test"}]}}}"#
+            .write(toFile: home + "/.pi/models.json", atomically: true, encoding: .utf8)
+        let session = UUID()
+        let window = try HostConnection.open(path: socketPath, expectedListener: Self.host)
+        try window.send(.open(OpenRequest(session: session, create: .init(
+            cwd: home, cols: 100, rows: 30, termProgramVersion: "0.1.0", argv: ["/bin/sh"],
+            env: ["HOME": home, "PS1": "$ ", "ENV": ""]))))
+        _ = try window.receive(timeout: 5)
+        let app = try open(version: TerminalKit.piVersion)
+        try app.send(.askSync(lastSeq: 0))
+        let bin = (pi as NSString).deletingLastPathComponent + ":" + (node as NSString).deletingLastPathComponent
+        try window.send(.input(Array(("PATH=\(bin):/usr/bin:/bin PI_CODING_AGENT_DIR=\(home)/.pi \(pi) --no-extensions "
+            + "--no-skills --no-context-files --offline --model test/test -e \(home)/coral.js -e \(home)/guard.js\n").utf8)))
+        var states: [AgentHookState] = [], ids: [String] = [], asked: HeldAskEvent?
+        func listen(until done: () -> Bool, timeout: TimeInterval) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while !done(), Date() < deadline {
+                while (try? window.receive(timeout: 0.05)) != nil {}
+                switch try? app.receive(timeout: 0.2) {
+                case .agentState(let e)? where e.session == session: states.append(e.state)
+                case .agentSession(let e)? where e.session == session: ids.append(e.id)
+                case .askOpen(let e)?: asked = e
+                default: break
+                }
+            }
+        }
+        listen(until: { !ids.isEmpty && states.last == .idle }, timeout: 25)
+        XCTAssertEqual(ids.count, 1, "pi's session report")
+        let files = (try? FileManager.default.subpathsOfDirectory(atPath: home + "/.pi/sessions")) ?? []
+        try app.send(.agentType(AgentTypeRequest(requestID: UUID(), session: session, agent: .pi, text: "hi")))
+        listen(until: { states.last == .done }, timeout: 25)
+        XCTAssertEqual(states, [.idle, .working, .done], "its state from its own reports")
+        let written = (try? FileManager.default.subpathsOfDirectory(atPath: home + "/.pi/sessions")) ?? files
+        XCTAssertTrue(written.contains { $0.hasSuffix("_\(ids.first ?? "-").jsonl") }, "the id names pi's session file")
+        try app.send(.agentType(AgentTypeRequest(requestID: UUID(), session: session, agent: .pi, text: "please push")))
+        listen(until: { asked != nil }, timeout: 20)
+        XCTAssertEqual(asked?.session, session, "the risky call's ask is this tab's card")
+        try window.send(.input([3, 3]))
     }
 
     /// The host session an agent outside every session's terminal maps to under `--test-hook-any-session`.

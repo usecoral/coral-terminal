@@ -199,7 +199,14 @@ enum GuardNames {
     /// The tool name `kind` gives an action: "mcp__s__a" (Claude Code, Codex), "s_a" (OpenCode), "s-a"
     /// (Copilot). Nil for a shell.
     static func toolName(kind: AgentKind, server: String, action: String) -> String? {
-        toolPrefix(kind: kind, server: server).map { $0 + normalized(action) }
+        let action = kind == .pi ? piName(action) : normalized(action)
+        return toolPrefix(kind: kind, server: server).map { $0 + action }
+    }
+
+    /// pi's MCP names (pi-mcp `createMcpToolName`): "-" becomes "_" too, so "dev-radius" is "dev_radius". pi's guard
+    /// compares the same way, and also matches a name pi cut at 64.
+    static func piName(_ name: String) -> String {
+        normalized(name).replacingOccurrences(of: "-", with: "_")
     }
 
     /// What every tool name of a server starts with for `kind`. Nil for a shell.
@@ -210,7 +217,7 @@ enum GuardNames {
         case .openCode: return "\(server)_"
         case .copilot: return "\(server)-"
         case .antigravity: return "mcp_\(server)_"
-        case .pi: return "mcp__\(server)__"
+        case .pi: return "mcp__\(piName(server))__"
         case .shell: return nil
         }
     }

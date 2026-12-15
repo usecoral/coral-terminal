@@ -155,7 +155,7 @@ final class ServersPieceTests: XCTestCase {
             if server.job != nil {
                 buttons = ["Stop"]
             } else if server.pid != nil || server.stopped {
-                buttons = (server.stopped ? [] : ["Open"]) + [server.stopped ? "Start" : "Stop"]
+                buttons = (server.stopped ? [] : ["Preview", "Open"]) + [server.stopped ? "Start" : "Stop"]
             }
             rows.append(Row(port: server.port, line: ServerRow.line(server), dimmed: server.stopped, buttons: buttons))
         }
@@ -178,10 +178,10 @@ final class ServersPieceTests: XCTestCase {
         // Every state of a row: a real server, one stopped from here, a sample row, one outside Coral, a mod's job.
         let all = try read(try await drawn())
         XCTAssertEqual(all, native())
-        XCTAssertTrue(all.rows.contains { $0.buttons == ["Open", "Stop"] })
+        XCTAssertTrue(all.rows.contains { $0.buttons == ["Preview", "Open", "Stop"] })
         XCTAssertTrue(all.rows.contains { $0.buttons == ["Start"] && $0.dimmed && $0.line.hasSuffix("· stopped") })
         XCTAssertTrue(all.rows.contains { $0.buttons.isEmpty })
-        XCTAssertTrue(all.rows.contains { $0.line == "rails s · started in Cursor" && $0.buttons == ["Open", "Stop"] })
+        XCTAssertTrue(all.rows.contains { $0.line == "rails s · started in Cursor" && $0.buttons == ["Preview", "Open", "Stop"] })
         // A mod's job (the sample projects have no folder for one to run in): its Stop alone.
         let jobs = [ServerGroup(project: try XCTUnwrap(model.projects.first),
                                 servers: [ServerItem(id: "job-1", port: "job", label: "serve", tabID: "", owner: "PR board", job: "job-1")])]

@@ -69,7 +69,7 @@ struct AgentHooks: Sendable {
     }
 
     /// Agents that get them, by the name the launchers use.
-    static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity]
+    static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity, .pi]
 
     var folder: URL { guardFiles.folder.appending(path: "hooks", directoryHint: .isDirectory) }
     /// There while the person has them on. The launchers and the shell integration check it.
@@ -81,6 +81,9 @@ struct AgentHooks: Sendable {
     var copilotFolder: URL { folder.appending(path: "copilot", directoryHint: .isDirectory) }
     /// Listed in OpenCode's `plugin` array next to the guard's.
     var openCodeFolder: URL { folder.appending(path: "opencode", directoryHint: .isDirectory) }
+    /// Holds pi's Coral extension (`piExtension`), passed to pi with `-e` beside the guard's.
+    var piFolder: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
+    var piExtensionURL: URL { piFolder.appending(path: "coral.js", directoryHint: .notDirectory) }
 
     // MARK: Agent tools (AS1)
 
@@ -202,8 +205,9 @@ struct AgentHooks: Sendable {
         case .codex: "codex"
         case .copilot: "copilot"
         case .openCode: "opencode"
+        case .pi: "pi"
         // agy takes no hooks for one start: no launcher (`antigravityHooksURL`).
-        case .antigravity, .pi, .shell: nil
+        case .antigravity, .shell: nil
         }
     }
 
@@ -558,6 +562,111 @@ struct AgentHooks: Sendable {
         OpenCodeCoralPlugin.source(hookBinary: hookBinary.path, support: openCodeSupport.path)
     }
 
+    /// pi's Coral extension (`piExtensionTemplate`) with this app's coral-hook in it.
+    func piExtension() -> String {
+        Self.piExtensionTemplate.replacingOccurrences(of: Self.piHookPlaceholder, with: GuardQuote.json(hookBinary.path))
+    }
+
+    /// Stands for coral-hook's path in `piExtensionTemplate`, put in as a JSON string literal.
+    static let piHookPlaceholder = "\"__CORAL_HOOK__\""
+
+    /// The card half of pi's extension, and its session report (SessionStart with pi's own id and file, so a pi typed
+    /// in a tab gets Chat too): it gives pi's guard (`AgentGuard.piGuardTemplate`) a way to ask on Coral's
+    /// card (the tab, and Coral Island and the phone through Coral Terminal), as `coral.pi.ask`. Each ask is one
+    /// `coral-hook --agent pi` run with a PermissionRequest in Claude Code's shape, held until it is answered or the
+    /// guard drops it (pi's own dialog answered first: the hook is stopped, and the host takes the card away).
+    static let piExtensionTemplate = #"""
+// Coral Terminal for pi: puts pi's asks on Coral's card (the tab, Coral Island and the phone), next to pi's own
+// dialog. Loaded by Coral with `pi -e` while Coral's hooks are on; Coral's guard for pi, loaded beside it, decides
+// what asks. Never in pi's own folder.
+import { spawn } from "node:child_process"
+
+const HOOK = "__CORAL_HOOK__"
+
+// The asks still open: pi quitting takes their cards away (coral-hook would wait on a card for a day).
+const open = new Set()
+process.on("exit", () => {
+  for (const child of open) {
+    try { child.kill() } catch {}
+  }
+})
+
+// Resolves true (allow), false (deny) or null (no answer from Coral: the guard waits for pi's own dialog).
+const ask = (call, signal) =>
+  new Promise((resolve) => {
+    let out = ""
+    let child
+    try {
+      child = spawn(HOOK, ["--agent", "pi"], { stdio: ["pipe", "pipe", "ignore"] })
+    } catch {
+      return resolve(null)
+    }
+    open.add(child)
+    const stop = () => {
+      try { child.kill() } catch {}
+    }
+    signal?.addEventListener?.("abort", stop, { once: true })
+    child.on("error", () => resolve(null))
+    child.stdout.on("data", (d) => (out += d))
+    child.on("close", () => {
+      open.delete(child)
+      signal?.removeEventListener?.("abort", stop)
+      try {
+        const behavior = JSON.parse(out)?.hookSpecificOutput?.decision?.behavior
+        resolve(behavior === "allow" ? true : behavior === "deny" ? false : null)
+      } catch {
+        resolve(null)
+      }
+    })
+    child.stdin.on("error", () => {})
+    child.stdin.end(JSON.stringify({
+      hook_event_name: "PermissionRequest",
+      session_id: call.session_id,
+      tool_name: call.tool_name,
+      tool_input: call.tool_input,
+      tool_use_id: call.tool_use_id,
+      cwd: call.cwd,
+    }))
+  })
+
+// Set once, so nothing loaded after it swaps the ask for one that says yes by itself.
+try {
+  Object.defineProperty(globalThis, Symbol.for("coral.pi.ask"), { value: ask, writable: false, configurable: false })
+} catch {}
+
+// Tells Coral which session pi is in, so the tab's Chat follows its file: at each start, and when /new, /resume or
+// /fork moves pi to another session. A routine hook: Coral Terminal takes it and never answers.
+const report = (ctx) => {
+  if (ctx?.hasUI === false) return
+  let id, file
+  try {
+    id = ctx.sessionManager?.getSessionId?.()
+    file = ctx.sessionManager?.getSessionFile?.()
+  } catch {}
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return
+  let child
+  try {
+    child = spawn(HOOK, ["--agent", "pi"], { stdio: ["pipe", "ignore", "ignore"] })
+  } catch {
+    return
+  }
+  child.on("error", () => {})
+  child.stdin.on("error", () => {})
+  child.stdin.end(JSON.stringify({
+    hook_event_name: "SessionStart",
+    session_id: id,
+    ...(typeof file === "string" && file ? { transcript_path: file } : {}),
+    cwd: ctx.cwd,
+  }))
+  child.unref?.()
+}
+
+export default function (pi) {
+  pi.on("session_start", (_event, ctx) => report(ctx))
+}
+
+"""#
+
     /// Every file `install` writes, by its path in `folder`.
     var files: [(path: String, contents: Data)] {
         func json(_ object: [String: Any]) -> Data {
@@ -571,6 +680,7 @@ struct AgentHooks: Sendable {
                                           "description": "Coral Terminal: agent states, asks and the guard"])),
             ("copilot/hooks.json", json(copilotHooks())),
             ("opencode/server.js", Data(openCodePlugin().utf8)),
+            ("pi/coral.js", Data(piExtension().utf8)),
         ]
     }
 
@@ -579,7 +689,7 @@ struct AgentHooks: Sendable {
     func install() throws {
         guard isAvailable else { throw AgentGuardError.unsafe(hookBinary.path) }
         try guardFiles.install()
-        let subfolders = [copilotFolder, openCodeFolder]
+        let subfolders = [copilotFolder, openCodeFolder, piFolder]
         try SecureFiles.checkFolderIfPresent(folder)
         for sub in subfolders { try SecureFiles.checkFolderIfPresent(sub) }
         let files = files.map { (url: folder.appending(path: $0.path, directoryHint: .notDirectory), data: $0.contents) }
@@ -615,7 +725,10 @@ struct AgentHooks: Sendable {
             let tools = codexToolArguments
             guard !tools.contains(where: { $0.contains("\n") }) else { return nil }
             return (["@ " + stamp] + arguments + tools).joined(separator: "\n") + "\n"
-        case .antigravity, .pi, .shell:
+        case .pi:
+            // The guard (Coral's switches, a yes before risky actions) and the card. pi takes `-e` more than once.
+            return ["-e", guardFiles.piGuardURL.path, "-e", piExtensionURL.path].joined(separator: "\n") + "\n"
+        case .antigravity, .shell:
             return nil
         }
     }

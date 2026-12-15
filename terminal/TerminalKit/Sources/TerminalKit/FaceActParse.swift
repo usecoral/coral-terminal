@@ -20,7 +20,7 @@ public enum FaceActParse {
     }
 
     /// What `start` takes as KIND. The app maps each to its own kind (`default`: the person's default agent).
-    public static let kinds = ["claude", "codex", "copilot", "opencode", "antigravity", "default"]
+    public static let kinds = ["claude", "codex", "copilot", "opencode", "antigravity", "pi", "default"]
     public static let untils = ["done", "stop", "ask", "any"]
 
     /// Whether argv (after the command word) is an act. `wait --since SEQ` is the read-only wait of before; a `wait`

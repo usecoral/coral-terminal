@@ -115,7 +115,7 @@ enum CommandList {
         // Only the window's own menus run it.
         case .clipboardWrite: return nil
         // A server's row runs these.
-        case .serverStop, .serverStart, .serverOpen: return nil
+        case .serverStop, .serverStart, .serverOpen, .serverPreview: return nil
         // The tab menu's own (T2.12): they name a tab you right-clicked, not the open one.
         case .tabCloseOthers, .tabCloseAfter: return nil
         // A node's id is the layout file's own word, not a person's: a view's button, a key or the command line
@@ -491,7 +491,7 @@ enum CommandList {
         case .tabClose: return tab.map { .tabClose($0) }
         case .tabReopen: return .tabReopen(nil)
         // Not listed (`entry`): a server's row runs them.
-        case .serverStop, .serverStart, .serverOpen: return nil
+        case .serverStop, .serverStart, .serverOpen, .serverPreview: return nil
         case .tabRename: return tab.map { .tabRename($0) }
         case .tabPin: return tab.map { .tabPin($0) }
         case .tabSettle: return tab.map { .tabSettle($0) }

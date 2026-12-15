@@ -165,7 +165,7 @@ final class SearchPanelTests: XCTestCase {
         // By a layout's file name: "Choose a layout" lists them as a person reads them (L9).
         .layoutUse,
         // By a server's row (T6.4): the Servers list, the Overview and the inspector.
-        .serverStop, .serverStart, .serverOpen,
+        .serverStop, .serverStart, .serverOpen, .serverPreview,
         // By a layout's list of agents (L12): what its agent block shows.
         .agentFocus, .agentNext, .agentPrevious,
         // A place in a list or an order of tabs: a drag, ⌥⌘↑ ↓, a view's button or the command line gives them.

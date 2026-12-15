@@ -49,7 +49,8 @@ public enum TurnSummaryReader {
                 : CopilotEvents.matches(lines) ? CopilotEvents.hasTurnStart(lines)
                 : OpenCodeTranscript.matches(lines) ? OpenCodeTranscript.hasTurnStart(lines)
                 : GrokTranscript.matches(lines) ? GrokTranscript.hasTurnStart(lines)
-                : AntigravityTranscript.matches(lines) ? AntigravityTranscript.hasTurnStart(lines) : true)
+                : AntigravityTranscript.matches(lines) ? AntigravityTranscript.hasTurnStart(lines)
+                : PiTranscript.matches(lines) ? PiTranscript.hasTurnStart(lines) : true)
         }) else { return nil }
         return parse(lines)
     }
@@ -64,6 +65,7 @@ public enum TurnSummaryReader {
         if OpenCodeTranscript.matches(all) { return OpenCodeTranscript.turnSummary(all) }
         if GrokTranscript.matches(all) { return GrokTranscript.turnSummary(all) }
         if AntigravityTranscript.matches(all) { return AntigravityTranscript.turnSummary(all) }
+        if PiTranscript.matches(all) { return PiTranscript.turnSummary(all) }
         let lines = all.filter(Transcript.isMainThread)
         let promptIndex = lines.lastIndex(where: Transcript.isPrompt)
         let turn = promptIndex.map { Array(lines[($0 + 1)...]) } ?? lines

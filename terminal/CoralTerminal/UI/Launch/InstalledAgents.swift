@@ -127,28 +127,60 @@ enum InstalledAgents {
     /// How long the login shell may take; a slow rc file leaves Coral with the usual folders.
     static let shellTimeout: TimeInterval = 3
 
-    /// The one shell run for the app's life, shared by every caller.
-    private static let loginRun = OSAllocatedUnfairLock<Task<[String]?, Never>?>(initialState: nil)
+    /// The one shell run for the app's life, shared by every caller: its whole output.
+    private static let loginRun = OSAllocatedUnfairLock<Task<String?, Never>?>(initialState: nil)
+
+    /// The variables of the login shell Coral reads besides PATH: where pi keeps its files (`PiFolders`).
+    static let loginVariables = ["PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"]
+    /// After PATH, the shell runs this to list them: `env` and `grep` read the same in zsh, bash and fish (a
+    /// shell's own `${VAR-}` doesn't), and only the variables named here leave the shell.
+    static let variablesCommand = "/usr/bin/env | /usr/bin/grep -E '^PI_CODING_AGENT_(DIR|SESSION_DIR)='"
 
     /// The user's login shell PATH: `$SHELL -l -i -c 'printf "__CORAL_PATH__%s__CORAL_PATH__" "$PATH"'`, no input,
     /// stderr dropped, 3 s at most, then killed. `-i` too: many people set PATH in .zshrc or .bashrc, which a
     /// login shell alone skips. Nil on failure. An answer is kept for the app run and concurrent callers share
     /// one shell; a failure isn't kept, so the next look (Try again, a refresh) asks the shell again.
     static func loginPATH() async -> [String]? {
-        let task = loginRun.withLock { task -> Task<[String]?, Never> in
+        await loginOutput().flatMap(parsePATH)
+    }
+
+    /// `loginVariables` as the login shell has them (the same one run as `loginPATH`): only those set to an
+    /// absolute path.
+    static func loginEnvironment() async -> [String: String] {
+        guard let output = await loginOutput() else { return [:] }
+        return parseVariables(output)
+    }
+
+    /// The login shell's output, from its one run.
+    private static func loginOutput() async -> String? {
+        let task = loginRun.withLock { task -> Task<String?, Never> in
             if let task { return task }
-            let new = Task.detached(priority: .userInitiated) { () -> [String]? in
+            let new = Task.detached(priority: .userInitiated) { () -> String? in
                 let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.hasPrefix("/") ? $0 : nil }
                     ?? "/bin/zsh"
-                let script = #"printf "\#(marker)%s\#(marker)" "$PATH""#
-                return runShell(shell, ["-l", "-i", "-c", script]).flatMap(parsePATH)
+                let script = #"printf "\#(marker)%s\#(marker)" "$PATH"; "# + variablesCommand
+                return runShell(shell, ["-l", "-i", "-c", script]).flatMap { parsePATH($0) == nil ? nil : $0 }
             }
             task = new
             return new
         }
-        let path = await task.value
-        if path == nil { loginRun.withLock { if $0 == task { $0 = nil } } }
-        return path
+        let output = await task.value
+        if output == nil { loginRun.withLock { if $0 == task { $0 = nil } } }
+        return output
+    }
+
+    /// The lines "NAME=value" after PATH's closing marker for each of `loginVariables` (`variablesCommand`): the
+    /// last one of each name, only absolute paths.
+    static func parseVariables(_ output: String) -> [String: String] {
+        guard let close = output.range(of: marker, options: .backwards) else { return [:] }
+        var found: [String: String] = [:]
+        for line in output[close.upperBound...].split(whereSeparator: \.isNewline) {
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let name = String(line[..<eq]), value = String(line[line.index(after: eq)...])
+            guard loginVariables.contains(name), value.hasPrefix("/") else { continue }
+            found[name] = value
+        }
+        return found
     }
 
     /// The text between the last two markers, split: absolute folders only, in order, each once. Nil when the

@@ -24,7 +24,8 @@ public enum TranscriptTail {
                 : CopilotEvents.matches(lines) ? CopilotEvents.peekLines(lines, limit: limit).count >= limit
                 : OpenCodeTranscript.matches(lines) ? OpenCodeTranscript.hasTurnStart(lines)
                 : GrokTranscript.matches(lines) ? GrokTranscript.peekLines(lines, limit: limit).count >= limit
-                : AntigravityTranscript.matches(lines) ? AntigravityTranscript.peekLines(lines, limit: limit).count >= limit : true)
+                : AntigravityTranscript.matches(lines) ? AntigravityTranscript.peekLines(lines, limit: limit).count >= limit
+                : PiTranscript.matches(lines) ? PiTranscript.peekLines(lines, limit: limit).count >= limit : true)
         }) else { return [] }
         return lines(from: all, limit: limit)
     }
@@ -40,6 +41,7 @@ public enum TranscriptTail {
         if OpenCodeTranscript.matches(all) { return OpenCodeTranscript.peekLines(all, limit: limit) }
         if GrokTranscript.matches(all) { return GrokTranscript.peekLines(all, limit: limit) }
         if AntigravityTranscript.matches(all) { return AntigravityTranscript.peekLines(all, limit: limit) }
+        if PiTranscript.matches(all) { return PiTranscript.peekLines(all, limit: limit) }
         var out: [PeekLine] = []
         for line in all where Transcript.isMainThread(line) {
             switch line["type"]?.string {

@@ -86,6 +86,9 @@ struct AgentStates {
     /// handed back to the agent's own prompt).
     mutating func apply(session: UUID, agent: HookAgent, event: String?, payload: [String: Any], mono: UInt64?,
                         blocking: Bool, at now: Date = Date()) -> Entry? {
+        // pi's hooks are only its session report and Coral's asks: its own reports (OSC 7501) carry its state, needs
+        // you included (the ask's dialog), so a hook changes nothing here and never makes the tab hooked.
+        if agent == .pi { return nil }
         // A subagent's routine events: the tab shows the main agent only. Its ask still waits on you.
         let agentID = payload["agent_id"] as? String ?? ""
         let subagent = !agentID.isEmpty && !blocking

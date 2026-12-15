@@ -61,7 +61,7 @@ public enum ConversationReader {
         var page = slice(all, before: before, limit: limit, truncated: size > maxBytes)
         page.now = working ? nowLine(all) : nil
         let isClaude = !CodexRollout.matches(lines) && !CopilotEvents.matches(lines) && !OpenCodeTranscript.matches(lines)
-            && !GrokTranscript.matches(lines) && !AntigravityTranscript.matches(lines)
+            && !GrokTranscript.matches(lines) && !AntigravityTranscript.matches(lines) && !PiTranscript.matches(lines)
         if before == nil, isClaude {
             let since = all.last { $0.kind == .prompt }?.at
             page.subagents = subagents(forTranscript: path, since: since)
@@ -161,6 +161,8 @@ public enum ConversationReader {
             grok(lines, into: &b)
         } else if AntigravityTranscript.matches(lines) {
             antigravity(lines, into: &b)
+        } else if PiTranscript.matches(lines) {
+            pi(lines, into: &b)
         } else {
             claude(lines, into: &b, source: source)
         }
@@ -444,6 +446,39 @@ public enum ConversationReader {
             case .cancelled:
                 b.seen(at)
                 b.closeTurn(failure: ConversationReader.interrupted, marked: true)
+            }
+        }
+    }
+
+    /// pi: a prompt starts a turn; an assistant message that didn't stop to use a tool ends it (Esc: interrupted,
+    /// a failed request: its error).
+    private static func pi(_ lines: [JSONValue], into b: inout Builder) {
+        for item in PiTranscript.items(lines) {
+            let at = item.at
+            if item.tokens != nil || item.costUSD != nil {
+                b.ensureTurn(at: at)
+                if let tokens = item.tokens { b.addTokens(tokens) }
+                if let cost = item.costUSD { b.addCost(cost) }
+            }
+            switch item.event {
+            case .prompt(let text):
+                b.prompt(promptText(text), at: at)
+            case .reply(let text):
+                b.ensureTurn(at: at)
+                b.seen(at)
+                if !text.isEmpty { b.reply(text, at: at, messageID: nil) }
+            case .step(let call):
+                guard let d = PiTranscript.describe(call) else { continue }
+                b.ensureTurn(at: at)
+                b.seen(at)
+                b.step(d.step, at: at, edited: d.edited)
+            case .end(let stop):
+                b.seen(at)
+                switch stop {
+                case "aborted": b.closeTurn(failure: ConversationReader.interrupted, marked: true)
+                case "error": b.closeTurn(failure: "pi stopped with an error", marked: true)
+                default: b.closeTurn(marked: true)
+                }
             }
         }
     }

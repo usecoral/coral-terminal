@@ -230,6 +230,7 @@ enum AgentTrees {
         case "copilot": .copilot
         case "opencode": .openCode
         case "antigravity": .antigravity
+        case "pi": .pi
         case "default": defaultKind.flatMap { $0 == .shell ? nil : $0 }
         default: nil
         }

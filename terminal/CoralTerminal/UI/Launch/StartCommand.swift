@@ -94,9 +94,16 @@ struct StartCommand: Equatable, Sendable {
         case .pi:
             // "provider/id" ids: `isSafeID` keeps a "/" as for OpenCode. The task is the last word, as for Codex.
             if let model { argv += ["--model", model] }
+            // `--session-id` opens the folder's session with that id, or starts it when pi never wrote it (a tab closed
+            // before its first prompt); `--session` would fail on that, or ask to fork one from another folder.
             if let resume {
                 session = resume
-                argv += ["--session", resume]
+                argv += ["--session-id", resume]
+            } else {
+                // Coral picks the id, as for Claude Code, so Chat finds the session's file from the start.
+                let id = (sessionID.flatMap { UUID(uuidString: $0) } ?? UUID()).uuidString.lowercased()
+                session = id
+                argv += ["--session-id", id]
             }
         case .shell:
             break

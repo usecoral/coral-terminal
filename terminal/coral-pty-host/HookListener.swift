@@ -382,7 +382,7 @@ final class HookListener {
             return payload["tool_name"] as? String == "request_user_input"
         }
         if agent == nil, event == "Elicitation" { return isFormElicitation(payload) }
-        return (agent == nil || agent == "codex") && event == "PermissionRequest"
+        return (agent == nil || agent == "codex" || agent == "pi") && event == "PermissionRequest"
     }
 
     /// A form Elicitation, as coral-hook holds it: `mode` "form" or none (a URL one opens a page and isn't held).

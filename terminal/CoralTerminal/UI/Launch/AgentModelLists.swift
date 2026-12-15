@@ -210,6 +210,48 @@ enum AgentModelLists {
         return antigravity(list: run.out, defaultLabel: saved)
     }
 
+    /// `pi --list-models`: a header row, then one model a row, "provider  model  context  max-out  thinking  images",
+    /// only for providers pi can use (signed in or with a key). Ids are pi's "provider/model". `settings`: pi's
+    /// settings.json, whose `defaultProvider` and `defaultModel` name the one it starts on.
+    static func pi(list: String, settings: Data?) -> ModelList? {
+        var options: [ModelOption] = []
+        var seen = Set<String>()
+        var header = false
+        // Only rows under pi's own header: with no provider signed in pi prints "No models available. Use /login …".
+        for raw in list.split(whereSeparator: \.isNewline) {
+            let words = raw.split(whereSeparator: \.isWhitespace).map(String.init)
+            if words.starts(with: ["provider", "model", "context"]) { header = true; continue }
+            guard header, words.count >= 6 else { continue }
+            let id = words[0] + "/" + words[1]
+            guard isSafeID(id), seen.insert(id).inserted else { continue }
+            options.append(ModelOption(id: id, name: "\(words[1]) (\(words[0]))"))
+        }
+        guard !options.isEmpty else { return nil }
+        let saved = settings.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        var defaultName: String?
+        if let provider = saved?["defaultProvider"] as? String, let model = saved?["defaultModel"] as? String {
+            defaultName = options.first { $0.id == provider + "/" + model }?.name
+        }
+        return ModelList(kind: .pi, defaultName: defaultName, options: options)
+    }
+
+    /// Asks pi for its models, offline (no model runs, no catalog download), with the login shell's PATH so pi's
+    /// node is found, and reads its saved default from its own folder. Providers pi knows only by a key in the login
+    /// shell's environment aren't listed (Coral doesn't read keys); with none listed, the chip says Default.
+    static func readPi(executable: URL, loginPATH: [String]?, environment: [String: String]) async -> ModelList? {
+        var env = environment.filter { PiFolders.variables.contains($0.key) }
+        if let loginPATH { env["PATH"] = loginPATH.joined(separator: ":") }
+        // Nothing of the person's skills, themes, templates or context files is needed for the list.
+        let arguments = ["--offline", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
+                         "--list-models"]
+        guard let run = await ConnectionsReader.runCLI(executable, arguments, openCodeTimeout,
+                                                       environment: env, cap: ConnectionsReader.outputCap),
+              run.status == 0 else { return nil }
+        let settings = FileManager.default.contents(atPath: PiFolders.agentDirectory(environment: environment)
+            .appendingPathComponent("settings.json").path)
+        return pi(list: run.out, settings: settings)
+    }
+
     /// OpenCode's list: `opencode models`, ordered by its saved favorites and recent models.
     static func readOpenCode(executable: URL, home: URL, environment: [String: String]) async -> ModelList? {
         guard let run = await ConnectionsReader.runCLI(executable, ["models"], openCodeTimeout), run.status == 0

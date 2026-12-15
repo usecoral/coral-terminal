@@ -21,7 +21,7 @@ extension PartGuide {
     ]
     public static let askedActions = ["tab.close {tab}", "group.close {group}", "project.add {folder}", "window.close",
                                       "project.remove {project}"]
-    public static let neverActions = ["clipboard.write", "server.stop", "server.start", "server.open", "layout.reset", "tab.handoff",
+    public static let neverActions = ["clipboard.write", "server.stop", "server.start", "server.open", "server.preview", "layout.reset", "tab.handoff",
                                       "tab.reopen", "recipe.save"]
 
     private static var actionsMarkdown: String {

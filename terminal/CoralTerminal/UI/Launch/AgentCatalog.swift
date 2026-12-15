@@ -16,7 +16,9 @@ final class AgentCatalog {
         static let live = Readers(
             find: {
                 let home = FileManager.default.homeDirectoryForCurrentUser
-                return await InstalledAgents.find(home: home, loginPATH: await InstalledAgents.loginPATH())
+                let found = await InstalledAgents.find(home: home, loginPATH: await InstalledAgents.loginPATH())
+                PiFolders.setLoginEnvironment(await InstalledAgents.loginEnvironment())
+                return found
             },
             models: { installed in
                 let home = FileManager.default.homeDirectoryForCurrentUser
@@ -38,7 +40,13 @@ final class AgentCatalog {
                             }
                         case .antigravity:
                             group.addTask { await AgentModelLists.readAntigravity(executable: agent.executable, home: home) }
-                        case .copilot, .pi, .shell:
+                        case .pi:
+                            group.addTask {
+                                await AgentModelLists.readPi(executable: agent.executable,
+                                                             loginPATH: await InstalledAgents.loginPATH(),
+                                                             environment: PiFolders.environment())
+                            }
+                        case .copilot, .shell:
                             break
                         }
                     }

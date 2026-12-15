@@ -98,6 +98,18 @@ final class ImageSendTests: XCTestCase {
         ], "one paste of both paths and nothing else in it, then the wait, then the words")
     }
 
+    /// pi shows no mark for a pasted image: nothing is pasted, the paths go in the message for pi's read tool.
+    func testPiGetsTheImagesPathsInTheMessage() async {
+        let tab = Tab()
+        tab.screens = ["", ""]
+        let outcome = await MessageSend.deliver(message("what's wrong here?", [image("p-1-aa"), image("p-2-bb")]),
+                                                kind: .pi, seams: tab.seams)
+        XCTAssertEqual(outcome, .sent)
+        let folder = "/Users/me/Library/Application Support/Coral Terminal/Images/t"
+        XCTAssertEqual(tab.wentIn, ["type what's wrong here?\n\nImages: \(folder)/p-1-aa.png, \(folder)/p-2-bb.png"])
+        XCTAssertEqual(MessageSend.piText(message("", [image("p-1-aa")])), "Image: \(folder)/p-1-aa.png")
+    }
+
     func testSeveralPathsAreEachEscapedWithOneSpaceBetween() {
         XCTAssertEqual(ImagePaste.text(forPaths: ["/a b/1.png", "/c(d)/2 x.png", "/e/3.png"]),
                        #"/a\ b/1.png /c\(d\)/2\ x.png /e/3.png"#)

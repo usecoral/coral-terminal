@@ -83,6 +83,19 @@ final class ProgramStatusTests: XCTestCase {
         XCTAssertEqual(report(.done, agent: .pi), .done)
     }
 
+    /// pi's hooks (its session report, Coral's asks) leave its state to its reports: a SessionStart doesn't make the
+    /// tab hooked, so working and done still come through.
+    func testPisHooksLeaveItsStateToItsReports() {
+        XCTAssertNil(states.apply(session: tab, agent: .pi, event: "SessionStart", payload: ["session_id": "p1"], mono: 1,
+                                  blocking: false))
+        XCTAssertEqual(report(.idle, agent: .pi), .idle)
+        XCTAssertNil(states.apply(session: tab, agent: .pi, event: "SessionStart", payload: ["session_id": "p1"], mono: 2,
+                                  blocking: false))
+        XCTAssertEqual(report(.working, agent: .pi), .working)
+        XCTAssertEqual(report(.done, agent: .pi), .done)
+        XCTAssertEqual(states.entries[tab]?.hooked, false)
+    }
+
     /// Codex says idle as it starts the next turn: a finished turn stays done until working says so.
     func testIdleAfterDoneKeepsDone() {
         report(.working)

@@ -325,6 +325,13 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
                 self.ui.showToast(Toast(text: problem))
             }
         }
+        ui.previewLogOut = { [weak self] tab, make, send in self?.previewLogOut(make, send: send, tab: tab) }
+        ui.sendPreviewMarks = { [weak self] tab, marks, url in
+            guard let self else { return "Couldn't send" }
+            let problem = self.sendPreviewMarks(marks, url: url, tab: tab)
+            if let problem { self.ui.showToast(Toast(text: problem)) }
+            return problem
+        }
         servers.session = { [weak store] in store?.session(of: $0) }
         servers.run = { [weak starter] command, folder, tab, project, now in
             starter?.runServer(command, in: folder, beside: tab, project: project, now: now) != nil
@@ -370,7 +377,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         ui.chats.liveTab = { [weak self, weak model] tab in
             guard let launch = model?.launches[tab], ChatLive.allows(launch, linked: self?.chatLinked(tab) ?? false)
             else { return nil }
-            return (launch.kind, launch.kind == .claudeCode ? launch.sessionID : nil, launch.workingFolder,
+            // Claude Code and pi start with the id Coral picked (`StartCommand`), so Chat follows it from the start.
+            return (launch.kind, [.claudeCode, .pi].contains(launch.kind) ? launch.sessionID : nil, launch.workingFolder,
                     launch.resumeKey)
         }
         // T5.16: a just-started tab's Chat shows its task and says the agent is starting until it draws.
@@ -497,6 +505,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             ui?.forgetPart(tab)
             ui?.forgetEnv(tab)
             ui?.forgetCommands(tab)
+            ui?.forgetPreview(tab)
             SavedCommandsStore.shared.tabClosed(tab)
             if ui?.commandOffer?.tab == tab { ui?.commandOffer = nil }
             ui?.forgetSQL(tab)
@@ -1622,7 +1631,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
                 keyCode = ShortcutKeys.keyCode(keys.key) ?? keyCode
             }
         }
-        let typing = window.firstResponder is NSText
+        // A page in the preview (T5.21) takes its own keys too.
+        let typing = window.firstResponder is NSText || PreviewFocus.holds(window.firstResponder)
         let selected = model.selectedTabID
         ui.tips.dismissForInput()
 
@@ -2093,6 +2103,21 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             }
         }
 
+        // Esc while Mark is on stops it, wherever the keys are: a page that keeps Esc to itself can't hold Mark on.
+        if keyCode == 53, mods.isEmpty, !ui.homeShown, let tab = model.selectedTab, let preview = ui.previewShown[tab.id], preview.marking {
+            preview.stopMarking()
+            return true
+        }
+        // ⇧⌘M: Mark, while a preview shows on the right (T5.21).
+        if mods == [.command, .shift], key == "m", !ui.homeShown, let tab = model.selectedTab, let preview = ui.previewShown[tab.id] {
+            preview.toggleMarking()
+            return true
+        }
+        // ⌥⌘I: the preview's Network and Console drawer (T5.21 phase 3), as a browser's inspector key.
+        if mods == [.command, .option], key == "i", !ui.homeShown, let tab = model.selectedTab, ui.previewShown[tab.id] != nil {
+            ui.togglePreviewDrawer(for: tab)
+            return true
+        }
         // ⇧⌘M: Copy as Markdown, while a Markdown file shows on the right.
         if mods == [.command, .shift], key == "m", !ui.homeShown, let tab = model.selectedTab,
            let doc = ui.fileShown[tab.id], doc.isMarkdown, doc.state == .loaded {
@@ -2115,6 +2140,18 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         if keyCode == 53, mods.isEmpty, !typing, ui.topMenu == nil, !ui.homeShown, let tab = model.selectedTab,
            let commands = ui.commandsShown[tab.id], commands.draft == nil, !(window.firstResponder is SurfaceView) {
             ui.closeCommands(for: tab)
+            return true
+        }
+        // The same for the preview (T5.21): Esc leaves Focus first, then closes it. A page holding the keys keeps its Esc.
+        if keyCode == 53, mods.isEmpty, !typing, ui.topMenu == nil, !ui.homeShown, let tab = model.selectedTab,
+           ui.previewShown[tab.id] != nil, !(window.firstResponder is SurfaceView) {
+            if ui.previewShown[tab.id]?.marking == true {
+                ui.previewShown[tab.id]?.stopMarking()
+            } else if ui.previewFocused.contains(tab.id) {
+                ui.togglePreviewFocus(for: tab)
+            } else {
+                ui.closePreview(for: tab)
+            }
             return true
         }
         // The same for the SQL editor.
@@ -2756,6 +2793,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     /// What holds the keyboard, as the card's rules see it.
     private static func focus(of responder: NSResponder?) -> AskKeyRoute.Focus {
         if responder is ComposerTextView { return .composer }
+        // A page in the preview (T5.21) types like a field: its keys are the page's, never an ask card's.
+        if PreviewFocus.holds(responder) { return .otherText }
         return (responder as? NSText)?.isEditable == true ? .otherText : .other
     }
 
@@ -3021,7 +3060,7 @@ extension WorkspaceWindowController {
     /// Which agent run a queued message is for: the launch's start (a start again makes a new one).
     static func queueAgent(_ launch: TabLaunch) -> String { launch.scriptID ?? launch.sessionID ?? "" }
 
-    private func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
+    func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
                          session: UUID, link: AgentLink, changes: ChangesState?, fromBox: Bool) {
         // File chips (T5.13) in the form this agent takes them.
         let folder = launch.workingFolder ?? model.projects.first { $0.id == tab.projectID }?.folder
@@ -3105,7 +3144,7 @@ extension WorkspaceWindowController {
         guard !typing, !(window.firstResponder is SurfaceView), window.attachedSheet == nil, !ui.homeShown,
               !ui.connectionsShown, !ui.searchShown, !ui.allCodeShown, ui.topMenu == nil, ui.listKeys == nil,
               let handoffs = starter.handoffs, let tab = model.selectedTab, ui.fileShown[tab.id] == nil, ui.envShown[tab.id] == nil,
-              ui.sqlShown[tab.id] == nil, ui.commandsShown[tab.id] == nil, !ui.runShown,
+              ui.sqlShown[tab.id] == nil, ui.commandsShown[tab.id] == nil, ui.previewShown[tab.id] == nil, !ui.runShown,
               ui.askCard(for: tab, in: actions) == nil
         else { return false }
         guard let entry = handoffs.entry(for: tab.id) else {
@@ -3136,7 +3175,8 @@ extension WorkspaceWindowController {
         guard let launch = model.launches[tab.id], !launch.isSample, launch.kind == tab.kind else { return nil }
         let followed = ui.chats.liveTab(tab.id).flatMap { ui.chats.sessionID(for: tab.id, $0) }
         // Claude Code's own pick, or the session any agent resumed (T4.3).
-        let started = launch.state == .started && (launch.kind == .claudeCode || launch.resumes != nil) ? launch.sessionID : nil
+        let started = launch.state == .started && ([.claudeCode, .pi].contains(launch.kind) || launch.resumes != nil)
+            ? launch.sessionID : nil
         // An agent reattached after a relaunch: the id saved with its tab, until its next hook says (MS0.2b: a Codex
         // child read "No reply yet" after a host hand-over took the reported ids with it).
         let reattached = launch.state == .started && launch.typed ? launch.sessionID : nil
@@ -3173,7 +3213,7 @@ extension WorkspaceWindowController {
     /// Whether `tab` may show live Chat: the link of its session's host takes messages for agents (T0.12: the
     /// socket host's and the agent's links come and go apart). Reads `liveChatRevision`, so a face drawn from this is
     /// drawn again when a link changes.
-    private func chatLinked(_ tab: String) -> Bool {
+    func chatLinked(_ tab: String) -> Bool {
         _ = ui.liveChatRevision
         guard ui.liveChat else { return false }
         // No surface yet, so no session to ask about: any link will do, as before T0.12.
@@ -3662,6 +3702,8 @@ extension WorkspaceWindowController: CoralActionWindow {
             return canOpenTerminal && servers.start(id)
         case .serverOpen(let id):
             return servers.open(id)
+        case .serverPreview(let id):
+            return previewServer(id)
         case .tabHandOff(let id):
             guard let handoffs = starter.handoffs, model.launches[id] != nil,
                   let tab = model.tabs.first(where: { $0.id == id }) else {

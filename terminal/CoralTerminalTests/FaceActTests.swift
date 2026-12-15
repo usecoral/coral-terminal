@@ -93,7 +93,7 @@ final class FaceActTests: XCTestCase {
         XCTAssertEqual(failure(["wait", "c2", "--timeout", "-1"]), "wait: --timeout takes whole seconds")
         XCTAssertEqual(failure(["wait", "c2", "--bogus"]), "wait: unknown option --bogus; see coral-terminal help")
         XCTAssertEqual(failure(["start", "codex", "--yolo"]), "start: unknown option --yolo; see coral-terminal help")
-        XCTAssertEqual(failure(["start", "bash"]), "start: KIND is one of claude, codex, copilot, opencode, antigravity, default, not bash")
+        XCTAssertEqual(failure(["start", "bash"]), "start: KIND is one of claude, codex, copilot, opencode, antigravity, pi, default, not bash")
         XCTAssertEqual(failure(["start", "codex", "--model", "a", "--model", "b"]), "start: --model is given twice")
         XCTAssertEqual(failure(["read", "c2", "--last", "--turn", "2"]), "read: --last or --turn, not both")
         XCTAssertEqual(failure(["send", "c2", "a", "b"]), "send: unexpected b")
@@ -482,7 +482,7 @@ final class FaceActTests: XCTestCase {
     }
 
     func testBadArgumentsAreToolErrorsAndUnknownThingsAreProtocolErrors() throws {
-        XCTAssertEqual(try toolError("start_agent", ["agent": "bash"]), "start: the agent is one of claude, codex, copilot, opencode, antigravity, default")
+        XCTAssertEqual(try toolError("start_agent", ["agent": "bash"]), "start: the agent is one of claude, codex, copilot, opencode, antigravity, pi, default")
         XCTAssertNotNil(try toolError("start_agent", [:]))
         XCTAssertEqual(try toolError("start_agent", ["agent": "codex", "yolo": true]), "start_agent takes no yolo")
         XCTAssertEqual(try toolError("start_agent", ["agent": "codex", "worktree": 1]), "worktree must be true or false")

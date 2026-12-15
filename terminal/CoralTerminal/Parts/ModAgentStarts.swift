@@ -49,7 +49,7 @@ struct ModStartRequest: Equatable {
     /// herdr's names for the same kinds, so a mod written for `knownAgents()` reads as it does there.
     static let kindNames: [String: AgentKind] = [
         "claudeCode": .claudeCode, "claude": .claudeCode, "claude-code": .claudeCode, "codex": .codex, "copilot": .copilot,
-        "openCode": .openCode, "opencode": .openCode, "antigravity": .antigravity, "agy": .antigravity,
+        "openCode": .openCode, "opencode": .openCode, "antigravity": .antigravity, "agy": .antigravity, "pi": .pi,
     ]
 
     static func read(_ args: [String: JSONValue]) -> Result<ModStartRequest, ModData.Failure> {
@@ -83,7 +83,7 @@ struct ModStartRequest: Equatable {
         case .failure(let failure): return .failure(failure)
         case .success(let kind?) where kind != "default":
             guard let known = kindNames[kind] else {
-                return fail("Coral doesn't start \(PartFinding.plain(kind, limit: 40)) agents: it starts claudeCode, codex, copilot, openCode and antigravity (data.app.agents)")
+                return fail("Coral doesn't start \(PartFinding.plain(kind, limit: 40)) agents: it starts claudeCode, codex, copilot, openCode, antigravity and pi (data.app.agents)")
             }
             request.kind = known
         case .success: break
@@ -393,9 +393,7 @@ final class ModStartReservation {
 @MainActor
 enum ModAgentStarts {
     /// The kinds Coral starts, in its own order (`app.agents`).
-    /// Not pi: no Coral guard reaches it and it asks before nothing, so an agent or mod bound by Coral's rules could
-    /// hand its work to pi to get around them. The person starts pi from New agent.
-    nonisolated static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity]
+    nonisolated static let kinds: [AgentKind] = [.claudeCode, .codex, .copilot, .openCode, .antigravity, .pi]
     nonisolated static let taskBytes = 32 * 1024
     static let perMinute = 6
     static let perHour = 30

@@ -44,7 +44,7 @@ final class TrustLayerTests: XCTestCase {
         "Theme.mask": ["Sidebar.swift", "ReplyBlocks.swift", "TabStrip.swift", "AgentGlyphs.swift"],
         "Theme.onNeeds": ["AgentRail.swift"],
         "Theme.knobShadow": ["FormCard.swift", "PermissionsPage.swift", "PartNodeView.swift"],
-        "Theme.toastShadow": ["ToastView.swift", "ChangesSplit.swift"],
+        "Theme.toastShadow": ["ToastView.swift", "ChangesSplit.swift", "PreviewPane.swift"],
         "Theme.paneShadow": ["MissionPlanPane.swift"],
         "Theme.secureBadgeNS": [],
         "TrustWindowLayer": ["WorkspaceView.swift"],
@@ -62,7 +62,9 @@ final class TrustLayerTests: XCTestCase {
                         // The New agent card's paperclip picks files on the window's sheet.
                         "StartCard.swift",
                         // AS7 (docs/41 §4): stopping a lead whose started tabs still work asks on the window's sheet.
-                        "StopTreeSheet.swift"],
+                        "StopTreeSheet.swift",
+                        // T5.21: a preview page's alert, confirm and file picker go up on the window's sheet.
+                        "PreviewModel.swift"],
         // MS: the plan pane dims the window behind it, as the quick composer does.
         "SlotDim": ["MainPane.swift", "QuickComposer.swift", "MissionPlanPane.swift"],
         "PasteConfirmation": ["GhosttyRuntime.swift"],

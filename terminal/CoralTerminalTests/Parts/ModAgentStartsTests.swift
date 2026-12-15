@@ -497,7 +497,7 @@ final class ModAgentStartsTests: XCTestCase {
                                                 options: [ModelOption(id: "opus", name: "Opus"), ModelOption(id: "bad id;", name: "x")])],
                                                 isDefault: { $0 == .claudeCode })
         guard case .array(let agents) = list else { return XCTFail("not a list") }
-        XCTAssertEqual(agents.map { $0["kind"] }, ["claudeCode", "codex", "copilot", "openCode", "antigravity"].map { JSONValue.string($0) })
+        XCTAssertEqual(agents.map { $0["kind"] }, ["claudeCode", "codex", "copilot", "openCode", "antigravity", "pi"].map { JSONValue.string($0) })
         XCTAssertEqual(agents.first?["installed"], .bool(true))
         XCTAssertEqual(agents.first?["isDefault"], .bool(true))
         XCTAssertEqual(agents.first?["models"], .array([.object(["id": .string("opus"), "name": .string("Opus")])]))

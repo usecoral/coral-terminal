@@ -256,12 +256,14 @@ struct MainPane: View {
         let notes = custom != nil && !held && PaneNotes(asking: pane?.asking == true, zoomed: facts?.zoomed == true,
                                                         hookless: tab.isAgent && ui.hooklessKinds.contains(tab.kind) && model.launches[tab.id]?.room == nil,
                                                         handingOff: handingOff).any
+        // The running app beside the tab (T5.21): its header shares the agent's line (S1).
+        let previewHere = custom == nil && ui.previewShown[tab.id] != nil
         // What the terminal's own corners follow: the side's, less the line the file keeps around it.
         let corner = pane?.corner ?? Self.radius
         return VStack(spacing: 0) {
             if let custom, custom.position == .top, let facts {
                 paneHeader(custom, tab: tab, facts: facts, held: held, revealed: revealed)
-            } else if custom == nil {
+            } else if custom == nil, !previewHere {
                 header(tab, face: face, switches: !bare, launched: launch != nil, compact: compact,
                        changes: !inBlock || self.held?.wide == true, inBlock: inBlock)
             }
@@ -274,7 +276,11 @@ struct MainPane: View {
             loginItemsCard
             // The face and its bar are always the split's one child: opening the changes pane only narrows them.
             ChangesSplit(tab: tab, ui: ui, partData: ui.partShown[tab.id] == nil ? .null
-                : PartData.snapshot(model, tab: tab, dark: colorScheme == .dark)) {
+                : PartData.snapshot(model, tab: tab, dark: colorScheme == .dark),
+                // S1 (T5.21): with the preview open, the header moves over the chat's column, compact.
+                header: previewHere ? AnyView(header(tab, face: face, switches: !bare, launched: launch != nil, compact: true,
+                                                     changes: !inBlock || self.held?.wide == true, inBlock: inBlock)) : nil,
+                servers: previewHere ? TopBar.serverGroups(model: model, ui: ui).first { $0.project.id == tab.projectID }?.servers ?? [] : []) {
                 VStack(spacing: 0) {
                     ZStack {
                         if face == .chat {

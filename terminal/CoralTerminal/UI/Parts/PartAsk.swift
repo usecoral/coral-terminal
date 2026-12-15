@@ -57,12 +57,12 @@ enum PartAsks {
         return recipients(in: model).contains { $0.id == tab.id } ? tab.id : nil
     }
 
-    /// Claude Code, Codex and agy are typed into (Coral can check they are ready and in front); every other agent
+    /// Claude Code, Codex, agy and pi are typed into (Coral can check they are ready and in front); every other agent
     /// gets a paste with no Return, so the person sends it there.
     nonisolated static func route(for kind: AgentKind) -> PartAskRoute {
         switch kind {
-        case .claudeCode, .codex, .antigravity: .type
-        case .copilot, .openCode, .pi, .shell: .paste
+        case .claudeCode, .codex, .antigravity, .pi: .type
+        case .copilot, .openCode, .shell: .paste
         }
     }
 

@@ -207,6 +207,7 @@ final class PartAskTests: XCTestCase {
         XCTAssertEqual(PartAsks.route(for: .claudeCode), .type)
         XCTAssertEqual(PartAsks.route(for: .codex), .type)
         XCTAssertEqual(PartAsks.route(for: .antigravity), .type)
+        XCTAssertEqual(PartAsks.route(for: .pi), .type)
         XCTAssertEqual(PartAsks.route(for: .copilot), .paste)
         XCTAssertEqual(PartAsks.route(for: .openCode), .paste)
     }

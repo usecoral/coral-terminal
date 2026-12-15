@@ -533,7 +533,8 @@ struct WorkspaceView: View {
                   } ?? [],
                   serverAction: { server in
                       actions.perform(server.stopped ? .serverStart(server.id) : .serverStop(server.id))
-                  })
+                  },
+                  serverPreview: { server in actions.perform(.serverPreview(server.id)) })
             .frame(width: width)
             .padding(.leading, lead)
             .opacity(ui.inspector.opaque && !homeShown ? 1 : 0)

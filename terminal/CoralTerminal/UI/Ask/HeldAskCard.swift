@@ -56,7 +56,7 @@ enum HeldAskCard {
         guard let envelope = try? JSONDecoder().decode(JSONValue.self, from: Data(payload)),
               case .object = envelope else { return nil }
         let agent = envelope["agent"]?.string
-        guard agent == nil || agent == "codex" || agent == "antigravity" else { return nil }
+        guard agent == nil || agent == "codex" || agent == "antigravity" || agent == "pi" else { return nil }
         let inner = envelope["payload"] ?? envelope
         let event = inner["hook_event_name"]?.string
         if agent == nil, event == elicitationEvent {
@@ -80,7 +80,7 @@ enum HeldAskCard {
         let always = alwaysLabel(hook.suggestions).map { line($0) }
         guard let change = await ProposedChange.build(tool: hook.tool, input: hook.input, cwd: hook.cwd,
                                                       alwaysTitle: always,
-                                                      agent: hook.agent == "codex" ? "Codex" : "Claude",
+                                                      agent: hook.agent == "codex" ? "Codex" : hook.agent == "pi" ? "pi" : "Claude",
                                                       disk: disk ?? .live(folder: hook.cwd))
         else { return nil }
         return .fileChange(change)

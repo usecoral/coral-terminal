@@ -25,6 +25,17 @@ Download it from [usecoral.app/terminal](https://usecoral.app/terminal) and drag
 
 Docs: [usecoral.app/terminal/docs](https://usecoral.app/terminal/docs)
 
+## How it works
+
+The window never runs your shell. A small background helper, `coral-pty-host`, owns every terminal, so your agents keep running when the app quits, crashes or updates. Agents report to it through `coral-hook`, and mods run in a sandbox of their own.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.svg">
+  <img src="docs/how-it-works-light.svg" width="720" alt="The app sends keys, resizes and your answers to coral-pty-host, the session helper, and gets back output, asks and agent states. The helper owns the terminal your shell and agent run in. The agent runs coral-hook, which sends the helper events and asks that wait for you, and coral-terminal, which sends requests to start or message other agents. The app also runs mods in coral-parts, a sandbox, which sends back what to draw and requests.">
+</picture>
+
+More in the docs: [How it works](https://usecoral.app/terminal/docs/how-it-works).
+
 ## Build from source
 
 You need Xcode 26 with its Metal Toolchain, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Zig 0.17.0.

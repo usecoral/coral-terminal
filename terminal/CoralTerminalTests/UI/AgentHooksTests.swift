@@ -218,6 +218,12 @@ final class AgentHooksTests: XCTestCase {
         }
         XCTAssertEqual(read(.claudeCode), "--settings\n\(hooks.claudeSettingsURL.path)\n")
         XCTAssertEqual(read(.copilot), "--plugin-dir\n\(hooks.copilotFolder.path)\n")
+        // pi: the guard's extension and the card's, each after its own -e.
+        XCTAssertEqual(read(.pi), "-e\n\(hooks.guardFiles.piGuardURL.path)\n-e\n\(hooks.piExtensionURL.path)\n")
+        let guardJS = try String(contentsOf: hooks.guardFiles.piGuardURL, encoding: .utf8)
+        XCTAssertTrue(guardJS.contains("const GUARD = " + GuardQuote.json(hooks.guardFiles.folder.path)))
+        let cardJS = try String(contentsOf: hooks.piExtensionURL, encoding: .utf8)
+        XCTAssertTrue(cardJS.contains("const HOOK = " + GuardQuote.json(hooks.hookBinary.path)))
         let openCode = try XCTUnwrap(read(.openCode))
         XCTAssertTrue(openCode.contains(URL(fileURLWithPath: hooks.openCodeFolder.path, isDirectory: true).absoluteString))
         XCTAssertTrue(openCode.contains(URL(fileURLWithPath: hooks.guardFiles.openCodeFolder.path, isDirectory: true).absoluteString))
@@ -268,7 +274,11 @@ final class AgentHooksTests: XCTestCase {
         try put("Library/Application Support/Coral/bin/coral-hook", "#!/bin/sh\n/hook.sock\n", executable: true)
         for kind in AgentHooks.kinds { XCTAssertFalse(AgentHooks.coralIslandHooks(kind, home: home, environment: [:]), "\(kind)") }
         try put("Library/Application Support/Coral/bin/coral-hook", "#!/bin/sh\n\0\(AgentHooks.reachesTerminal)\n", executable: true)
-        for kind in AgentHooks.kinds { XCTAssertTrue(AgentHooks.coralIslandHooks(kind, home: home, environment: [:]), "\(kind)") }
+        // Coral Island has no hooks for pi: Coral Terminal's own always go in.
+        for kind in AgentHooks.kinds where kind != .pi {
+            XCTAssertTrue(AgentHooks.coralIslandHooks(kind, home: home, environment: [:]), "\(kind)")
+        }
+        XCTAssertFalse(AgentHooks.coralIslandHooks(.pi, home: home, environment: [:]))
         XCTAssertFalse(AgentHooks.coralIslandHooks(.shell, home: home, environment: [:]))
         // CODEX_HOME and XDG_CONFIG_HOME move where it looks.
         XCTAssertFalse(AgentHooks.coralIslandHooks(.codex, home: home, environment: ["CODEX_HOME": root.path]))
@@ -296,6 +306,14 @@ final class AgentHooksTests: XCTestCase {
                        ["--settings", hooks.claudeSettingsURL.path])
         XCTAssertEqual(make(.copilot).adding(launch, kind: .copilot).arguments.prefix(2),
                        ["--plugin-dir", hooks.copilotFolder.path])
+        // pi: the guard's extension on every start, the card's beside it with the hooks; the guard holds live.
+        let pi = make(.pi)
+        XCTAssertEqual(pi.arguments, ["-e", hooks.guardFiles.piGuardURL.path])
+        XCTAssertTrue(pi.liveGuard)
+        XCTAssertEqual(pi.environment[PermissionLaunch.agentVariable], "A1")
+        let piHooked = pi.adding(launch, kind: .pi)
+        XCTAssertEqual(piHooked.arguments, ["-e", hooks.piExtensionURL.path, "-e", hooks.guardFiles.piGuardURL.path])
+        XCTAssertEqual(piHooked.adding(launch, kind: .pi).arguments, piHooked.arguments, "added once")
         // The guard's hook and trust go; Coral's set, which holds the guard's hook too, comes first.
         XCTAssertEqual(make(.codex).adding(launch, kind: .codex).arguments, launch.codexArguments)
         let config = try XCTUnwrap(make(.openCode).adding(launch, kind: .openCode).environment["OPENCODE_CONFIG_CONTENT"])
@@ -427,6 +445,44 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertEqual(try launch("codex", ["exec"], env: twice), "[exec]occ=\nexit=0")
         // No real copilot on PATH.
         XCTAssertEqual(try launch("copilot", [], env: env), "copilot: command not found\nexit=127")
+
+        // pi: another program named pi (cln's digits of π, a binary or a shell script) gets nothing added.
+        try "-e\n/g/pi/guard.js\n".write(to: folder.appendingPathComponent("launch/pi"), atomically: true, encoding: .utf8)
+        let piURL = real.appendingPathComponent("pi")
+        try fake.write(to: piURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: piURL.path)
+        XCTAssertEqual(try launch("pi", ["1000"], env: env), "[1000]occ=\nexit=0")
+        // pi behind a version manager's shim: volta (a link to volta-shim) and mise (a link to mise) are asked which pi
+        // they run; a pi.dev pi gets its extension, anything else doesn't. The shim itself still runs.
+        let tools = root.appendingPathComponent("tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        let realPi = tools.appendingPathComponent("cli.js")
+        try "#!/usr/bin/env node\n".write(to: realPi, atomically: true, encoding: .utf8)
+        for manager in ["volta", "mise"] {
+            let shim = tools.appendingPathComponent(manager == "volta" ? "volta-shim" : "mise")
+            try fake.write(to: shim, atomically: true, encoding: .utf8)
+            let which = tools.appendingPathComponent(manager == "volta" ? "volta" : "mise-cmd")
+            try? FileManager.default.removeItem(at: piURL)
+            try FileManager.default.createSymbolicLink(at: piURL, withDestinationURL: shim)
+            let cli = real.appendingPathComponent(manager)
+            try? FileManager.default.removeItem(at: cli)
+            try "#!/bin/sh\n[ \"$1\" = which ] && [ \"$2\" = pi ] && echo '\(realPi.path)'\n".write(to: cli, atomically: true, encoding: .utf8)
+            for url in [shim, cli] { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+            _ = which
+            XCTAssertEqual(try launch("pi", ["go"], env: env), "[-e][/g/pi/guard.js][go]occ=\nexit=0", manager)
+            try "#!/bin/sh\necho /bin/ls\n".write(to: cli, atomically: true, encoding: .utf8)
+            XCTAssertEqual(try launch("pi", ["go"], env: env), "[go]occ=\nexit=0", "\(manager) runs another pi")
+        }
+        try? FileManager.default.removeItem(at: piURL)
+        // pi.dev's agent, a node script: its extension goes in.
+        if let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].first(where: FileManager.default.isExecutableFile) {
+            let script = "#!/usr/bin/env node\nconsole.log(process.argv.slice(2).map((a) => `[${a}]`).join(\"\") + \"occ=\")\n"
+            try script.write(to: piURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: piURL.path)
+            var withNode = env
+            withNode["PATH"] = env["PATH"]! + ":" + (node as NSString).deletingLastPathComponent
+            XCTAssertEqual(try launch("pi", ["fix it"], env: withNode), "[-e][/g/pi/guard.js][fix it]occ=\nexit=0")
+        }
     }
 
     // MARK: Agent tools (AS1)

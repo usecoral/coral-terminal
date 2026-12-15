@@ -46,8 +46,11 @@ struct PermissionLaunch: Equatable, Sendable {
             launch.environment["OPENCODE_CONFIG_CONTENT"] = openCodeConfig(rules: rules, plugin: `guard`.openCodeFolder,
                                                                            servers: servers)
             launch.liveGuard = true
+        case .pi:
+            launch.arguments.insert(contentsOf: ["-e", `guard`.piGuardURL.path], at: 0)
+            launch.liveGuard = true
         // agy takes no hook for one start (terminal/docs/antigravity.md): no guard; its secrets still go.
-        case .antigravity, .pi, .shell:
+        case .antigravity, .shell:
             return launch
         }
         launch.environment[agentVariable] = agentID
@@ -221,8 +224,12 @@ extension PermissionLaunch {
                 return self
             }
             launch.environment["OPENCODE_CONFIG_CONTENT"] = String(decoding: data, as: UTF8.self)
+        case .pi:
+            // The card half joins the guard's extension (pi takes `-e` more than once).
+            guard !arguments.contains(files.piExtensionURL.path) else { return self }
+            launch.arguments = ["-e", files.piExtensionURL.path] + arguments
         // agy's hooks are the shared entry in ~/.gemini/config/hooks.json, not a start flag.
-        case .antigravity, .pi, .shell:
+        case .antigravity, .shell:
             return self
         }
         // Coral's set holds the guard's hook: with an agent id, the guard holds from now on (Codex too, whose own

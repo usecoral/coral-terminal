@@ -30,6 +30,56 @@ final class ChatLiveTests: XCTestCase {
         XCTAssertTrue(ChatLive.allows(launch(.claudeCode), linked: true))
         XCTAssertTrue(ChatLive.allows(launch(.codex), linked: true))
         XCTAssertTrue(ChatLive.allows(launch(.antigravity), linked: true))
+        XCTAssertTrue(ChatLive.allows(launch(.pi), linked: true))
+        XCTAssertEqual(ChatLive.hookAgent(.pi), .pi)
+    }
+
+    // MARK: pi (screens as pi 1.10 draws them in a 100-column terminal, 2026-12-15)
+
+    private let piRule = String(repeating: "─", count: 100)
+    private let piFooter = "/Users/x/proj\n0.0%/128k (auto)                                              (fake) fake"
+
+    func testPiIdleEditorIsReadyAndEmpty() {
+        let idle = "\n\n\(piRule)\n\n\(piRule)\n\(piFooter)"
+        XCTAssertTrue(ChatLive.ready(.pi, screen: idle, started: false))
+        XCTAssertTrue(ChatLive.inputEmpty(.pi, screen: idle))
+        XCTAssertFalse(ChatLive.working(.pi, screen: idle))
+        XCTAssertTrue(ChatLive.agentShowing(.pi, screen: idle, hooked: false))
+    }
+
+    func testPiDraftIsReadyButNotEmpty() {
+        let draft = "\n\(piRule)\ndraft words\n\(piRule)\n\(piFooter)"
+        XCTAssertTrue(ChatLive.ready(.pi, screen: draft, started: false))
+        XCTAssertFalse(ChatLive.inputEmpty(.pi, screen: draft))
+    }
+
+    func testPiTakesNoMessageWhileWorkingOrWithADialogOpen() {
+        let working = "── ⠼ Working " + String(repeating: "─", count: 80) + "\n\n\(piRule)\n\(piFooter)"
+        XCTAssertTrue(ChatLive.working(.pi, screen: working))
+        XCTAssertFalse(ChatLive.ready(.pi, screen: working, started: true))
+        XCTAssertFalse(ChatLive.inputEmpty(.pi, screen: working))
+        let dialog = "\(piRule)\n\n Coral: allow git push?\n git push --dry-run\n\n → Yes\n   No\n\n ↑↓ navigate  enter select  escape/ctrl+c cancel\n\n\(piRule)\n\(piFooter)"
+        XCTAssertFalse(ChatLive.ready(.pi, screen: dialog, started: true), "Return would answer the dialog")
+        XCTAssertFalse(ChatLive.inputEmpty(.pi, screen: dialog))
+        XCTAssertTrue(ChatLive.agentShowing(.pi, screen: dialog, hooked: false))
+        XCTAssertFalse(ChatLive.ready(.pi, screen: "pi starting...", started: false), "no editor yet")
+    }
+
+    /// pi's own pickers in the editor's place and its slash menu under it (pi 1.10): Return would pick, so not ready.
+    func testPiTakesNoMessageWhileAPickerIsOpen() {
+        let thinking = "hi\nok\n\(piRule)\nThinking Level\nShift+Tab cycles thinking levels in-session\n>\n→ ✓ off       No reasoning\n  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel\n\(piRule)\n\(piFooter)"
+        let fork = " Fork from Message\n Select a user message to copy the active path up to that point into a new session\n\(piRule)\n› hi\n  Message 1 of 1\n\(piRule)\n\(piFooter)"
+        let slash = " ok\n\(piRule)\n/\n\(piRule)\n→ settings       Open settings menu\n  model          <provider/model> — Select model (opens selector UI)\n  (1/24)\n\(piFooter)"
+        let retrying = "── ⠋ Retrying (1/3) in 2s… " + String(repeating: "─", count: 60) + "\n\n\(piRule)\n\(piFooter)"
+        for (name, screen) in [("thinking", thinking), ("fork", fork), ("slash", slash), ("retrying", retrying)] {
+            XCTAssertFalse(ChatLive.ready(.pi, screen: screen, started: true), name)
+            XCTAssertFalse(ChatLive.inputEmpty(.pi, screen: screen), name)
+        }
+        XCTAssertTrue(ChatLive.working(.pi, screen: retrying))
+        // A reply above the editor may hold "→" or "(1/2)": only the editor's place and below count.
+        let reply = "→ Step one\n(1/2)\n\(piRule)\n\n\(piRule)\n\(piFooter)"
+        XCTAssertTrue(ChatLive.ready(.pi, screen: reply, started: true))
+        XCTAssertTrue(ChatLive.inputEmpty(.pi, screen: reply))
     }
 
     func testEverythingElseStaysTerminalOnly() {

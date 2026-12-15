@@ -39,12 +39,17 @@ final class RecentlyClosedTests: XCTestCase {
         // pi: a "provider/id" model, the session by id, the task as the last word (no prompt flag).
         let pi = StartCommand.make(kind: .pi, executable: URL(fileURLWithPath: "/bin/pi"),
                                    launch: launch(), model: "anthropic/claude-opus-5-5", resume: "0193a2b4")
-        XCTAssertEqual(pi.words, ["/bin/pi", "--model", "anthropic/claude-opus-5-5", "--session", "0193a2b4"])
+        XCTAssertEqual(pi.words, ["/bin/pi", "--model", "anthropic/claude-opus-5-5", "--session-id", "0193a2b4"])
         XCTAssertNil(pi.promptFlag)
         XCTAssertEqual(pi.sessionID, "0193a2b4")
         let piBad = StartCommand.make(kind: .pi, executable: URL(fileURLWithPath: "/bin/pi"), launch: launch(),
                                       model: "x; rm -rf ~", resume: "-rf")
-        XCTAssertEqual(piBad.words, ["/bin/pi"], "an unsafe model or id is dropped")
+        XCTAssertEqual(piBad.words.prefix(2), ["/bin/pi", "--session-id"], "an unsafe model or id is dropped; a fresh session")
+        // A fresh pi: Coral picks its session id (a lowercased UUID), so Chat finds its file from the start.
+        let fresh = StartCommand.make(kind: .pi, executable: URL(fileURLWithPath: "/bin/pi"), launch: launch(), model: nil,
+                                      sessionID: "0193A2B4-C0DE-7000-8000-000000000001")
+        XCTAssertEqual(fresh.words, ["/bin/pi", "--session-id", "0193a2b4-c0de-7000-8000-000000000001"])
+        XCTAssertEqual(fresh.sessionID, "0193a2b4-c0de-7000-8000-000000000001")
     }
 
     func testAnIDHooksWouldNotReportStartsFresh() {

@@ -452,7 +452,7 @@ final class TabMenus: NSObject, NSMenuDelegate {
         return item
     }
 
-    nonisolated static func resumes(_ kind: AgentKind) -> Bool { [.shell, .claudeCode, .codex].contains(kind) }
+    nonisolated static func resumes(_ kind: AgentKind) -> Bool { [.shell, .claudeCode, .codex, .pi].contains(kind) }
 
     /// The command that opens the agent's conversation again (S.3): a shell's folder, or the agent's own session id in
     /// the folder it ran in (Claude Code and Codex look up a session by folder). nil for an agent whose id isn't known:
@@ -469,7 +469,7 @@ final class TabMenus: NSObject, NSMenuDelegate {
         case .claudeCode: cd + "claude --resume \(id)"
         case .codex: cd + "codex resume \(id)"
         case .antigravity: cd + "agy --conversation \(id)"
-        case .pi: cd + "pi --session \(id)"
+        case .pi: cd + "pi --session-id \(id)"
         case .copilot, .openCode, .shell: nil
         }
     }

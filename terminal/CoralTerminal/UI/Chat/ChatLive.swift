@@ -5,7 +5,7 @@ import TerminalKit
 /// tests pin the rules.
 enum ChatLive {
     /// The agents Chat reads and sends to.
-    static let kinds: Set<AgentKind> = [.claudeCode, .codex, .antigravity]
+    static let kinds: Set<AgentKind> = [.claudeCode, .codex, .antigravity, .pi]
 
     /// A started tab of one of `kinds`, while the session host takes messages for agents (`linked`, protocol v5).
     /// Others keep their Terminal face only: Chat can't read their sessions or send to them yet.
@@ -20,6 +20,7 @@ enum ChatLive {
         case .claudeCode: .claudeCode
         case .codex: .codex
         case .antigravity: .antigravity
+        case .pi: .pi
         default: nil
         }
     }
@@ -31,6 +32,7 @@ enum ChatLive {
         case .claudeCode: claudeReady(screen, started: started)
         case .codex: codexReady(screen)
         case .antigravity: antigravityReady(screen)
+        case .pi: piReady(screen)
         default: false
         }
     }
@@ -40,6 +42,7 @@ enum ChatLive {
     static func working(_ kind: AgentKind, screen: String) -> Bool {
         let bottom = bottomLines(screen)
         if kind == .antigravity { return antigravityBusyMarks.contains(where: bottom.contains) }
+        if kind == .pi { return piWorking(rows(bottom)) }
         return bottom.lowercased().contains("esc to interrupt")
     }
 
@@ -63,6 +66,51 @@ enum ChatLive {
         guard !antigravityListMarks.contains(where: bottom.contains),
               !antigravityBusyMarks.contains(where: bottom.contains) else { return false }
         return antigravityPromptRow(rows(bottom), closed: false) != nil
+    }
+
+    // MARK: pi
+
+    /// The key hint row pi 1.10 draws under a dialog in its editor's place (an extension's confirm or select, Coral's
+    /// "Coral: allow git push?"): "↑↓ navigate  enter select  escape/ctrl+c cancel". A message's Return would pick.
+    static let piListMarks = ["↑↓ navigate", "enter select", "escape/ctrl+c cancel"]
+
+    /// pi's editor's top rule carries words while a turn runs: its spinner ("── ⠼ Working ──────"), "Retrying (1/3)
+    /// in 2s…", "Compacting context…", or an extension's own working message. A plain rule has none.
+    static func piWorking(_ rows: [String]) -> Bool {
+        rows.contains { $0.hasPrefix("── ") && !isBorder($0) }
+    }
+
+    /// pi's own pickers drawn in its editor's place (pi 1.10's /model, /thinking, /fork, /tree, /resume) and its
+    /// slash command menu under the editor: their hint rows, counters and pointers. Return would pick from them.
+    /// Only the editor's place and what is under it count: a reply above may hold "→" or "(1/2)" itself.
+    static func piPicker(_ rows: [String]) -> Bool {
+        let hints = ["enter to select", "to cancel", "↑/↓ move", "type to search", "select a user message"]
+        let rules = rows.indices.filter { isBorder(rows[$0]) }
+        let from = rules.count >= 2 ? rules[rules.count - 2] : 0
+        return rows[from...].contains { row in
+            let lower = row.lowercased()
+            return hints.contains(where: lower.contains) || row.hasPrefix("→ ") || row.hasPrefix("› ") || row == ">"
+                || row.wholeMatch(of: /\(\d+\/\d+\)/) != nil || row.wholeMatch(of: /Message \d+ of \d+/) != nil
+        }
+    }
+
+    /// pi's editor as pi 1.10 draws it: a full-width rule, the lines of a draft (one empty line when there is
+    /// none), another rule, then its footer (the folder, then the usage and model). The rows between the last two
+    /// rules (none for an empty editor: `bottomLines` drops blank rows); nil when the editor isn't on screen.
+    static func piEditor(_ rows: [String]) -> ArraySlice<String>? {
+        let rules = rows.indices.filter { isBorder(rows[$0]) }
+        guard rules.count >= 2, let bottom = rules.last else { return nil }
+        return rows[(rules[rules.count - 2] + 1)..<bottom]
+    }
+
+    /// Whether pi can take a message: its editor on screen, no dialog in its place, no turn running. pi would queue a
+    /// message mid-turn, but an extension can open a dialog at any moment of a turn (Coral's own ask for a risky
+    /// action), and the message's Return would answer it: like agy, a message goes in only while pi is idle.
+    static func piReady(_ screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        let rows = rows(bottom)
+        guard !piListMarks.contains(where: bottom.contains), !piWorking(rows), !piPicker(rows) else { return false }
+        return piEditor(rows) != nil
     }
 
     /// The index of agy's prompt row in `rows`: the last row starting with ">" with a rule right above it, and with
@@ -120,8 +168,10 @@ enum ChatLive {
         let marks = switch kind {
         case .codex: codexPromptMarks + codexListMarks
         case .antigravity: antigravityPromptMarks + antigravityListMarks
+        case .pi: piListMarks
         default: claudePromptMarks + claudeDialogMarks
         }
+        if kind == .pi, piEditor(rows(bottom)) != nil { return true }
         return marks.contains(where: bottom.contains)
     }
 
@@ -152,6 +202,10 @@ enum ChatLive {
         let bottom = bottomLines(screen)
         guard !working(kind, screen: screen) else { return false }
         let rows = rows(bottom)
+        if kind == .pi {
+            guard !piListMarks.contains(where: bottom.contains), !piPicker(rows), let editor = piEditor(rows) else { return false }
+            return editor.allSatisfy(\.isEmpty)
+        }
         if kind == .antigravity {
             guard !antigravityListMarks.contains(where: bottom.contains), let at = antigravityPromptRow(rows)
             else { return false }

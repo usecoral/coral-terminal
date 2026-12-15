@@ -14,16 +14,25 @@ struct SessionFiles: Sendable {
     var copilotRoot: URL
     /// Antigravity's conversations: `<id>/.system_generated/logs/transcript_full.jsonl`.
     var antigravityRoot: URL
+    /// pi's sessions (`~/.pi/agent/sessions`): one folder per working folder (`--<path with "-">--`), each session
+    /// `<time>_<session id>.jsonl` inside. pi may keep them elsewhere (`PiFolders`): `piEnvironment` says where.
+    var piRoot: URL
+    var home: URL
+    /// pi's variables; nil reads them when a file is looked up, so one read after the login shell answered counts.
+    var piEnvironment: [String: String]?
     /// Where Coral's OpenCode plugin writes `<session id>.jsonl`: this app's own folder (its hooks), then Coral
     /// Island's (when Coral Island's hooks run OpenCode instead).
     var openCodeRoots: [URL]
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
-         openCodeRoots: [URL] = SessionFiles.defaultOpenCodeRoots) {
+         openCodeRoots: [URL] = SessionFiles.defaultOpenCodeRoots, piEnvironment: [String: String]? = nil) {
+        self.home = home
+        self.piEnvironment = piEnvironment
         claudeRoot = home.appending(path: ".claude/projects", directoryHint: .isDirectory)
         codexRoot = home.appending(path: ".codex/sessions", directoryHint: .isDirectory)
         copilotRoot = home.appending(path: ".copilot/session-state", directoryHint: .isDirectory)
         antigravityRoot = home.appending(path: ".gemini/antigravity-cli/brain", directoryHint: .isDirectory)
+        piRoot = home.appending(path: ".pi/agent/sessions", directoryHint: .isDirectory)
         self.openCodeRoots = openCodeRoots
     }
 
@@ -150,6 +159,43 @@ struct SessionFiles: Sendable {
         return Self.isRegularFile(file) ? file : nil
     }
 
+    /// A pi session's file, by its id: in each place pi may keep it (`PiFolders.sessionRoots`), its own override
+    /// first; in the folder-per-folder layout, its folder's own sessions folder first (pi names it after the folder,
+    /// with "/", "\\" and ":" as "-"), and with `scan`, any of them. Only names ending "_<id>.jsonl", and only files.
+    func piFile(id: String, folder: String?, scan: Bool = true) -> URL? {
+        guard AgentSessionEvent.isValidID(id) else { return nil }
+        let suffix = "_\(id).jsonl"
+        func find(in dir: URL) -> URL? {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+            return names.filter { $0.hasSuffix(suffix) }.sorted().last
+                .map { dir.appending(path: $0, directoryHint: .notDirectory) }
+                .flatMap { Self.isRegularFile($0) ? $0 : nil }
+        }
+        var roots = PiFolders.sessionRoots(folder: folder, environment: piEnvironment ?? PiFolders.environment(), home: home)
+        if !roots.contains(where: { $0.url == piRoot.standardizedFileURL }) { roots.append(.init(url: piRoot, flat: false)) }
+        for root in roots {
+            if root.flat {
+                if let file = find(in: root.url) { return file }
+                continue
+            }
+            if let folder, let own = Self.piFolderName(folder),
+               let file = find(in: root.url.appending(path: own, directoryHint: .isDirectory)) { return file }
+            guard scan else { continue }
+            let dirs = (try? FileManager.default.contentsOfDirectory(atPath: root.url.path)) ?? []
+            for dir in dirs.sorted() where dir.hasPrefix("--") {
+                if let file = find(in: root.url.appending(path: dir, directoryHint: .isDirectory)) { return file }
+            }
+        }
+        return nil
+    }
+
+    /// pi's name for a working folder's sessions folder: "/Users/x/app" is "--Users-x-app--". Nil for a relative one.
+    static func piFolderName(_ folder: String) -> String? {
+        guard folder.hasPrefix("/") else { return nil }
+        let inner = folder.dropFirst().map { "/\\:".contains($0) ? "-" : String($0) }.joined()
+        return "--" + inner + "--"
+    }
+
     /// Any agent's session file by its id; nil for a shell.
     func file(kind: AgentKind, id: String, folder: String?, scan: Bool = true) -> URL? {
         switch kind {
@@ -158,8 +204,8 @@ struct SessionFiles: Sendable {
         case .copilot: copilotFile(id: id)
         case .openCode: openCodeFile(id: id)
         case .antigravity: antigravityFile(id: id)
-        // pi tells Coral no session id (it has no hooks), so there is none to look up.
-        case .pi, .shell: nil
+        case .pi: piFile(id: id, folder: folder)
+        case .shell: nil
         }
     }
 
@@ -234,12 +280,14 @@ final class LiveLookup: @unchecked Sendable {
             }
             return files.codexFile(id: id, days: first ? Self.firstCodexDays : Self.laterCodexDays)
         }
-        if allKinds, kind != .claudeCode { return files.file(kind: kind, id: id, folder: folder) }
+        if allKinds, kind != .claudeCode, kind != .pi { return files.file(kind: kind, id: id, folder: folder) }
         let scan = lock.withLock { () -> Bool in
             if let lastScan, now.timeIntervalSince(lastScan) < Self.scanEvery { return false }
             lastScan = now
             return true
         }
+        // pi writes its file only at the first prompt: between scans, only its own folder's sessions are looked in.
+        if kind == .pi { return files.piFile(id: id, folder: folder, scan: scan) }
         return files.claudeFile(id: id, folder: folder, scan: scan)
     }
 }

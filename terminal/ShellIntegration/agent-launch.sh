@@ -61,6 +61,33 @@ island() {
 
 hooks=${CORAL_TERMINAL_HOOKS-}
 file=$hooks/launch/$name
+# pi: only pi.dev's agent takes Coral's extension: a node or bun script (npm, Homebrew, bun), or a launcher that names
+# its package (pnpm and npm shims). A version manager's own shim (volta, mise, asdf) is asked which pi it runs, and
+# that file is checked the same way; the shim itself still runs. Another program named pi (cln's digits of pi) gets
+# nothing added.
+is_pi() {
+  [ -n "$1" ] && [ -f "$1" ] || return 1
+  head -c 128 "$1" 2>/dev/null | head -n 1 | tr -d '\r' | grep -qsE '^#!.*[/ ](node|bun)( |$)' && return 0
+  head -c 4096 "$1" 2>/dev/null | grep -qsaF 'pi-coding-agent'
+}
+# Asked only when Coral's lines could go in at all (the same gate as below), so nothing else waits on a manager.
+if [ "$name" = pi ] && [ -t 0 ] && [ -n "${CORAL_TERMINAL_HOOKS-}" ] && [ -e "$CORAL_TERMINAL_HOOKS/hooks-on" ] \
+  && ! is_pi "$real"; then
+  managed=
+  link=$(readlink "$real" 2>/dev/null)
+  case $link in
+    *volta-shim) managed=$(volta which pi 2>/dev/null </dev/null) ;;
+    */mise | mise) managed=$(mise which pi 2>/dev/null </dev/null) ;;
+  esac
+  if [ -z "$managed" ]; then
+    if head -c 1024 "$real" 2>/dev/null | grep -qsaE '(^|[ /"])mise[ "]'; then
+      managed=$(mise which pi 2>/dev/null </dev/null)
+    elif head -c 1024 "$real" 2>/dev/null | grep -qsaE '(^|[ /"])asdf (exec|which)'; then
+      managed=$(asdf which pi 2>/dev/null </dev/null)
+    fi
+  fi
+  is_pi "$managed" || file=
+fi
 # Only for an agent started at a terminal (stdin is one): a script's or another agent's tool run without one gets
 # none, so a held ask can't stop it.
 if [ -t 0 ] && [ -n "$hooks" ] && [ -e "$hooks/hooks-on" ] && [ -f "$file" ] && [ ! -h "$file" ] && [ -O "$file" ] \

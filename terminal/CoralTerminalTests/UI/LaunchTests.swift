@@ -563,6 +563,52 @@ final class LaunchTests: XCTestCase {
         XCTAssertNil(InstalledAgents.parsePATH("__CORAL_PATH__relative:bin__CORAL_PATH__"))
     }
 
+    /// `pi --offline --list-models` as pi 1.10 prints it, and its saved default.
+    func testPisModelListAndDefault() {
+        let list = """
+            provider   model                               context  max-out  thinking  images
+            anthropic  claude-opus-5-5                     1M       128K     yes       yes
+            google     gemini-3.5-flash                    1.0M     65.5K    yes       yes
+            google     gemini-3.5-flash                    1.0M     65.5K    yes       yes
+            """
+        let settings = Data(#"{"defaultProvider":"google","defaultModel":"gemini-3.5-flash"}"#.utf8)
+        let models = AgentModelLists.pi(list: list, settings: settings)
+        XCTAssertEqual(models?.options.map(\.id), ["anthropic/claude-opus-5-5", "google/gemini-3.5-flash"])
+        XCTAssertEqual(models?.options.first?.name, "claude-opus-5-5 (anthropic)")
+        XCTAssertEqual(models?.defaultName, "gemini-3.5-flash (google)")
+        XCTAssertNil(AgentModelLists.pi(list: "No models available. Use /login or set an API key environment variable.\n",
+                                        settings: nil), "no provider signed in (pi 1.10's own words)")
+        XCTAssertNil(AgentModelLists.pi(list: list, settings: nil)?.defaultName)
+    }
+
+    func testTheLoginShellsPiVariables() {
+        let output = "noise__CORAL_PATH__/usr/bin__CORAL_PATH__PI_CODING_AGENT_DIR=/Users/x/pi\nPI_CODING_AGENT_SESSION_DIR=\nHOME=/x\n"
+        XCTAssertEqual(InstalledAgents.parseVariables(output), ["PI_CODING_AGENT_DIR": "/Users/x/pi"],
+                       "only pi's, only absolute paths")
+        XCTAssertEqual(InstalledAgents.parsePATH(output), ["/usr/bin"], "PATH as before")
+    }
+
+    /// The login shell's command runs in zsh, bash and fish alike: PATH, then pi's variables, nothing else.
+    func testTheLoginCommandRunsInEveryShell() throws {
+        let script = #"printf "__CORAL_PATH__%s__CORAL_PATH__" "$PATH"; "# + InstalledAgents.variablesCommand
+        for shell in ["/bin/zsh", "/bin/bash", "/bin/tcsh", "/bin/csh", "/opt/homebrew/bin/fish", "/usr/local/bin/fish"]
+        where FileManager.default.isExecutableFile(atPath: shell) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: shell)
+            p.arguments = ["-c", script]
+            p.environment = ["PATH": "/usr/bin:/bin", "PI_CODING_AGENT_DIR": "/Users/x/pi", "SECRET": "nope"]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            XCTAssertEqual(InstalledAgents.parsePATH(text), ["/usr/bin", "/bin"], shell)
+            XCTAssertEqual(InstalledAgents.parseVariables(text), ["PI_CODING_AGENT_DIR": "/Users/x/pi"], shell)
+            XCTAssertFalse(text.contains("nope"), "\(shell): nothing else leaves the shell")
+        }
+    }
+
     func testNamesAndInstallPages() {
         XCTAssertEqual(InstalledAgents.kinds, [.claudeCode, .codex, .openCode, .copilot, .antigravity, .pi])
         XCTAssertEqual(InstalledAgents.kinds.map(InstalledAgents.executableName), ["claude", "codex", "opencode", "copilot", "agy", "pi"])

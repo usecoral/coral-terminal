@@ -94,7 +94,7 @@ function __coral_terminal_set_editor --on-event fish_prompt
 end
 
 # T3.5: while the app's agent hooks are on, the launchers in bin/ come first on PATH, so `claude`, `codex`,
-# `copilot` and `opencode` start with Coral's hooks; they run the real agent next on PATH. Put back first at every
+# `copilot`, `opencode` and `pi` start with Coral's hooks; they run the real agent next on PATH. Put back first at every
 # prompt, after a PATH manager's own hook moved its folders ahead. Off: taken out again.
 function __coral_terminal_agent_path
     set -l kept

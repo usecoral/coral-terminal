@@ -867,6 +867,8 @@ struct ServerRow: View {
                     .transition(.opacity)
             } else if server.pid != nil || server.stopped {
                 if !server.stopped {
+                    SmallButtonBlock(title: "Preview", tip: "Open localhost\(server.port) beside its agent") { actions.perform(.serverPreview(server.id)) }
+                        .transition(.opacity)
                     SmallButtonBlock(title: "Open", tip: "Open localhost\(server.port) in your browser") { actions.perform(.serverOpen(server.id)) }
                         .transition(.opacity)
                 }
@@ -887,7 +889,10 @@ struct ServerRow: View {
                 Button(server.stopped ? "Start" : "Stop") {
                     actions.perform(server.stopped ? .serverStart(server.id) : .serverStop(server.id))
                 }
-                if !server.stopped { Button("Open") { actions.perform(.serverOpen(server.id)) } }
+                if !server.stopped {
+                    Button("Preview") { actions.perform(.serverPreview(server.id)) }
+                    Button("Open") { actions.perform(.serverOpen(server.id)) }
+                }
             }
         }
     }

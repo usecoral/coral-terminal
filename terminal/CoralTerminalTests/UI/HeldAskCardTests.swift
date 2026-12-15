@@ -372,6 +372,22 @@ final class HeldAskCardTests: XCTestCase {
         XCTAssertNil(HeldAskCard.reply(.form(.declined), payload: bash))
     }
 
+    /// pi's extension asks in Claude Code's shape (`AgentHooks.piExtensionTemplate`): the same card, and the reply it
+    /// reads (`decision.behavior`).
+    func testPisRiskyCommandIsACommandCardAndItsReplyIsClaudes() throws {
+        let envelope: [String: Any] = ["agent": "pi", "payload": [
+            "hook_event_name": "PermissionRequest", "session_id": "pi-42", "tool_name": "Bash", "cwd": "/tmp/work",
+            "tool_input": ["command": "git push origin main"], "tool_use_id": "t1",
+        ]]
+        let payload = Array(try JSONSerialization.data(withJSONObject: envelope))
+        guard case .command(let p) = HeldAskCard.request(payload: payload) else { return XCTFail("not a command") }
+        XCTAssertEqual(p.detail, "git push origin main")
+        XCTAssertNil(p.alwaysLabel, "nothing to remember for pi")
+        XCTAssertEqual(HeldAskCard.reply(.permission(.allowOnce), payload: payload), AgentHookReply.allow)
+        XCTAssertEqual(HeldAskCard.reply(.permission(.deny), payload: payload),
+                       AgentHookReply.deny(AgentHookReply.defaultDenyMessage))
+    }
+
     func testAlwaysWithNoSuggestionsIsAPlainAllow() throws {
         let codex = try Self.envelope("A7-codex-PermissionRequest-network.json")
         XCTAssertEqual(HeldAskCard.reply(.permission(.always), payload: codex), AgentHookReply.allow)

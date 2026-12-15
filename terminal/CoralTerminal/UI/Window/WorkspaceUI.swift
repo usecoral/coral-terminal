@@ -1246,13 +1246,14 @@ final class WorkspaceUI {
         guard changes(for: tab) != nil else { return }
         if changesShown[tab.id] == nil { refreshChanges(tab) }
         if presentation != .window, fileShown[tab.id] != nil || partShown[tab.id] != nil || envShown[tab.id] != nil
-            || sqlShown[tab.id] != nil || commandsShown[tab.id] != nil {
+            || sqlShown[tab.id] != nil || commandsShown[tab.id] != nil || previewShown[tab.id] != nil {
             // Changes take the pane: a file or a Part there closes, so it doesn't come back when they leave.
             withAnimation(ChangesState.motion) {
                 fileShown[tab.id] = nil
                 partShown[tab.id] = nil
                 envShown[tab.id] = nil
             commandsShown[tab.id] = nil
+            dropPreview(tab.id)
                 sqlShown[tab.id] = nil
             }
         }
@@ -1340,6 +1341,7 @@ final class WorkspaceUI {
             partShown[tab.id] = nil
             envShown[tab.id] = nil
             commandsShown[tab.id] = nil
+            dropPreview(tab.id)
             sqlShown[tab.id] = nil
         }
         if let shown = changesShown[tab.id], shown == .pane || shown == .full { present(nil, for: tab.id) }
@@ -1361,7 +1363,7 @@ final class WorkspaceUI {
     /// Whether any tab shows something on the right of its canvas (changes, a file or a Part).
     private var anyOnCanvas: Bool {
         changesShown.values.contains { $0 == .pane || $0 == .full } || !fileShown.isEmpty || !partShown.isEmpty
-            || !envShown.isEmpty || !sqlShown.isEmpty || !commandsShown.isEmpty
+            || !envShown.isEmpty || !sqlShown.isEmpty || !commandsShown.isEmpty || !previewShown.isEmpty
     }
 
     // MARK: A Part on the right (P2.6)
@@ -1384,6 +1386,7 @@ final class WorkspaceUI {
             fileShown[tab.id] = nil
             envShown[tab.id] = nil
             commandsShown[tab.id] = nil
+            dropPreview(tab.id)
             sqlShown[tab.id] = nil
         }
         if let shown = changesShown[tab.id], shown == .pane || shown == .full { present(nil, for: tab.id) }
@@ -1411,6 +1414,7 @@ final class WorkspaceUI {
             partShown[tab.id] = nil
             sqlShown[tab.id] = nil
             commandsShown[tab.id] = nil
+            dropPreview(tab.id)
         }
         if let shown = changesShown[tab.id], shown == .pane || shown == .full { present(nil, for: tab.id) }
         canvasPanesChanged(wasOnCanvas: wasOnCanvas)
@@ -1458,6 +1462,7 @@ final class WorkspaceUI {
         withAnimation(ChangesState.motion) {
             commandsShown[tab.id] = CommandsModel(project: project, projectName: name, draft: draft)
             fileShown[tab.id] = nil
+            dropPreview(tab.id)
             partShown[tab.id] = nil
             envShown[tab.id] = nil
             sqlShown[tab.id] = nil
@@ -1475,6 +1480,74 @@ final class WorkspaceUI {
         guard commandsShown[tabID] != nil else { return }
         let wasOnCanvas = anyOnCanvas
         commandsShown[tabID] = nil
+        canvasPanesChanged(wasOnCanvas: wasOnCanvas)
+    }
+
+    // MARK: Preview on the right (T5.21, Figma LP1, S1, S2)
+
+    /// The running app each tab shows on the right, one of the pane's kinds. Its header sits on the agent's header
+    /// line, and the agent's header keeps only its name, face switch and changes (S1).
+    private(set) var previewShown: [String: PreviewModel] = [:]
+    /// Focus (S2): the preview has the whole canvas, with the Chat strip to come back.
+    private(set) var previewFocused: Set<String> = []
+
+    /// Shows `url` beside the tab: a preview already open there goes to it; the other kinds give way.
+    func showPreview(_ url: URL, project: String?, for tab: TabItem) {
+        guard PreviewPolicy.allowed(url) else { return }
+        if let shown = previewShown[tab.id] {
+            if shown.url != url { shown.load(url) }
+            return
+        }
+        let wasOnCanvas = anyOnCanvas
+        withAnimation(ChangesState.motion) {
+            previewShown[tab.id] = PreviewModel(url: url, projectID: project)
+            fileShown[tab.id] = nil
+            partShown[tab.id] = nil
+            envShown[tab.id] = nil
+            sqlShown[tab.id] = nil
+            commandsShown[tab.id] = nil
+        }
+        if let shown = changesShown[tab.id], shown == .pane || shown == .full { present(nil, for: tab.id) }
+        canvasPanesChanged(wasOnCanvas: wasOnCanvas)
+    }
+
+    func closePreview(for tab: TabItem) {
+        withAnimation(ChangesState.motion) { forgetPreview(tab.id) }
+    }
+
+    /// Mark's Send (phase 2): the marks' pictures and words to the tab's agent as one message (set by the window).
+    /// Nil when the message went; else what to say, and the marks stay drafts.
+    @ObservationIgnored var sendPreviewMarks: ((TabItem, [PreviewMark], URL) -> String?)?
+    /// The Network and Console drawer's Copy (false) and Send (true), scrubbed first (set by the window).
+    @ObservationIgnored var previewLogOut: ((TabItem, @escaping PreviewDrawerActions.Make, Bool) -> Void)?
+
+    /// ⌥⌘I: the Network and Console drawer of the tab's preview.
+    func togglePreviewDrawer(for tab: TabItem) {
+        previewShown[tab.id]?.toggleDrawer()
+    }
+
+    /// Focus and back (the pane's focus button, S2).
+    func togglePreviewFocus(for tab: TabItem) {
+        guard previewShown[tab.id] != nil else { return }
+        withAnimation(ChangesState.motion) {
+            if previewFocused.contains(tab.id) { previewFocused.remove(tab.id) } else { previewFocused.insert(tab.id) }
+        }
+    }
+
+    /// Another kind took the pane: the page stops and Focus goes with it.
+    private func dropPreview(_ tabID: String) {
+        previewShown[tabID]?.close()
+        previewShown[tabID] = nil
+        previewFocused.remove(tabID)
+    }
+
+    /// The tab closed, or another kind took the pane: the page stops.
+    func forgetPreview(_ tabID: String) {
+        previewFocused.remove(tabID)
+        guard let shown = previewShown[tabID] else { return }
+        let wasOnCanvas = anyOnCanvas
+        shown.close()
+        previewShown[tabID] = nil
         canvasPanesChanged(wasOnCanvas: wasOnCanvas)
     }
 
@@ -1551,6 +1624,7 @@ final class WorkspaceUI {
             partShown[tab.id] = nil
             envShown[tab.id] = nil
             commandsShown[tab.id] = nil
+            dropPreview(tab.id)
         }
         if let shown = changesShown[tab.id], shown == .pane || shown == .full { present(nil, for: tab.id) }
         canvasPanesChanged(wasOnCanvas: wasOnCanvas)

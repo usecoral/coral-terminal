@@ -32,6 +32,8 @@ struct Inspector: View {
     /// Agents start agents: the tabs the open one started, with their state and PR; nothing shows with none.
     var started: [StartedRows.Chip] = []
     var serverAction: (ServerItem) -> Void = { _ in }
+    /// The server's page beside the tab (T5.21).
+    var serverPreview: (ServerItem) -> Void = { _ in }
     /// The tab whose images the sections were last laid out for: they move for an image arriving, never for
     /// another tab showing.
     @State private var imagesTab: String?
@@ -90,7 +92,7 @@ struct Inspector: View {
                         section("Running") {
                             VStack(alignment: .leading, spacing: 9) {
                                 ForEach(servers) { server in
-                                    RunningRow(server: server) { serverAction(server) }
+                                    RunningRow(server: server, preview: { serverPreview(server) }) { serverAction(server) }
                                         .transition(.opacity)
                                 }
                             }
@@ -400,6 +402,8 @@ private struct SeeAllButton: View {
 /// which turns into Start once stopped, so a server can be stopped without leaving the chat.
 private struct RunningRow: View {
     let server: ServerItem
+    /// Preview (T5.21): the page beside the tab.
+    var preview: (() -> Void)? = nil
     let act: () -> Void
 
     @State private var hovering = false
@@ -415,6 +419,12 @@ private struct RunningRow: View {
                 .foregroundStyle(Theme.textTertiary)
                 .lineLimit(1)
                 .contentTransition(.opacity)
+            if let preview, server.pid != nil, !server.stopped {
+                IconButton(icon: .globe, help: "Preview \(server.port) here", size: 12, frame: 20, action: preview)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    .accessibilityLabel("Preview \(server.port)")
+                    .transition(.opacity)
+            }
             if server.pid != nil || server.stopped {
                 Button(action: act) {
                     RunGlyph(stopped: server.stopped)

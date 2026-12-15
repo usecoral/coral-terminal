@@ -100,13 +100,14 @@ enum ServersPiece {
     /// What a press in the list asks for, by its action: `server.open`, `server.stop`, `server.start` (`{ server }`),
     /// `servers.row` (a click on a row) and `servers.filter` ("core-api only").
     enum Press: Equatable {
-        case open(String), stop(String), start(String), row(String)
+        case open(String), preview(String), stop(String), start(String), row(String)
         case filter
 
         init?(_ action: PartAction) {
             let server = action.args["server"]?.string
             switch (action.action, server) {
             case ("server.open", let id?): self = .open(id)
+            case ("server.preview", let id?): self = .preview(id)
             case ("server.stop", let id?): self = .stop(id)
             case ("server.start", let id?): self = .start(id)
             case ("servers.row", let id?): self = .row(id)
@@ -120,7 +121,7 @@ enum ServersPiece {
 
         var server: String? {
             switch self {
-            case .open(let id), .stop(let id), .start(let id), .row(let id): id
+            case .open(let id), .preview(let id), .stop(let id), .start(let id), .row(let id): id
             case .filter: nil
             }
         }
@@ -132,6 +133,9 @@ enum ServersPiece {
             case .open(let id):
                 guard found != nil else { return }
                 actions.perform(.serverOpen(id))
+            case .preview(let id):
+                guard found != nil else { return }
+                actions.perform(.serverPreview(id))
             case .stop(let id):
                 guard let found else { return }
                 if let job = found.job { PartBroker.shared.stop(job) } else { actions.perform(.serverStop(id)) }
@@ -204,6 +208,8 @@ enum ServersPiece {
                                               window: window)
         case .open: return ModActionAsks.Ask(mod: editedID, modName: name, wants: "wants to open localhost\(port) in your browser", line: line,
                                              verb: "Open", window: window)
+        case .preview: return ModActionAsks.Ask(mod: editedID, modName: name, wants: "wants to open localhost\(port) in Coral's preview",
+                                                line: line, verb: "Preview", window: window)
         case .row, .filter: return nil
         }
     }

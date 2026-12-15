@@ -50,7 +50,7 @@ public enum TranscriptDelta {
         // delta, up to `rolloutMaxBytes`.
         if truncated, lines.isEmpty || CodexRollout.matches(lines) || CopilotEvents.matches(lines)
             || OpenCodeTranscript.matches(lines) || GrokTranscript.matches(lines)
-            || AntigravityTranscript.matches(lines) {
+            || AntigravityTranscript.matches(lines) || PiTranscript.matches(lines) {
             let start = max(from, end > UInt64(rolloutMaxBytes) ? end - UInt64(rolloutMaxBytes) : 0)
             let cut = start > from
             if let all = Self.lines(handle, from: start, to: end, dropPartial: cut) { return (all, end) }
@@ -111,6 +111,7 @@ public struct BriefInput: Equatable, Sendable {
         if OpenCodeTranscript.matches(lines) { return OpenCodeTranscript.briefInput(lines, limits: limits) }
         if GrokTranscript.matches(lines) { return GrokTranscript.briefInput(lines, limits: limits) }
         if AntigravityTranscript.matches(lines) { return AntigravityTranscript.briefInput(lines, limits: limits) }
+        if PiTranscript.matches(lines) { return PiTranscript.briefInput(lines, limits: limits) }
         var input = BriefInput()
         for line in lines where Transcript.isMainThread(line) {
             switch line["type"]?.string {

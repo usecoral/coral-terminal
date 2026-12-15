@@ -88,6 +88,11 @@ enum MessageSend {
 
     static func deliver(_ message: Message, kind: AgentKind, seams: Seams) async -> Outcome {
         guard await seams.ready() else { return .failed(.notReady, imagesIn: false) }
+        // pi shows no mark for a pasted image: its paths go in the message, and pi's own read tool opens them.
+        if kind == .pi, !message.images.isEmpty {
+            guard let text = piText(message) else { return .failed(.unreachable, imagesIn: false) }
+            return await deliver(Message(text: text), kind: kind, seams: seams)
+        }
         var imagesIn = false
         if !message.images.isEmpty {
             guard seams.inFront() else { return .failed(.notRunning, imagesIn: false) }
@@ -127,6 +132,17 @@ enum MessageSend {
         case .notSent: return .failed(.unreachable, imagesIn: imagesIn)
         case .unconfirmed: return .unconfirmed
         }
+    }
+
+    /// A message to pi with images: the words, then a line naming each image's file for pi to read. Nil when a path
+    /// can't go in a message (a control character in it).
+    nonisolated static func piText(_ message: Message) -> String? {
+        let paths = message.images.map(\.file.path)
+        guard !paths.isEmpty, !paths.contains(where: { path in
+            path.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        }) else { return paths.isEmpty ? message.text : nil }
+        let list = (paths.count == 1 ? "Image: " : "Images: ") + paths.joined(separator: ", ")
+        return message.hasText ? message.text + "\n\n" + list : list
     }
 
     /// Return alone sends what the paste put in the agent's box. It goes in as a key, past the session host's own

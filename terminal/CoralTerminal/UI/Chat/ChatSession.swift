@@ -445,6 +445,7 @@ final class ChatSession {
     nonisolated static func turnEnded(_ lines: [JSONValue]) -> Bool? {
         // agy writes no turn end of its own: its newest prompt, reply or cancel decides.
         if AntigravityTranscript.matches(lines) { return AntigravityTranscript.turnEnded(lines) }
+        if PiTranscript.matches(lines) { return PiTranscript.turnEnded(lines) }
         for line in lines.reversed() {
             if line["type"]?.string == "event_msg" {
                 switch line["payload"]?["type"]?.string {

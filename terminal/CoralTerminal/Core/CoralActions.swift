@@ -51,6 +51,8 @@ enum CoralAction: Hashable, Sendable {
     case serverStop(String)
     case serverStart(String)
     case serverOpen(String)
+    /// The server's page in Coral's preview beside its tab (T5.21).
+    case serverPreview(String)
     /// A new Terminal beside a tab (nil: the open one), in its folder, as one pair (⌘D, T1.2).
     case splitNew(String?)
     /// Shows the second tab beside the first (Put a tab beside).
@@ -286,6 +288,7 @@ enum CoralAction: Hashable, Sendable {
         case .serverStop: .serverStop
         case .serverStart: .serverStart
         case .serverOpen: .serverOpen
+        case .serverPreview: .serverPreview
         case .splitNew: .splitNew
         case .splitWith: .splitWith
         case .splitSwap: .splitSwap
@@ -394,6 +397,7 @@ enum CoralAction: Hashable, Sendable {
         case serverStop = "server.stop"
         case serverStart = "server.start"
         case serverOpen = "server.open"
+        case serverPreview = "server.preview"
         case splitNew = "split.new"
         case splitWith = "split.with"
         case splitSwap = "split.swap"
@@ -536,7 +540,7 @@ enum CoralAction: Hashable, Sendable {
                  .tabBarBack, .layoutChoose, .layoutClone, .layoutAdd, .historyOpen: []
             case .splitNew, .splitZoom, .tabMoveUp, .tabMoveDown: ["tab?"]
             case .tabReopen: ["closed?"]
-            case .serverStop, .serverStart, .serverOpen: ["server"]
+            case .serverStop, .serverStart, .serverOpen, .serverPreview: ["server"]
             }
         }
 
@@ -586,7 +590,7 @@ enum CoralAction: Hashable, Sendable {
             // a hand-off, a recipe, the reset, a layout file from disk or a copy written as one. Reopening a closed
             // tab starts its agent again, which is agents.start's to decide (K10); a server's page is a link, which
             // is `opens: ["links"]`' (section 3.4).
-            case .clipboardWrite, .serverStop, .serverStart, .serverOpen, .tabHandOff, .tabReopen, .recipeSave, .layoutReset,
+            case .clipboardWrite, .serverStop, .serverStart, .serverOpen, .serverPreview, .tabHandOff, .tabReopen, .recipeSave, .layoutReset,
                  .tabBarBack, .layoutClone, .layoutAdd, .modsBring: .never
             // V1.2: what was kept of the person's Coral and its way back are theirs to open.
             case .historyOpen: .never
@@ -602,7 +606,7 @@ enum CoralAction: Hashable, Sendable {
         /// field's Return or a pointer's up. An exhaustive switch, as `fromViews` is.
         var opensOrMoves: Bool {
             switch self {
-            case .tabFocus, .tabNext, .tabPrevious, .tabBack, .tabForward, .tabNew, .tabClose, .tabRename, .tabHandOff, .tabReopen, .serverOpen, .splitNew,
+            case .tabFocus, .tabNext, .tabPrevious, .tabBack, .tabForward, .tabNew, .tabClose, .tabRename, .tabHandOff, .tabReopen, .serverOpen, .serverPreview, .splitNew,
                  .splitWith, .splitSwap, .splitSeparate, .splitZoom, .splitFocusLeft, .splitFocusRight, .groupRename, .groupClose,
                  .projectRename, .projectSwitch, .projectJump, .projectAll, .projectAdd, .agentNew, .agentFace, .agentFocus,
                  .agentNext, .agentPrevious, .terminalNew, .terminalHome, .overview, .searchOpen, .searchFind, .commandRun, .imagesShow, .yoursPick, .yoursAsk,
@@ -698,6 +702,7 @@ enum CoralAction: Hashable, Sendable {
         case .serverStop: self = .serverStop(first)
         case .serverStart: self = .serverStart(first)
         case .serverOpen: self = .serverOpen(first)
+        case .serverPreview: self = .serverPreview(first)
         case .splitNew: self = .splitNew(arguments.first)
         case .splitWith: self = .splitWith(first, arguments[1])
         case .splitSwap: self = .splitSwap(first)
@@ -1101,7 +1106,7 @@ final class CoralActions {
             if let window { return window.run(action) }
             return model.moveProject(id, toPlace: index)
         case .tabNew, .tabNewIn, .projectAddFolder, .agentsOrder, .projectRemove, .projectEnv, .projectCommands, .sqlOpen, .tabPeek, .terminalScroll, .appHide, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .terminalSearch, .overlayClose, .yoursOpen, .layoutSet, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
-             .settingsOpen, .lookAppearance, .lookTheme, .tabMoveUp, .tabMoveDown, .tabCloseOthers, .tabCloseAfter, .tabHandOff, .tabReopen, .serverStop, .serverStart, .serverOpen, .splitNew, .projectAdd, .agentNew, .agentFace,
+             .settingsOpen, .lookAppearance, .lookTheme, .tabMoveUp, .tabMoveDown, .tabCloseOthers, .tabCloseAfter, .tabHandOff, .tabReopen, .serverStop, .serverStart, .serverOpen, .serverPreview, .splitNew, .projectAdd, .agentNew, .agentFace,
              .agentFocus, .agentNext, .agentPrevious, .terminalNew, .terminalHome,
              .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .focusToggle, .yoursPick, .yoursAsk,
              .yoursShow, .yoursMove, .yoursFloating, .layoutNode, .layoutSelect, .layoutResize, .layoutReset, .tabBarBack, .layoutChoose,

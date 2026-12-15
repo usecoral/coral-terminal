@@ -26,6 +26,45 @@ final class SessionFilesTests: XCTestCase {
 
     // MARK: Finding files
 
+    /// pi's session by its id: in its folder's own sessions folder (pi's name for it), else in any.
+    /// pi kept elsewhere: `PI_CODING_AGENT_SESSION_DIR` or a settings `sessionDir` hold the files right inside (seen
+    /// with pi 1.10); `PI_CODING_AGENT_DIR` moves the folder-per-folder layout.
+    func testPiSessionsInTheFoldersPiWasToldToUse() throws {
+        let id = "01a27988-e72e-7261-b6e5-64fb6bb042ab"
+        let custom = try write("custom/2026-12-15T11-49-04-943Z_\(id).jsonl")
+        XCTAssertEqual(SessionFiles(home: home, piEnvironment: ["PI_CODING_AGENT_SESSION_DIR": home.appending(path: "custom").path])
+            .file(kind: .pi, id: id, folder: "/Users/x/app")?.path, custom.path)
+        XCTAssertNil(SessionFiles(home: home, piEnvironment: [:]).file(kind: .pi, id: id, folder: "/Users/x/app"))
+        let other = "01a27988-e81f-7017-aada-38ab325a99ed"
+        let agent = home.appending(path: "pi-agent")
+        try write("pi-agent/settings.json", #"{"sessionDir":"\#(home.appending(path: "fromsettings").path)"}"#)
+        let fromSettings = try write("fromsettings/2026-12-15T11-49-05-184Z_\(other).jsonl")
+        XCTAssertEqual(SessionFiles(home: home, piEnvironment: ["PI_CODING_AGENT_DIR": agent.path])
+            .file(kind: .pi, id: other, folder: "/Users/x/app")?.path, fromSettings.path)
+        let project = home.appending(path: "proj")
+        try write("proj/.pi/settings.json", #"{"sessionDir":".sessions"}"#)
+        let relative = try write("proj/.sessions/2026-12-15T12-00-00-000Z_p3.jsonl")
+        XCTAssertEqual(SessionFiles(home: home, piEnvironment: [:]).file(kind: .pi, id: "p3", folder: project.path)?.path,
+                       relative.path, "a project's sessionDir, relative to its folder")
+        let moved = try write("pi-agent/sessions/--Users-x-app--/2026-12-15T12-00-00-000Z_p4.jsonl")
+        XCTAssertEqual(SessionFiles(home: home, piEnvironment: ["PI_CODING_AGENT_DIR": agent.path])
+            .file(kind: .pi, id: "p4", folder: "/Users/x/app")?.path, moved.path)
+    }
+
+    func testPiSessionByIDInItsFolderFirst() throws {
+        let id = "0193a2b4-c0de-7000-8000-000000000001"
+        XCTAssertEqual(SessionFiles.piFolderName("/Users/x/my:app"), "--Users-x-my-app--")
+        XCTAssertNil(SessionFiles.piFolderName("relative"))
+        let own = try write(".pi/agent/sessions/--Users-x-app--/2026-12-15T09-50-08-056Z_\(id).jsonl")
+        try write(".pi/agent/sessions/--Users-x-other--/2026-12-15T09-00-00-000Z_\(id).jsonl")
+        try write(".pi/agent/sessions/--Users-x-app--/2026-12-15T09-00-00-000Z_other.jsonl")
+        let files = SessionFiles(home: home, piEnvironment: [:])
+        XCTAssertEqual(files.file(kind: .pi, id: id, folder: "/Users/x/app")?.lastPathComponent, own.lastPathComponent)
+        XCTAssertNotNil(files.file(kind: .pi, id: id, folder: "/elsewhere"), "found in any folder")
+        XCTAssertNil(files.file(kind: .pi, id: "missing", folder: "/Users/x/app"))
+        XCTAssertNil(files.file(kind: .pi, id: "../x", folder: "/Users/x/app"), "an id that isn't one")
+    }
+
     func testClaudeNewestFirstSkipsSubagentsAndOtherFiles() throws {
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         let old = try write(".claude/projects/-a/old.jsonl", modified: base)

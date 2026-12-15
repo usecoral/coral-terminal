@@ -257,6 +257,34 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         }
         #endif
         #if DEBUG
+        // T5.21: `-SamplePreview URL` opens that page in the preview beside the selected tab; `-SamplePreviewFocus 1`
+        // gives it the canvas (S2). Renders only.
+        if let link = LaunchArgument.string("SamplePreview"), let url = URL(string: link) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated {
+                    guard let controller = WorkspaceWindowController.current, let tab = controller.model.selectedTab else { return }
+                    controller.ui.showPreview(url, project: tab.projectID, for: tab)
+                    if LaunchArgument.integer("SamplePreviewFocus") == 1 { controller.ui.togglePreviewFocus(for: tab) }
+                    // `-SamplePreviewDrawer network|console`: the drawer open on that tab (S3), the first failure opened.
+                    if let drawer = LaunchArgument.string("SamplePreviewDrawer"), let preview = controller.ui.previewShown[tab.id] {
+                        preview.toggleDrawer()
+                        preview.drawerTab = drawer == "console" ? .console : .network
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                            MainActor.assumeIsolated {
+                                preview.drawerRow = drawer == "console" ? preview.log.lines.first { $0.level == .error }?.id
+                                    : preview.log.requests.first(where: \.failed)?.id
+                            }
+                        }
+                    }
+                    // `-SamplePreviewMark SELECTOR`: that element picked, its ask open (LP3).
+                    if let selector = LaunchArgument.string("SamplePreviewMark") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            MainActor.assumeIsolated { controller.ui.previewShown[tab.id]?.samplePick(selector) }
+                        }
+                    }
+                }
+            }
+        }
         // SQ2 to SQ7: `-SampleSQL editor|rows|danger|error|login` opens the SQL editor in that state beside the selected
         // tab. Renders only: nothing is asked of Supabase.
         if let state = LaunchArgument.string("SampleSQL") {

@@ -1,0 +1,16 @@
+{
+  "card": "P1",
+  "agent": "pi",
+  "agentVersion": "pi 1.10.0 with Coral Terminal's pi extension",
+  "captured": "2026-12-15",
+  "source": "AgentHooks.piExtensionTemplate's payload for a risky bash call (AgentGuard.piGuardTemplate's cardCall)",
+  "payload": {
+    "hook_event_name": "PermissionRequest",
+    "session_id": "pi-4242",
+    "tool_name": "Bash",
+    "tool_input": { "command": "git push --dry-run origin main" },
+    "tool_use_id": "call_1",
+    "cwd": "/tmp/work"
+  },
+  "note": "pi asks before nothing; Coral's guard for pi asks before risky actions, in pi's dialog and on this card."
+}

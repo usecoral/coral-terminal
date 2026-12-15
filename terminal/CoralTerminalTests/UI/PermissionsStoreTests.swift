@@ -173,11 +173,8 @@ final class PermissionsStoreTests: XCTestCase {
         XCTAssertFalse(store.isGuarded(agent: "X2", project: "/p"))
         // A tab the store doesn't know yet shows New agents' switches, by its kind.
         XCTAssertEqual(store.enforcement(.cli("gh"), agent: "U1", project: "/p", kind: .copilot), .nextStart)
-        // pi takes no guard and no flags: no CLI or tool switch ever holds for it, only its secrets.
-        XCTAssertEqual(store.enforcement(.cli("gh"), agent: "P1", project: "/p", kind: .pi), PermissionsStore.Enforcement.none)
-        XCTAssertEqual(store.enforcement(.tool("vercel"), agent: "P1", project: "/p", kind: .pi), PermissionsStore.Enforcement.none)
-        XCTAssertNotEqual(store.enforcement(.secret("OPENAI_API_KEY"), agent: "P1", project: "/p", kind: .pi),
-                          PermissionsStore.Enforcement.none)
+        // pi has Coral's guard (its extension): its switches hold like any agent's.
+        XCTAssertNotEqual(store.enforcement(.cli("gh"), agent: "P1", project: "/p", kind: .pi), PermissionsStore.Enforcement.none)
         XCTAssertEqual(store.enforcement(.tool("x"), agent: "U1", project: "/p", kind: .copilot), .live(.strong))
         XCTAssertEqual(store.enforcement(.cli("gh"), agent: "U1", project: "/p", kind: .shell), PermissionsStore.Enforcement.none)
 

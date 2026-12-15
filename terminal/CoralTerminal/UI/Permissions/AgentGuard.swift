@@ -40,6 +40,10 @@ struct AgentGuard: Sendable {
     var copilotFolder: URL { folder.appendingPathComponent("copilot", isDirectory: true) }
     /// Listed in OpenCode's `plugin` array.
     var openCodeFolder: URL { folder.appendingPathComponent("opencode", isDirectory: true) }
+    /// Holds pi's guard extension, passed to pi with `-e`.
+    var piFolder: URL { folder.appendingPathComponent("pi", isDirectory: true) }
+    /// pi's guard: Coral's switches, and a yes before risky actions (`piGuard`).
+    var piGuardURL: URL { piFolder.appendingPathComponent("guard.js") }
     var agentsFolder: URL { folder.appendingPathComponent("agents", isDirectory: true) }
 
     /// Where the guard reads one agent's rules. The id must pass `isValidAgentID`.
@@ -112,6 +116,7 @@ struct AgentGuard: Sendable {
             ("copilot/hooks.json",
              #"{"version":1,"hooks":{"preToolUse":[{"type":"command","bash":"# + copilot + #","timeoutSec":30}]}}"#),
             ("opencode/server.js", Self.openCodePlugin),
+            ("pi/guard.js", Self.piGuard(guardFolder: folder.path)),
         ]
     }
 
@@ -120,7 +125,7 @@ struct AgentGuard: Sendable {
     /// nothing, when the folder or anything in it is a symlink or someone else's.
     func install() throws {
         defer { sweepSeen() }
-        let subfolders = [copilotFolder, openCodeFolder, agentsFolder]
+        let subfolders = [copilotFolder, openCodeFolder, piFolder, agentsFolder]
         // Check everything that is there before writing anything.
         try SecureFiles.checkFolderIfPresent(folder)
         for sub in subfolders { try SecureFiles.checkFolderIfPresent(sub) }
@@ -875,6 +880,225 @@ async function setup(ctx) {
 }
 
 export default { id: "coral-guard", setup }
+
+"""#
+
+    /// pi's guard as its extension (`piGuardTemplate`), reading the rules from `guardFolder`.
+    static func piGuard(guardFolder: String) -> String {
+        piGuardTemplate.replacingOccurrences(of: piFolderPlaceholder, with: GuardQuote.json(guardFolder))
+    }
+
+    /// Stands for the guard folder's path in `piGuardTemplate`, put in as a JSON string literal.
+    static let piFolderPlaceholder = "\"__CORAL_GUARD__\""
+
+    /// The guard as a pi extension (pi 1.10, `pi.on("tool_call")`), loaded with `pi -e` on each start, never put in
+    /// pi's own folder. pi asks before nothing, so besides the switches (the same rules file and lines as guard.sh) it
+    /// stops before risky actions (`risky`) until the person says yes: in pi's own dialog, and on Coral's card when
+    /// Coral's hooks are on (the `coral.pi.ask` function `AgentHooks.piExtension` sets). The first answer wins; no
+    /// one to ask (no dialog, no card) is a no. Tested with node (`PiGuardTests`).
+    static let piGuardTemplate = #"""
+// Coral Terminal guard for pi: refuses what the user switched off for this agent in Connections, and stops before
+// risky actions until the person says yes. Loaded by Coral with `pi -e` for each start; never in pi's own folder.
+// Rules: the same file and lines as guard.sh ("<all|prefix|keep|tool|cli|secret> <match> [<label>]"), read on every
+// call; the agent id comes from CORAL_GUARD_AGENT. No agent id or no rules file: only the risky check runs.
+import { readFileSync, realpathSync } from "node:fs"
+import { homedir } from "node:os"
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const GUARD = "__CORAL_GUARD__"
+const agent = process.env.CORAL_GUARD_AGENT ?? ""
+const rulesPath = /^[A-Za-z0-9-]+$/.test(agent) ? `${GUARD}/agents/${agent}/rules` : null
+
+export function rules() {
+  if (!rulesPath) return []
+  try {
+    return readFileSync(rulesPath, "utf8").toLowerCase().split("\n").map((line) => line.trim().split(/\s+/))
+      .filter((r) => r.length === 2 || r.length === 3)
+  } catch {
+    return []
+  }
+}
+
+// pi's MCP tool names (pi-mcp `createMcpToolName`): every character outside [A-Za-z0-9_] becomes "_", and a name
+// longer than 64 is cut to 55 and given "_" and a hash. Rules and tool names are compared that way.
+const piName = (name) => name.replace(/[^a-z0-9_]/g, "_")
+
+export function blocked(tool, input, all = rules()) {
+  tool = piName(tool)
+  const command = typeof input?.command === "string" ? input.command
+    : input?.command === undefined ? "" : JSON.stringify(input.command)
+  const kept = all.some(([verb, value]) => verb === "keep" && tool.startsWith(piName(value)))
+  for (const [verb, value, label] of all) {
+    const name = label && /^[a-z0-9_.-]+$/.test(label) ? label : value
+    if (verb === "all") return { all: true }
+    if (verb === "prefix" && !kept && tool.startsWith(piName(value))) return name
+    if (verb === "tool" && (tool === piName(value) ||
+        (piName(value).length > 64 && tool.length === 64 && tool.startsWith(piName(value).slice(0, 55) + "_")))) return name
+    if (verb === "cli" && /^[a-z0-9_-]+$/.test(value) && command &&
+        new RegExp(`(^|[^A-Za-z0-9_.-])${value}($|[^A-Za-z0-9_.-])`, "im").test(command)) return name
+    if (verb === "secret" && /^[a-z0-9_]+$/.test(value) && command &&
+        new RegExp(`(^|[^A-Za-z0-9_])${value}($|[^A-Za-z0-9_])`, "im").test(command)) return name
+  }
+  return null
+}
+
+// Shell commands that can lose work, reach past the project or run code from the internet. A list can miss things:
+// it is a second line behind Coral's switches, not a sandbox. Each pattern stays inside one command (no ; & | past
+// it), and a program may be named by its path (/bin/rm).
+const START = String.raw`(^|[\s;&|(\x60/])`
+const ARGS = String.raw`([^\s;&|]+\s+)*`
+const GIT = String.raw`\bgit(\s+(-[Cc]\s+[^\s;&|]+|--?[A-Za-z][\w-]*(=[^\s;&|]+)?))*\s+`
+const RISKY = [
+  [new RegExp(START + String.raw`(sudo|doas)(\s|$)`), "sudo"],
+  [new RegExp(START + String.raw`rm\s+` + ARGS + String.raw`-(-recursive|[A-Za-z]*[rR][A-Za-z]*)(\s|$)`), "rm -rf"],
+  [new RegExp(GIT + String.raw`push\b`), "git push"],
+  [new RegExp(GIT + String.raw`reset\b[^;&|\n]*--hard\b`), "git reset --hard"],
+  [new RegExp(GIT + String.raw`clean\b[^;&|\n]*\s(-[A-Za-z]*f|--force\b)`), "git clean -f"],
+  [new RegExp(GIT + String.raw`branch\b[^;&|\n]*\s(-D\b|--delete\b[^;&|\n]*--force\b|--force\b[^;&|\n]*--delete\b)`), "git branch -D"],
+  [/\b(curl|wget)\b[^;&\n]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python3?|node|ruby|perl)\b/, "a script from the internet"],
+  [/\b(mkfs|newfs_\w+)\b|\bdiskutil\s+(erase|partition|zero)|\bdd\s[^;&|\n]*\bof=/, "a disk command"],
+  [new RegExp(String.raw`\b(chmod|chown)\s+` + ARGS + String.raw`-[A-Za-z]*R`), "a recursive chmod"],
+  [/\b(npm|pnpm|yarn|cargo|gem|twine)\s+publish\b/, "a publish"],
+  [/\b(drop\s+(table|database|schema)|truncate\s+table)\b/i, "dropping data"],
+]
+
+// A path as pi itself reads it (`resolveToCwd`): one leading "@" dropped, a file:// URL and "~" turned into paths.
+export function normalize(path, cwd) {
+  if (typeof path !== "string" || !path) return null
+  let p = path.startsWith("@") ? path.slice(1) : path
+  if (p.startsWith("file://")) {
+    try { p = fileURLToPath(p) } catch { return null }
+  }
+  if (p === "~" || p.startsWith("~/")) p = homedir() + p.slice(1)
+  p = p.replace(/^\$\{?HOME\}?(?=\/|$)/, homedir())
+  return resolve(cwd, p)
+}
+
+// `path` with symlinks followed as far as it exists (a link in the project can point out of it).
+function real(path) {
+  let head = path
+  const rest = []
+  for (let i = 0; i < 256; i++) {
+    try {
+      return join(realpathSync(head), ...rest.reverse())
+    } catch {
+      const up = dirname(head)
+      if (up === head) return path
+      rest.push(basename(head))
+      head = up
+    }
+  }
+  return path
+}
+
+function outside(path, cwd) {
+  const normal = normalize(path, cwd)
+  if (!normal) return false
+  const full = real(normal)
+  cwd = real(cwd)
+  const rel = relative(cwd, full)
+  return rel === ".." || rel.startsWith("../") || isAbsolute(rel)
+}
+
+// Why `tool` with `input` needs a yes, in a few words; null when it runs as it is.
+export function risky(tool, input, cwd) {
+  if (tool === "bash") {
+    const command = typeof input?.command === "string" ? input.command : ""
+    // Every reason, so a second risky part of a long command is named too.
+    const whys = RISKY.filter(([pattern]) => pattern.test(command)).map(([, why]) => why)
+    if (whys.length) return [...new Set(whys)].join(", ")
+    // A redirect (>, >>, 2>, &>) into a file past the project. Not a copy of a descriptor (2>&1), the terminal or a
+    // standard stream, the temp folders, or a variable other than HOME.
+    for (const m of command.matchAll(/(?:^|[^<>])(?:\d+|&)?>>?(?!&)\s*("[^"]+"|'[^']+'|[^\s;&|<>]+)/g)) {
+      const target = m[1].replace(/^["']|["']$/g, "")
+      if (/^\/(dev\/(null|stdout|stderr|tty|fd\/\d+)$|tmp\/|private\/tmp\/|var\/folders\/)/.test(target)) continue
+      if (target.startsWith("$") && !/^\$\{?HOME\}?(\/|$)/.test(target)) continue
+      if (outside(target, cwd)) return "a write outside the project"
+    }
+    return null
+  }
+  if ((tool === "write" || tool === "edit") && outside(input?.path, cwd)) return "a write outside the project"
+  return null
+}
+
+// The call as Claude Code names it, for Coral's card: its Bash, Write and MultiEdit cards show it, every edit.
+function cardCall(tool, input, cwd) {
+  const file = normalize(input?.path, cwd) ?? String(input?.path ?? "")
+  if (tool === "bash") return { tool_name: "Bash", tool_input: { command: String(input?.command ?? "") } }
+  if (tool === "write") return { tool_name: "Write", tool_input: { file_path: file, content: String(input?.content ?? "") } }
+  if (tool === "edit") {
+    const edits = Array.isArray(input?.edits) ? input.edits : []
+    return { tool_name: "MultiEdit", tool_input: { file_path: file,
+      edits: edits.map((e) => ({ old_string: String(e?.oldText ?? ""), new_string: String(e?.newText ?? "") })) } }
+  }
+  return { tool_name: tool, tool_input: input ?? {} }
+}
+
+// The call in pi's dialog: runs of spaces and new lines as one space, and a long one as its start and its end, so a
+// risky part can't hide past the cut.
+function summary(tool, input) {
+  const text = (tool === "bash" ? String(input?.command ?? "") : `${tool} ${String(input?.path ?? "")}`).replace(/\s+/g, " ")
+  return text.length > 400 ? `${text.slice(0, 200)} … (${text.length - 380} more) … ${text.slice(-180)}` : text
+}
+
+// pi's own session id, so the tab can reopen it; nil when pi doesn't say.
+function sessionID(ctx) {
+  try {
+    const id = ctx.sessionManager?.getSessionId?.()
+    return typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// The person's yes or no, from pi's dialog or Coral's card, whichever comes first. With no dialog (pi -p, json or
+// rpc), a card Coral didn't answer is a no; no one to ask at all is a no. pi stopping the turn calls off both.
+async function ask(ctx, event, why) {
+  const stop = new AbortController()
+  const off = () => stop.abort()
+  ctx.signal?.addEventListener?.("abort", off, { once: true })
+  const card = globalThis[Symbol.for("coral.pi.ask")]
+  const pending = new Promise(() => {})
+  const waits = []
+  if (typeof card === "function") {
+    waits.push(Promise.resolve(card({ ...cardCall(event.toolName, event.input, ctx.cwd ?? process.cwd()),
+      tool_use_id: event.toolCallId, cwd: ctx.cwd, why, session_id: sessionID(ctx) }, stop.signal))
+      .then((v) => (v === true || v === false ? v : ctx.hasUI ? pending : false))
+      .catch(() => (ctx.hasUI ? pending : false)))
+  }
+  if (ctx.hasUI) {
+    waits.push(ctx.ui.confirm(`Coral: allow ${why}?`, summary(event.toolName, event.input), { signal: stop.signal, blockedKind: "permission" })
+      .then((v) => v === true).catch(() => false))
+  }
+  if (ctx.signal) waits.push(new Promise((r) => (ctx.signal.aborted ? r(false) : ctx.signal.addEventListener("abort", () => r(false), { once: true }))))
+  if (waits.length === 0) return false
+  try {
+    return await Promise.race(waits)
+  } finally {
+    ctx.signal?.removeEventListener?.("abort", off)
+    stop.abort()
+  }
+}
+
+export default function (pi) {
+  pi.on("tool_call", async (event, ctx) => {
+    const tool = String(event.toolName ?? "").toLowerCase()
+    const name = blocked(tool, event.input)
+    if (name?.all) {
+      return { block: true, reason: "Blocked by Coral: Coral Terminal can't read the company's settings, so every call is off " +
+        "until they're fixed. Don't try another way; tell the user." }
+    }
+    if (name) {
+      return { block: true, reason: `Blocked by Coral: ${name} is turned off for this agent in Coral Terminal. ` +
+        "Don't try another way; tell the user it's off." }
+    }
+    const why = risky(tool, event.input, ctx.cwd ?? process.cwd())
+    if (!why) return
+    if (await ask(ctx, event, why)) return
+    return { block: true, reason: `The person said no to ${why} (Coral). Don't try another way; ask them what to do.` }
+  })
+}
 
 """#
 }

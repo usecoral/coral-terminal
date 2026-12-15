@@ -286,6 +286,16 @@ func run() {
                 guard payload["hookEventName"]?.string == "SessionStart" else { return }
                 envelope["memoryOnly"] = .bool(true)
             }
+        } else if agent == "pi" {
+            // Coral Terminal's pi extension runs this from inside pi: its parent is pi, and pi's terminal is the
+            // tab's. A host keeps a hook only when it names its terminal (and runs in it), so without it every pi ask
+            // and session report would be dropped.
+            let pid = getppid()
+            envelope["pid"] = .int(Int64(pid))
+            if let tty = processFacts(pid)?.tty {
+                envelope["host"] = .string("tui")
+                envelope["tty"] = .string(tty)
+            }
         } else {
             envelope["pid"] = .int(Int64(getppid()))
         }
@@ -304,10 +314,14 @@ func run() {
     // here when relay mode is on and it isn't running), else on a Mac, Coral itself and every Coral Terminal session
     // host: each shows the ask (a host keeps only hooks from its own sessions' terminals and closes the rest at once),
     // and the first answer wins (`readFirstReply`).
-    var connected: (fd: Int32, via: Route)? = connectFirst(socketCandidates()) ?? startRelay().map { ($0, Route.relay) }
+    // pi's asks (Coral Terminal's pi extension) go only to Coral Terminal, which shows them in Coral Island and on the
+    // phone itself: Coral.app doesn't know pi and would take it for Claude Code, and pi over a link isn't supported.
+    let terminalOnly = agent == "pi"
+    var connected: (fd: Int32, via: Route)? = terminalOnly ? nil
+        : connectFirst(socketCandidates()) ?? startRelay().map { ($0, Route.relay) }
     var terminalFDs: [Int32] = []
     if connected == nil {
-        connected = connectFirst(coralAppCandidates())
+        if !terminalOnly { connected = connectFirst(coralAppCandidates()) }
         terminalFDs = connectAll(terminalCandidates())
     }
     guard connected != nil || !terminalFDs.isEmpty else { return }

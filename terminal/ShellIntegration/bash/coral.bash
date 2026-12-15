@@ -275,7 +275,7 @@ _coral_ti_bp_order() {
 }
 
 # T3.5: while the app's agent hooks are on, the launchers in bin/ come first on PATH, so `claude`, `codex`,
-# `copilot` and `opencode` start with Coral's hooks; they run the real agent next on PATH. Put back first at every
+# `copilot`, `opencode` and `pi` start with Coral's hooks; they run the real agent next on PATH. Put back first at every
 # prompt, after a PATH manager's own hook (mise, asdf) moved its folders ahead. Off: taken out again. Setting PATH
 # also clears bash's command hash.
 _coral_ti_agent_path() {

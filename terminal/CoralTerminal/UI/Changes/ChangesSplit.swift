@@ -26,6 +26,11 @@ struct ChangesSplit<Content: View>: View {
     let ui: WorkspaceUI
     /// What a Part on the right reads (`PartData.snapshot`); null while none shows.
     var partData: JSONValue = .null
+    /// The tab's header, drawn over the chat's column only while a preview shows (S1): the preview then has the
+    /// canvas's full height and its own header on the same line.
+    var header: AnyView? = nil
+    /// This project's running servers, for the preview's address menu.
+    var servers: [ServerItem] = []
     @ViewBuilder let content: Content
 
     @State private var drag: ChangesSplitMath.Drag?
@@ -56,18 +61,31 @@ struct ChangesSplit<Content: View>: View {
             // Saved commands (SC2) the same.
             let commands = changesMode == nil && doc == nil && part == nil && env == nil && sql == nil
                 ? ui.commandsShown[tab.id] : nil
-            let mode = changesMode ?? (doc != nil || part != nil || env != nil || sql != nil || commands != nil
-                ? (ChangesSplitMath.fits(canvas: canvas) ? .pane : .full) : nil)
+            // The running app (T5.21) the same; Focus (S2) gives it the canvas.
+            let preview = changesMode == nil && doc == nil && part == nil && env == nil && sql == nil && commands == nil
+                ? ui.previewShown[tab.id] : nil
+            let focused = preview != nil && ui.previewFocused.contains(tab.id)
+            let mode = changesMode ?? (doc != nil || part != nil || env != nil || sql != nil || commands != nil || preview != nil
+                ? (ChangesSplitMath.fits(canvas: canvas) && !focused ? .pane : .full) : nil)
+            // S1: the header over the chat's column, the preview full height beside it.
+            let top: CGFloat = preview != nil && header != nil ? MainPane.headerRowHeight + MainPane.headerPadding * 2 : 0
             let chat = drag?.chat ?? ChangesSplitMath.chatWidth(canvas: canvas, paneWidth: ui.paneWidth)
             let collapsing = drag?.collapsing ?? false
             ZStack(alignment: .topLeading) {
                 content
-                    .frame(width: mode == nil ? canvas : chat, height: height)
+                    .frame(width: mode == nil ? canvas : chat, height: max(0, height - top))
+                    .offset(y: top)
                     .opacity(mode == .full ? 0 : collapsing ? 0.4 : 1)
                     .animation(Motion.hover, value: collapsing)
                     .offset(x: mode == .full && !reduceMotion ? -chat * 0.2 : 0)
                     .allowsHitTesting(mode != .full)
                     .accessibilityHidden(mode == .full)
+                if top > 0, mode == .pane, let header {
+                    header
+                        .frame(width: chat, height: top, alignment: .leading)
+                        .clipped()
+                        .transition(.opacity)
+                }
                 if let mode {
                     let x = mode == .full ? Self.strip : chat + ChangesSplitMath.divider
                     Group {
@@ -104,6 +122,17 @@ struct ChangesSplit<Content: View>: View {
                         } else if let commands {
                             CommandsPane(model: commands, actions: ui.commandsActions?(tab) ?? .inert)
                                 .id(ObjectIdentifier(commands))
+                        } else if let preview {
+                            PreviewPane(model: preview, servers: servers, status: tab.isAgent ? tab.status : nil,
+                                        focused: focused, toggleFocus: { ui.togglePreviewFocus(for: tab) },
+                                        onClose: { ui.closePreview(for: tab) },
+                                        agentName: tab.isAgent ? tab.agentName : nil,
+                                        send: { marks, url in (ui.sendPreviewMarks?(tab, marks, url) ?? "Couldn't send") == nil },
+                                        drawerActions: PreviewDrawerActions(
+                                            copy: { ui.previewLogOut?(tab, $0, false) },
+                                            send: tab.isAgent ? { ui.previewLogOut?(tab, $0, true) } : nil,
+                                            agentName: tab.isAgent ? tab.agentName : nil))
+                                .id(ObjectIdentifier(preview))
                         } else if let part {
                             PartPane(id: part, data: partData, tab: tab, ui: ui, onClose: { ui.closePart(for: tab) })
                                 .id(part)
@@ -194,7 +223,7 @@ struct ChangesSplit<Content: View>: View {
         withAnimation(ChangesState.motion) {
             drag = nil
             if end.collapsing, ui.fileShown[tab.id] == nil, ui.partShown[tab.id] == nil, ui.envShown[tab.id] == nil,
-               ui.sqlShown[tab.id] == nil, ui.commandsShown[tab.id] == nil {
+               ui.sqlShown[tab.id] == nil, ui.commandsShown[tab.id] == nil, ui.previewShown[tab.id] == nil {
                 ui.setChanges(.full, for: tab)
             } else {
                 ui.setPaneWidth(ChangesSplitMath.paneWidth(canvas: canvas, chat: end.chat))
@@ -227,6 +256,13 @@ struct ChangesSplit<Content: View>: View {
                 ui.closeSQL(for: tab)
             } else if ui.commandsShown[tab.id] != nil {
                 ui.closeCommands(for: tab)
+            } else if ui.previewShown[tab.id] != nil {
+                // Focus (S2) goes back beside the chat; on a canvas too narrow for both, the preview closes.
+                if ui.previewFocused.contains(tab.id), ChangesSplitMath.fits(canvas: canvas) {
+                    ui.togglePreviewFocus(for: tab)
+                } else {
+                    ui.closePreview(for: tab)
+                }
             } else if ChangesSplitMath.fits(canvas: canvas) {
                 ui.setChanges(.pane, for: tab)
             } else {

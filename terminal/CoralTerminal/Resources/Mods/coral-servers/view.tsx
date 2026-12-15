@@ -50,6 +50,8 @@ function buttons(server: Server) {
   if (!server.controls) return [];
   const out = [];
   if (!server.stopped) {
+    out.push(SmallButton({ key: "preview", label: "Preview", tip: "Open localhost" + server.port + " beside its agent",
+      action: press("server.preview", server.id) }));
     out.push(SmallButton({ key: "open", label: "Open", tip: "Open localhost" + server.port + " in your browser",
       action: press("server.open", server.id) }));
   }

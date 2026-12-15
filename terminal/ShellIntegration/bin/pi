@@ -1,0 +1,3 @@
+#!/bin/sh
+# Coral Terminal: pi with Coral's guard and card (its extension, `-e`). See ../agent-launch.sh.
+exec /bin/sh "${0%/*}/../agent-launch.sh" "$0" pi "$@"
