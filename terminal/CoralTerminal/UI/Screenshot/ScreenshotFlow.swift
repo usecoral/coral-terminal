@@ -149,6 +149,7 @@ enum ScreenshotFlow {
         }
     }
 
+    #if DEBUG
     /// `-SampleScreenshot` (`SampleMenu`): the card for `picture` with a few shapes and a note, drawn into `out` from a
     /// window that never comes on screen.
     static func renderSample(picture: String, to out: String) {
@@ -184,6 +185,7 @@ enum ScreenshotFlow {
             }
         }
     }
+    #endif
 
     /// "Screenshot 2026-12-15 at 14.05.09.png", as macOS names its own.
     static func fileName(_ date: Date) -> String {
