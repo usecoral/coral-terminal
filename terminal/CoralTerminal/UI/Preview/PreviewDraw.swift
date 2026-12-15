@@ -190,7 +190,7 @@ struct PreviewDrawBar: View {
                 .accessibilityLabel(tool.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 18).padding(.horizontal, 2)
+            Rectangle().fill(PreviewPalette.onCard(0.1)).frame(width: 1, height: 18).padding(.horizontal, 2)
             Button { model.undoDrawing(of: mark.id) } label: {
                 Text("Undo")
                     .font(.system(size: 12))
@@ -206,7 +206,7 @@ struct PreviewDrawBar: View {
         }
         .padding(4)
         .background(Theme.toast, in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PreviewPalette.onCard(0.1)))
         .shadow(color: Theme.toastShadow, radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         .focusable(model.drawTool != nil)
@@ -253,7 +253,7 @@ struct PreviewChips: View {
                     .fixedSize()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color.white.opacity(0.06), in: .capsule)
+                    .background(PreviewPalette.onCard(0.06), in: .capsule)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -279,7 +279,7 @@ enum PreviewDrawSample {
         model.drawTool = .arrow
         let start = Date()
         let jpeg = NSImage(size: CGSize(width: 88, height: 56), flipped: false) { box in
-            NSColor.white.setFill()
+            PreviewPalette.samplePicture.setFill()
             box.fill()
             return true
         }.tiffRepresentation
@@ -289,8 +289,8 @@ enum PreviewDrawSample {
         let failed = PreviewRequest(id: 2, kind: "fetch", method: "POST", url: "http://localhost:3000/api/pay", status: 500)
         let view = HStack(alignment: .top, spacing: 24) {
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(Color.white).frame(width: 596, height: 613)
-                RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.31, green: 0.27, blue: 0.9))
+                RoundedRectangle(cornerRadius: 8).fill(PreviewPalette.samplePage).frame(width: 596, height: 613)
+                RoundedRectangle(cornerRadius: 6).fill(PreviewPalette.sampleButton)
                     .frame(width: 110, height: 38).offset(x: 33, y: 409)
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.coral, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)

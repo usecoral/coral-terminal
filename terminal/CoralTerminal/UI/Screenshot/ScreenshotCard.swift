@@ -207,7 +207,7 @@ struct ScreenshotCard: View {
                     if let blurred {
                         clipped.draw(Image(decorative: blurred, scale: 1), in: full)
                     } else {
-                        clipped.fill(Path(area), with: .color(Color(nsColor: .systemGray)))
+                        clipped.fill(Path(area), with: .color(Theme.textTertiary))
                     }
                 }
                 context.withCGContext { cg in
@@ -376,8 +376,8 @@ struct ScreenshotCard: View {
     static func dot(_ status: AgentStatus?) -> Color {
         switch status {
         case .working: Theme.textSecondary
-        case .needsYou: Color(nsColor: .systemOrange)
-        default: Color(nsColor: .systemGreen)
+        case .needsYou: Theme.needs
+        default: Theme.done
         }
     }
 

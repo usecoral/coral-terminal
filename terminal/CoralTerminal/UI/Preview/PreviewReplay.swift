@@ -291,7 +291,7 @@ enum PreviewClipWriter {
                                       bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.setFillColor(PreviewPalette.letterbox)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let fit = min(CGFloat(width) / CGFloat(image.width), CGFloat(height) / CGFloat(image.height))
         let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)

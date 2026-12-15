@@ -26,8 +26,15 @@ final class ThemeTokensTests: XCTestCase {
         #"CGColor\((srgbRed|red|gray)\s*:"#,
     ].joined(separator: "|")
 
+    /// Every match names a color word, `Color`/`color`, `RGB(` or `shadow(radius`: lines without one skip the slow
+    /// pattern (the whole scan ran past CI's 5-minute quiet limit).
+    private static let words = named.split(separator: "|").map(String.init) + ["color", "rgb(", "shadow(radius"]
+
     static func rawColors(in text: String) -> [String] {
-        TrustLayerTests.code(text).filter { $0.range(of: raw, options: .regularExpression) != nil }
+        TrustLayerTests.code(text).filter { line in
+            let lower = line.lowercased()
+            return words.contains { lower.contains($0) } && line.range(of: raw, options: .regularExpression) != nil
+        }
     }
 
     func testNoRawColorsOutsideTheTheme() throws {

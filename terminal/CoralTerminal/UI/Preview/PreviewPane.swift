@@ -646,7 +646,7 @@ struct PreviewAsk: View {
                 .onSubmit { if agentName != nil { send() } }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Color.white.opacity(0.06), in: .rect(cornerRadius: 8))
+                .background(PreviewPalette.onCard(0.06), in: .rect(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.coral.opacity(focused ? 0.5 : 0.2)))
                 .accessibilityLabel("What should change in mark \(mark.number)")
             PreviewChips(chips: goesWith)
@@ -667,7 +667,7 @@ struct PreviewAsk: View {
         }
         .padding(12)
         .background(Theme.toast, in: .rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PreviewPalette.onCard(0.1)))
         .shadow(color: Theme.toastShadow, radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         .animation(Motion.standard, value: mark.textChange)
@@ -695,7 +695,7 @@ private struct PinBadge: View {
     var body: some View {
         Text("\(number)")
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onToast)
             .padding(.horizontal, 6)
             .frame(minWidth: 18, minHeight: 18)
             .background(Theme.coral, in: .capsule)
@@ -750,7 +750,7 @@ struct PreviewClipAsk: View {
                 .onSubmit { if agentName != nil { send() } }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Color.white.opacity(0.06), in: .rect(cornerRadius: 8))
+                .background(PreviewPalette.onCard(0.06), in: .rect(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.coral.opacity(focused ? 0.5 : 0.2)))
                 .accessibilityLabel("What went wrong")
             PreviewChips(chips: chips)
@@ -767,7 +767,7 @@ struct PreviewClipAsk: View {
         }
         .padding(12)
         .background(Theme.toast, in: .rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PreviewPalette.onCard(0.1)))
         .shadow(color: Theme.toastShadow, radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         .onAppear {
@@ -785,7 +785,7 @@ struct PreviewClipAsk: View {
             if let jpeg = clip.keyFrames.first?.jpeg, let image = NSImage(data: jpeg) {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
-                Color.white.opacity(0.85)
+                PreviewPalette.onCard(0.85)
             }
         }
         .frame(width: 44, height: 28)
@@ -858,8 +858,8 @@ private struct PreviewTextChange: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color.white.opacity(0.04), in: .rect(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.08)))
+        .background(PreviewPalette.onCard(0.04), in: .rect(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(PreviewPalette.onCard(0.08)))
         .onAppear { AccessibilityNotification.Announcement("Text changed to \(change.new)").post() }
     }
 }
@@ -908,7 +908,7 @@ private struct PreviewAgentPill: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .background(Theme.toast, in: .capsule)
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
+        .overlay(Capsule().strokeBorder(PreviewPalette.onCard(0.12)))
         .shadow(color: Theme.toastShadow, radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         .fixedSize()
@@ -942,7 +942,7 @@ private struct PreviewAgentAskCard: View {
         }
         .padding(16)
         .background(Theme.toast, in: .rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PreviewPalette.onCard(0.1)))
         .shadow(color: Theme.toastShadow, radius: 18, y: 8)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
@@ -965,26 +965,26 @@ private struct PreviewPhone: View {
         ZStack(alignment: .topLeading) {
             if let outer = layout.body {
                 RoundedRectangle(cornerRadius: (device.corner + PreviewLayout.bezel) * k + (device.corner == 0 ? 36 * k : 0))
-                    .fill(Color(red: 0.11, green: 0.11, blue: 0.12))
+                    .fill(PreviewPalette.phoneBody)
                     .overlay(RoundedRectangle(cornerRadius: (device.corner + PreviewLayout.bezel) * k + (device.corner == 0 ? 36 * k : 0))
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.45), radius: 24 * k + 6, y: 14 * k)
+                        .strokeBorder(PreviewPalette.phoneEdge, lineWidth: 1.5))
+                    .shadow(color: PreviewPalette.phoneShadow, radius: 24 * k + 6, y: 14 * k)
                     .frame(width: outer.width, height: outer.height)
                     .offset(x: outer.minX, y: outer.minY)
                 if device.chin > 0 {
                     // An old iPhone: a speaker above the screen, a home button below.
                     let chin = device.chin * k
-                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule().fill(PreviewPalette.phoneSpeaker)
                         .frame(width: rotated ? 5 * k : 50 * k, height: rotated ? 50 * k : 5 * k)
                         .position(x: rotated ? screen.minX - chin / 2 : screen.midX, y: rotated ? screen.midY : screen.minY - chin / 2)
-                    Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1.5)
+                    Circle().strokeBorder(PreviewPalette.phoneButton, lineWidth: 1.5)
                         .frame(width: 40 * k, height: 40 * k)
                         .position(x: rotated ? screen.maxX + chin / 2 : screen.midX, y: rotated ? screen.midY : screen.maxY + chin / 2)
                 }
             }
             // The screen behind the page: the bars' white.
             RoundedRectangle(cornerRadius: device.corner * k)
-                .fill(Color.white)
+                .fill(PreviewPalette.phoneScreen)
                 .frame(width: screen.width, height: screen.height)
                 .offset(x: screen.minX, y: screen.minY)
             if !rotated, device.statusBar > 0 {
@@ -993,23 +993,23 @@ private struct PreviewPhone: View {
                     Spacer()
                     Text("●●● ▮").font(.system(size: max(6, 10 * k), weight: .semibold))
                 }
-                .foregroundStyle(.black)
+                .foregroundStyle(PreviewPalette.phoneInk)
                 .padding(.horizontal, max(8, (device.camera == .island ? 32 : 18) * k))
                 .frame(width: screen.width, height: device.statusBar * k)
                 .offset(x: screen.minX, y: screen.minY)
             }
             if device.homeBar > 0 {
-                Capsule().fill(Color(white: 0.1))
+                Capsule().fill(PreviewPalette.phoneHomeBar)
                     .frame(width: 134 * k, height: max(3, 5 * k))
                     .position(x: screen.midX, y: screen.maxY - device.homeBar * k / 2)
             }
             switch device.camera {
             case .island:
-                Capsule().fill(Color.black)
+                Capsule().fill(PreviewPalette.phoneCamera)
                     .frame(width: (rotated ? 36 : 124) * k, height: (rotated ? 124 : 36) * k)
                     .position(x: rotated ? screen.minX + 29 * k : screen.midX, y: rotated ? screen.midY : screen.minY + 29 * k)
             case .hole:
-                Circle().fill(Color.black)
+                Circle().fill(PreviewPalette.phoneCamera)
                     .frame(width: 12 * k, height: 12 * k)
                     .position(x: rotated ? screen.minX + 16 * k : screen.midX, y: rotated ? screen.midY : screen.minY + 16 * k)
             case .none:

@@ -128,7 +128,7 @@ enum ScreenshotGeometry {
 /// The picture with its shapes drawn in, for Send, Add to message, Copy and Save.
 enum ScreenshotRender {
     /// The red every tool draws with: reads on light and dark pages.
-    static let ink = NSColor(srgbRed: 0.96, green: 0.26, blue: 0.24, alpha: 1)
+    static let ink = PreviewPalette.ink
 
     /// A line's width in the picture's pixels: 3 points on the screen it came from.
     static func lineWidth(scale: CGFloat) -> CGFloat { 3 * scale }
@@ -138,7 +138,7 @@ enum ScreenshotRender {
 
     static func textAttributes(scale: CGFloat) -> [NSAttributedString.Key: Any] {
         let shadow = NSShadow()
-        shadow.shadowColor = NSColor.white.withAlphaComponent(0.9)
+        shadow.shadowColor = PreviewPalette.inkHalo
         shadow.shadowBlurRadius = 2 * scale
         shadow.shadowOffset = .zero
         return [.font: NSFont.systemFont(ofSize: fontSize(scale: scale), weight: .semibold), .foregroundColor: ink,

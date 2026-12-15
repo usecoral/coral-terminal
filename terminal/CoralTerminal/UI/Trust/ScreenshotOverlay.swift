@@ -337,14 +337,14 @@ private final class OverlayTint: NSView {
             tint.appendRect(hole)
             tint.windingRule = .evenOdd
         }
-        NSColor.black.withAlphaComponent(0.35).setFill()
+        PreviewPalette.overlayDim.setFill()
         tint.fill()
         if let window, area == nil {
-            NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
+            PreviewPalette.overlayWindow.setFill()
             NSBezierPath(rect: window).fill()
         }
         if let area, area.width > 0, area.height > 0 {
-            NSColor.white.setStroke()
+            PreviewPalette.overlayLine.setStroke()
             let edge = NSBezierPath(rect: area.insetBy(dx: -0.5, dy: -0.5))
             edge.lineWidth = 1
             edge.stroke()
@@ -361,14 +361,14 @@ private final class OverlayTint: NSView {
         let points = [CGPoint(x: area.minX, y: area.minY), CGPoint(x: area.midX, y: area.minY), CGPoint(x: area.maxX, y: area.minY),
                       CGPoint(x: area.minX, y: area.midY), CGPoint(x: area.maxX, y: area.midY),
                       CGPoint(x: area.minX, y: area.maxY), CGPoint(x: area.midX, y: area.maxY), CGPoint(x: area.maxX, y: area.maxY)]
-        NSColor.white.setFill()
+        PreviewPalette.overlayLine.setFill()
         for point in points { NSBezierPath(rect: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)).fill() }
     }
 
     /// "560 × 151" by the pointer while dragging, else under the area's bottom-right corner.
     private func drawSize(_ area: CGRect, near pointer: CGPoint?) {
         let words = NSAttributedString(string: "\(Int(area.width.rounded())) × \(Int(area.height.rounded()))", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: PreviewPalette.overlayText,
         ])
         let size = words.size()
         let pill = CGSize(width: size.width + 14, height: size.height + 6)
@@ -377,7 +377,7 @@ private final class OverlayTint: NSView {
         origin.x = min(max(origin.x, 4), bounds.maxX - pill.width - 4)
         origin.y = min(max(origin.y, 4), bounds.maxY - pill.height - 4)
         let frame = CGRect(origin: origin, size: pill)
-        NSColor(white: 0.08, alpha: 0.85).setFill()
+        PreviewPalette.overlayChip.setFill()
         NSBezierPath(roundedRect: frame, xRadius: 5, yRadius: 5).fill()
         words.draw(at: CGPoint(x: frame.minX + 7, y: frame.minY + 3))
     }
@@ -387,28 +387,28 @@ private final class OverlayTint: NSView {
         let lead = mode == .area ? "Drag to take a screenshot" : "Click a window to take it"
         let other = mode == .area ? "space: a whole window" : "space: an area"
         let text = NSMutableAttributedString(string: lead, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: PreviewPalette.overlayText,
         ])
         text.append(NSAttributedString(string: "    " + other, attributes: [
-            .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.white.withAlphaComponent(0.62),
+            .font: NSFont.systemFont(ofSize: 12), .foregroundColor: PreviewPalette.overlayTextSoft,
         ]))
         let esc = NSAttributedString(string: "esc", attributes: [
-            .font: NSFont.systemFont(ofSize: 10.5, weight: .medium), .foregroundColor: NSColor.white.withAlphaComponent(0.7),
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .medium), .foregroundColor: PreviewPalette.overlayTextHint,
         ])
         let textSize = text.size(), escSize = esc.size()
         let pill = CGSize(width: textSize.width + escSize.width + 12 + 16 + 32, height: 32)
         let menuBar = frozen.screen.frame.maxY - frozen.screen.visibleFrame.maxY
         let frame = CGRect(x: bounds.midX - pill.width / 2, y: bounds.maxY - menuBar - 10 - pill.height,
                            width: pill.width, height: pill.height)
-        NSColor(white: 0.1, alpha: 0.88).setFill()
+        PreviewPalette.overlayCard.setFill()
         NSBezierPath(roundedRect: frame, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
-        NSColor.white.withAlphaComponent(0.12).setStroke()
+        PreviewPalette.overlayCardEdge.setStroke()
         let border = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: pill.height / 2, yRadius: pill.height / 2)
         border.lineWidth = 1
         border.stroke()
         text.draw(at: CGPoint(x: frame.minX + 16, y: frame.midY - textSize.height / 2))
         let cap = CGRect(x: frame.maxX - 16 - escSize.width - 12, y: frame.midY - 9, width: escSize.width + 12, height: 18)
-        NSColor.white.withAlphaComponent(0.14).setFill()
+        PreviewPalette.overlayKey.setFill()
         NSBezierPath(roundedRect: cap, xRadius: 4, yRadius: 4).fill()
         esc.draw(at: CGPoint(x: cap.minX + 6, y: cap.midY - escSize.height / 2))
     }
