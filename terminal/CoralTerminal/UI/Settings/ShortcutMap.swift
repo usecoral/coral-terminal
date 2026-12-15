@@ -115,7 +115,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
          splitBeside, showOneSide, leftSide, rightSide,
          overview, jumpInProject, searchSessions, addProject, toggleSidebar, toggleInspector, showImages, focus,
          textBigger, textSmaller, textActualSize, findInTerminal,
-         runCommand, pickToChange, floatingPanels, chooseLayout
+         runCommand, pickToChange, floatingPanels, chooseLayout, screenshot
 
     /// Every command this build has. Pick what to change (P3.3), the floating panels' key (P4.1) and the list of
     /// layouts (L9) only where Parts run, so a build without them lists no key for any of them on the Shortcuts page,
@@ -126,7 +126,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
                                       .splitBeside, .showOneSide, .leftSide, .rightSide, .overview, .jumpInProject,
                                       .searchSessions, .addProject, .toggleSidebar, .toggleInspector, .showImages, .focus,
                                       .textBigger, .textSmaller, .textActualSize, .findInTerminal, .runCommand,
-                                      .pickToChange, .floatingPanels, .chooseLayout]
+                                      .pickToChange, .floatingPanels, .chooseLayout, .screenshot]
         return PartsRunnerClient.isAvailable ? all : all.filter { ![.pickToChange, .floatingPanels, .chooseLayout].contains($0) }
     }
 
@@ -163,6 +163,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .pickToChange: "Pick what to change"
         case .floatingPanels: "Show or hide floating panels"
         case .chooseLayout: "Choose a layout"
+        case .screenshot: "Take a screenshot"
         }
     }
 
@@ -174,7 +175,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
              .findInTerminal, .runCommand: "Tabs"
         case .splitBeside, .showOneSide, .leftSide, .rightSide: "Split"
         case .overview, .jumpInProject, .searchSessions, .addProject, .toggleSidebar, .toggleInspector, .showImages, .focus,
-             .textBigger, .textSmaller, .textActualSize, .pickToChange, .floatingPanels, .chooseLayout: "Window"
+             .textBigger, .textSmaller, .textActualSize, .pickToChange, .floatingPanels, .chooseLayout, .screenshot: "Window"
         }
     }
 
@@ -216,6 +217,8 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .pickToChange: .cmd("e", shift: true)
         case .floatingPanels: .cmd("f", option: true)
         case .chooseLayout: KeyCombo(key: "l", shift: true, control: true)
+        // Heard in every app (`ScreenshotKey`), as ⇧⌘4 is.
+        case .screenshot: KeyCombo(key: "s", command: true, shift: true, control: true)
         }
     }
 

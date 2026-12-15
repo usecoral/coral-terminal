@@ -20,6 +20,9 @@ let baseHelp = """
       coral-terminal stop ALIAS...
       coral-terminal list --mine
       coral-terminal group rename TEXT | group add ALIAS | group remove ALIAS | group new NAME ALIAS...
+      coral-terminal preview open URL | look [--from ID] | click ID | click --text TEXT | type ID TEXT [--enter]
+                     | scroll ID | scroll --by PX | size fit|100|tablet|phone | log | shot
+                                         this tab's Coral preview, for its agent (asked once per project)
       coral-terminal mcp                     the same as an MCP server on stdio (Claude Code and Codex get it from Coral)
       coral-terminal do ACTION [ARGS...]    reserved for window actions; exits 6 until it is ready
       coral-terminal mods ... | blocks      reserved for changing the window by writing files; exit 6 until ready
@@ -258,6 +261,9 @@ func runMCP(_ args: [String]) -> Never {
         args.removeAll()
     }
     #endif
+    // `--preview-only`: "Agents can start agents" is off, so only the preview's tools (T5.21) are offered.
+    let previewOnly = args.first == "--preview-only"
+    if previewOnly { args.removeFirst() }
     guard args.isEmpty else { fail("mcp takes nothing more: an agent starts it as its MCP server") }
     let info = NSDictionary(contentsOfFile: bundlePath() + "/Contents/Info.plist") as? [String: Any]
     let version = info?["CFBundleShortVersionString"] as? String ?? "0"
@@ -268,7 +274,7 @@ func runMCP(_ args: [String]) -> Never {
     // answered at once.
     let calls = MCPCalls(limit: 8)
     while let line = readLine(strippingNewline: true) {
-        switch FaceMCP.handle(line, version: version, tab: tab) {
+        switch FaceMCP.handle(line, version: version, tab: tab, previewOnly: previewOnly) {
         case .none:
             continue
         case .reply(let reply):

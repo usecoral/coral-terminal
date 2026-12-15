@@ -123,15 +123,25 @@ struct ChangesSplit<Content: View>: View {
                             CommandsPane(model: commands, actions: ui.commandsActions?(tab) ?? .inert)
                                 .id(ObjectIdentifier(commands))
                         } else if let preview {
-                            PreviewPane(model: preview, servers: servers, status: tab.isAgent ? tab.status : nil,
+                            PreviewPane(model: preview, servers: servers,
+                                        // A turn that ended with a shell or subagent still running is at rest here.
+                                        status: tab.isAgent ? (tab.status == .working && tab.background != nil ? .done : tab.status) : nil,
                                         focused: focused, toggleFocus: { ui.togglePreviewFocus(for: tab) },
                                         onClose: { ui.closePreview(for: tab) },
-                                        agentName: tab.isAgent ? tab.agentName : nil,
-                                        send: { marks, url in (ui.sendPreviewMarks?(tab, marks, url) ?? "Couldn't send") == nil },
+                                        agentName: tab.isAgent ? PreviewPolicy.agentWord(tab.agentName) : nil,
+                                        // Nil from the window means it went: never coalesce it into a problem.
+                                        send: { marks, url in
+                                            guard let send = ui.sendPreviewMarks else { return "Couldn't send" }
+                                            return send(tab, marks, url)
+                                        },
+                                        sendClip: tab.isAgent ? { clip, text, done in
+                                            guard let send = ui.sendPreviewClip else { return "Couldn't send" }
+                                            return send(tab, clip, text, done)
+                                        } : nil,
                                         drawerActions: PreviewDrawerActions(
                                             copy: { ui.previewLogOut?(tab, $0, false) },
                                             send: tab.isAgent ? { ui.previewLogOut?(tab, $0, true) } : nil,
-                                            agentName: tab.isAgent ? tab.agentName : nil))
+                                            agentName: tab.isAgent ? PreviewPolicy.agentWord(tab.agentName) : nil))
                                 .id(ObjectIdentifier(preview))
                         } else if let part {
                             PartPane(id: part, data: partData, tab: tab, ui: ui, onClose: { ui.closePart(for: tab) })

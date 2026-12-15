@@ -53,9 +53,7 @@ extension WorkspaceWindowController {
     /// The Network and Console drawer's Copy and Send (T5.21 phase 3): the project's .env values, tokens and keys
     /// come out first (`PreviewScrub`), then the text goes onto the clipboard or to the tab's agent as its own message.
     func previewLogOut(_ make: @escaping PreviewDrawerActions.Make, send: Bool, tab: TabItem) {
-        var roots: [String] = []
-        if let folder = model.launches[tab.id]?.workingFolder { roots.append(folder) }
-        if let folder = model.projects.first(where: { $0.id == tab.projectID })?.folder, !roots.contains(folder) { roots.append(folder) }
+        let roots = previewEnvRoots(tab)
         Task { @MainActor [weak self] in
             let env = await PreviewSecrets.shared.values(roots)
             guard let self else { return }
@@ -76,6 +74,50 @@ extension WorkspaceWindowController {
         }
     }
 
+    /// The folders whose .env values come out of what the preview sends: the tab's own and its project's.
+    func previewEnvRoots(_ tab: TabItem) -> [String] {
+        var roots: [String] = []
+        if let folder = model.launches[tab.id]?.workingFolder { roots.append(folder) }
+        if let folder = model.projects.first(where: { $0.id == tab.projectID })?.folder, !roots.contains(folder) { roots.append(folder) }
+        return roots
+    }
+
+    /// A clip's Send (T5.21 phase 5, Figma LP6): its key frames go as the agent's own pasted images and the message
+    /// says where the whole clip is, with the page's errors from that time, the project's .env values, tokens and keys
+    /// taken out first. Nil when it is on its way; else why not, and nothing was sent.
+    func sendPreviewClip(_ clip: PreviewClip, text: @escaping @MainActor (Int) -> String, tab: TabItem,
+                         done: @escaping @MainActor (String?) -> Void) -> String? {
+        guard case .success = previewSendTarget(tab) else {
+            if case .failure(let problem) = previewSendTarget(tab) { return problem.words }
+            return "Couldn't send"
+        }
+        // All the key frames or none, so the message's times match the pictures.
+        var images: [PastedImage] = []
+        for frame in clip.keyFrames {
+            guard let image = try? ui.images.save(frame.jpeg, tab: tab.id) else {
+                images = []
+                break
+            }
+            images.append(image)
+        }
+        let roots = previewEnvRoots(tab)
+        Task { @MainActor [weak self] in
+            let env = await PreviewSecrets.shared.values(roots)
+            guard let self else { return done("Couldn't send") }
+            let clean = PreviewScrub.scrub(text(images.count), env: env)
+            // Checked again: the agent may have started a turn while the values were read.
+            switch self.previewSendTarget(tab) {
+            case .failure(let problem):
+                done(problem.words)
+            case .success(let target):
+                self.sendNow(tab, text: clean, images: images, launch: target.launch, agent: target.agent, session: target.session,
+                             link: target.link, changes: nil, fromBox: false)
+                done(nil)
+            }
+        }
+        return nil
+    }
+
     struct PreviewSendTarget {
         var launch: TabLaunch
         var agent: HookAgent
@@ -87,17 +129,18 @@ extension WorkspaceWindowController {
         var words: String
     }
 
-    /// Where the preview's own messages go: the tab's agent, reached as Chat reaches it, and only while it waits (a
-    /// message with pictures can't wait in a queue, and one the agent gets mid-turn reads as an interruption).
+    /// Where the preview's own messages go: the tab's agent, reached as Chat reaches it. While it works the message is
+    /// typed in now, as Chat does with pictures, and the agent takes it when it can (Claude Code holds it for its next
+    /// turn). Never while it asks something: typed there, the message would be the answer.
     func previewSendTarget(_ tab: TabItem) -> Result<PreviewSendTarget, PreviewSendProblem> {
         guard tab.isAgent, let launch = model.launches[tab.id], ChatLive.allows(launch, linked: chatLinked(tab.id)),
               let agent = ChatLive.hookAgent(launch.kind), let session = store.session(of: tab.id),
               let link = AgentLink.forSession(session) else {
-            return .failure(PreviewSendProblem(words: "Couldn't reach \(tab.agentName) from here"))
+            return .failure(PreviewSendProblem(words: "Couldn't reach \(PreviewPolicy.agentWord(tab.agentName)) in this tab."))
         }
         let now = model.tabs.first { $0.id == tab.id }
-        if now?.status == .working { return .failure(PreviewSendProblem(words: "\(tab.agentName) is working. Send when it stops.")) }
-        if now?.status == .needsYou { return .failure(PreviewSendProblem(words: "\(tab.agentName) is asking you something. Answer it first.")) }
+        let name = PreviewPolicy.agentWord(tab.agentName)
+        if now?.status == .needsYou { return .failure(PreviewSendProblem(words: "\(name) is asking you something. Answer it first.")) }
         if ui.changes(for: tab)?.undoingTurn == true { return .failure(PreviewSendProblem(words: "Wait a moment: Coral is undoing the turn.")) }
         return .success(PreviewSendTarget(launch: launch, agent: agent, session: session, link: link))
     }

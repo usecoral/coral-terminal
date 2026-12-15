@@ -786,6 +786,104 @@ final class HookAskTests: XCTestCase {
         try window.send(.input([3, 3]))
     }
 
+    /// Item 6: the real pi as a manager. Its tools extension starts `coral-terminal mcp` as pi's own child; the model
+    /// sees `mcp__coral_terminal__start_agent` and the guide, the host proves the tab (pi is its foreground agent) and the
+    /// start reaches this test-as-app, whose answer comes back as the tool's result. As a mission's lead, pi's guard
+    /// then refuses a write by guard.sh's own lead rules, and leaves the `seen` mark from the MCP call alone.
+    func testARealPiStartsAnAgentWithCoralsToolsAndCantEditAsALeadForeignAgent() throws {
+        let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].first(where: FileManager.default.isExecutableFile)
+        guard let pi = ["/opt/homebrew/bin/pi", "/usr/local/bin/pi"].first(where: FileManager.default.isExecutableFile),
+              let node else { throw XCTSkip("pi or node isn't installed") }
+        let port = Int.random(in: 41_000..<49_000)
+        try #"""
+            import { createServer } from "node:http"
+            import { appendFileSync } from "node:fs"
+            const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "test", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+            const call = (res, name, args) => {
+              res.write(chunk({ role: "assistant", tool_calls: [{ index: 0, id: "c" + Date.now(), type: "function", function: { name, arguments: JSON.stringify(args) } }] }))
+              res.write(chunk({}, "tool_calls")); res.end("data: [DONE]\n\n")
+            }
+            createServer((req, res) => {
+              let body = ""; req.on("data", (d) => (body += d)); req.on("end", () => {
+                let j = {}; try { j = JSON.parse(body) } catch {}
+                const msgs = j.messages ?? [], last = msgs[msgs.length - 1], tools = msgs.filter((m) => m.role === "tool").length
+                appendFileSync(process.argv[3], JSON.stringify({ tools: (j.tools ?? []).map((t) => t.function?.name),
+                  system: JSON.stringify(msgs[0]?.content ?? ""), last: JSON.stringify(last?.content ?? "") }) + "\n")
+                res.writeHead(200, { "Content-Type": "text/event-stream" })
+                if (tools === 0) return call(res, "mcp__coral_terminal__start_agent", { agent: "codex", task: "hi" })
+                if (tools === 1) return call(res, "write", { path: "x.txt", content: "x" })
+                res.write(chunk({ role: "assistant", content: "Done." })); res.write(chunk({}, "stop")); res.end("data: [DONE]\n\n")
+              })
+            }).listen(Number(process.argv[2]), "127.0.0.1")
+            """#.write(toFile: home + "/model.mjs", atomically: true, encoding: .utf8)
+        let model = Process()
+        model.executableURL = URL(fileURLWithPath: node)
+        model.arguments = [home + "/model.mjs", String(port), home + "/requests.jsonl"]
+        model.standardOutput = FileHandle.nullDevice
+        model.standardError = FileHandle.nullDevice
+        try model.run()
+        defer { model.terminate() }
+        // Coral's guard folder, with this agent leading a mission; the tools extension as Coral writes it, pointed at
+        // this test's host.
+        let guardFolder = home + "/g"
+        try FileManager.default.createDirectory(atPath: guardFolder + "/agents/T1", withIntermediateDirectories: true)
+        try AgentGuard.script.write(toFile: guardFolder + "/guard.sh", atomically: true, encoding: .utf8)
+        try "lead\n".write(toFile: guardFolder + "/agents/T1/lead", atomically: true, encoding: .utf8)
+        try AgentGuard.piGuard(guardFolder: guardFolder).write(toFile: home + "/guard.js", atomically: true, encoding: .utf8)
+        let face = Self.helpers.appendingPathComponent("coral-terminal").path
+        let tools = AgentHooks(guard: AgentGuard(folder: URL(fileURLWithPath: guardFolder)), hookBinary: URL(fileURLWithPath: Self.hook),
+                               agentTools: true).piTools()
+            .replacingOccurrences(of: #"args: ["mcp"]"#, with: #"args: ["mcp", "--socket", "# + GuardQuote.json(socketPath) + "]")
+        XCTAssertTrue(tools.contains(socketPath))
+        try tools.write(toFile: home + "/tools.js", atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(atPath: home + "/.pi", withIntermediateDirectories: true)
+        try #"{"providers":{"test":{"baseUrl":"http://127.0.0.1:\#(port)/v1","api":"openai-completions","apiKey":"x","models":[{"id":"test"}]}}}"#
+            .write(toFile: home + "/.pi/models.json", atomically: true, encoding: .utf8)
+
+        let app = try open(version: FrameType.faceAct.sinceVersion)
+        try app.send(.askSync(lastSeq: 0))
+        try app.send(.faceConfig(FaceConfig(enabled: true)))
+        // pi itself is the tab's program, so its node is the foreground leader, as when Coral starts it.
+        let session = UUID()
+        let window = try HostConnection.open(path: socketPath, expectedListener: Self.host)
+        let bin = (pi as NSString).deletingLastPathComponent + ":" + (node as NSString).deletingLastPathComponent
+        try window.send(.open(OpenRequest(session: session, create: .init(
+            cwd: home, cols: 100, rows: 30, termProgramVersion: "0.1.0",
+            argv: [pi, "--no-skills", "--no-context-files", "--offline", "--model", "test/test",
+                   "-e", home + "/guard.js", "-e", home + "/tools.js", "-p", "go"],
+            env: ["HOME": home, "PATH": bin + ":/usr/bin:/bin", "PI_CODING_AGENT_DIR": home + "/.pi", "CORAL_GUARD_AGENT": "T1"]))))
+        var relay: FaceActRelay?
+        let deadline = Date().addingTimeInterval(40)
+        while relay == nil, Date() < deadline {
+            while (try? window.receive(timeout: 0.05)) != nil {}
+            if case .faceActRelay(let r)? = try? app.receive(timeout: 0.2) { relay = r }
+        }
+        func read(_ name: String) -> String { (try? String(contentsOfFile: home + "/" + name, encoding: .utf8)) ?? "" }
+        let start = try XCTUnwrap(relay, "no start reached the app: \(read("requests.jsonl"))")
+        XCTAssertEqual(start.verb, .start)
+        XCTAssertEqual(start.caller, session, "the host proved pi's tab")
+        XCTAssertEqual(start.args["kind"], "codex")
+        XCTAssertEqual(start.args["task"], "hi")
+        try app.send(.faceActAnswer(FaceActAnswer(id: start.id, code: .ok, lines: ["{s0}"], sessions: [session])))
+
+        let finished = Date().addingTimeInterval(30)
+        while read("requests.jsonl").split(separator: "\n").count < 3, Date() < finished {
+            while (try? window.receive(timeout: 0.05)) != nil {}
+            _ = try? app.receive(timeout: 0.1)
+        }
+        let requests = read("requests.jsonl").split(separator: "\n").compactMap {
+            (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
+        }
+        XCTAssertEqual(requests.count, 3, read("requests.jsonl"))
+        guard requests.count == 3 else { return }
+        XCTAssertTrue((requests[0]["tools"] as? [String])?.contains("mcp__coral_terminal__start_agent") == true, "declared to the model")
+        XCTAssertTrue((requests[0]["system"] as? String)?.contains("use start_agent instead") == true, "the guide")
+        XCTAssertEqual(requests[1]["last"] as? String, #""c1""#, "the start's answer, as the tool's result")
+        XCTAssertTrue((requests[2]["last"] as? String)?.contains("you lead a mission") == true, "\(requests[2]["last"] ?? "")")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home + "/x.txt"), "the lead wrote nothing")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: guardFolder + "/agents/T1/seen"))
+    }
+
     /// The host session an agent outside every session's terminal maps to under `--test-hook-any-session`.
     private static let anyTTYSession = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 

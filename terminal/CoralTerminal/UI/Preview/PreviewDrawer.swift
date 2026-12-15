@@ -24,9 +24,31 @@ struct PreviewDrawer: View {
 
     @State private var filter: Filter = .all
     @State private var level: Level = .all
+    /// What the person adds to a row's Send: it goes first in the message.
+    @State private var note = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var log: PreviewLog { model.log }
+
+    /// The note before the row's text; nothing when it's empty.
+    private func withNote(_ text: String) -> String {
+        let words = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty ? text : words + "\n\n" + text
+    }
+
+    /// A note to send with the row (optional); Return sends.
+    private func noteField(_ send: @escaping () -> Void) -> some View {
+        TextField("Add a note (optional)", text: $note)
+            .textFieldStyle(.plain)
+            .font(TypeScale.small)
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: 360, minHeight: 26)
+            .background(Theme.overlay(0.05), in: .rect(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.hairline(0.08)))
+            .onSubmit(send)
+            .accessibilityLabel("Note to send with it")
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,6 +62,7 @@ struct PreviewDrawer: View {
         }
         .background(Theme.canvas)
         .onChange(of: model.drawerTab) { _, _ in model.drawerRow = nil }
+        .onChange(of: model.drawerRow) { _, _ in note = "" }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Network and Console")
     }
@@ -77,8 +100,8 @@ struct PreviewDrawer: View {
                 }
             } label: {
                 HStack(spacing: 4) {
+                    Icon(.trash, size: 13)
                     Text("Clear")
-                    Text("×")
                 }
                 .font(TypeScale.small)
                 .foregroundStyle(Theme.textSecondary)
@@ -222,7 +245,9 @@ struct PreviewDrawer: View {
                 Spacer(minLength: 8)
                 if let send = actions.send, let name = actions.agentName {
                     let page = model.url
-                    CTButton("Send to \(name)", style: .coral) { send { $0(PreviewLogText.message(request, page: page)) } }
+                    let go = { send { $0(withNote(PreviewLogText.message(request, page: page))) } }
+                    noteField(go)
+                    CTButton("Send to \(name)", style: .coral, action: go)
                 }
             }
         }
@@ -330,7 +355,9 @@ struct PreviewDrawer: View {
                 Spacer(minLength: 8)
                 if let send = actions.send, let name = actions.agentName {
                     let page = model.url
-                    CTButton("Send to \(name)", style: .coral) { send { $0(PreviewLogText.message(line, page: page)) } }
+                    let go = { send { $0(withNote(PreviewLogText.message(line, page: page))) } }
+                    noteField(go)
+                    CTButton("Send to \(name)", style: .coral, action: go)
                 }
             }
         }

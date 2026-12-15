@@ -10,6 +10,8 @@ import Foundation
 ///     stop ALIAS...
 ///     list --mine
 ///     group rename TEXT | group add ALIAS | group remove ALIAS | group new NAME ALIAS...
+///     preview open URL | look [--from ID] | click ID | click --text TEXT | type ID TEXT [--enter] | scroll ID | scroll --by PX
+///             | size fit|100|tablet|phone | log | shot
 public enum FaceActParse {
     public struct Failure: Error, Equatable, Sendable {
         public var message: String
@@ -27,7 +29,7 @@ public enum FaceActParse {
     /// without `--since` is the act, whose aliases say whom it waits for.
     public static func isAct(command: String, args: [String]) -> Bool {
         switch command {
-        case "start", "send", "read", "stop", "list", "group": true
+        case "start", "send", "read", "stop", "list", "group", "preview": true
         case "wait": !args.contains("--since")
         #if MISSIONS
         case "mission": true
@@ -157,6 +159,9 @@ public enum FaceActParse {
                 throw Failure("group: rename, add, remove or new, not \(op)")
             }
             try words.end()
+        case .preview:
+            // Read by `FacePreview.parse`, below.
+            break
         #if MISSIONS
         case .mission:
             //     mission propose --title T --steps JSON|- [--body TEXT|-] | start-step STEP | step-done
@@ -186,6 +191,7 @@ public enum FaceActParse {
         #endif
         }
         // The same tab twice is once.
+        if verb == .preview { args = try FacePreview.parse(Array(argv.dropFirst())) }
         var seen = Set<String>()
         targets = targets.filter { seen.insert($0).inserted }
         guard targets.count <= FaceActCaps.targets else { throw Failure("at most \(FaceActCaps.targets) aliases at once") }
@@ -211,6 +217,7 @@ public enum FaceActParse {
         case .read: ["mode", "turn", "max"]
         case .stop, .list: []
         case .group: ["op", "name"]
+        case .preview: ["op", "url", "from", "ref", "text", "enter", "by", "size"]
         #if MISSIONS
         case .mission: ["op", "title", "steps", "body", "step", "questions", "judge"]
         #endif
@@ -253,6 +260,8 @@ public enum FaceActParse {
             } else if a["name"] != nil {
                 return Failure("group \(op) takes no name")
             }
+        case .preview:
+            if let failure = FacePreview.validate(a) { return failure }
         #if MISSIONS
         case .mission:
             if let failure = FaceMission.validate(a) { return failure }
@@ -260,7 +269,7 @@ public enum FaceActParse {
         }
         guard act.hasRightTargets else {
             switch act.verb {
-            case .start, .list: return Failure("\(verb) takes no aliases")
+            case .start, .list, .preview: return Failure("\(verb) takes no aliases")
             #if MISSIONS
             case .mission: return Failure("mission takes no aliases")
             #endif

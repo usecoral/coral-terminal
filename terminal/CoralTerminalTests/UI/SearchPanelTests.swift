@@ -183,8 +183,9 @@ final class SearchPanelTests: XCTestCase {
         let listed = Set(CommandList.all.map(\.name))
         XCTAssertEqual(listed, Set(CoralAction.Name.allCases).subtracting(Self.reachedElsewhere),
                        "⌘K shows the same list as the actions registry")
-        // EV4: the person's own pick in ⌘K opens it, though `project.env` never runs by name; `sql.open` the same (T5.5).
-        XCTAssertTrue(listed.subtracting([.projectEnv, .sqlOpen]).allSatisfy(\.byName), "only actions that run by name")
+        // EV4: the person's own pick in ⌘K opens it, though `project.env` never runs by name; `sql.open` the same (T5.5),
+        // and `screenshot.take` (T5.21 phase 4).
+        XCTAssertTrue(listed.subtracting([.projectEnv, .sqlOpen, .screenshotTake]).allSatisfy(\.byName), "only actions that run by name")
         let titles = CommandList.all.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count, "titles are unique")
     }

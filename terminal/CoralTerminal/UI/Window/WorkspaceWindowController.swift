@@ -328,9 +328,12 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         ui.previewLogOut = { [weak self] tab, make, send in self?.previewLogOut(make, send: send, tab: tab) }
         ui.sendPreviewMarks = { [weak self] tab, marks, url in
             guard let self else { return "Couldn't send" }
-            let problem = self.sendPreviewMarks(marks, url: url, tab: tab)
-            if let problem { self.ui.showToast(Toast(text: problem)) }
-            return problem
+            // The ask shows why it didn't go.
+            return self.sendPreviewMarks(marks, url: url, tab: tab)
+        }
+        ui.sendPreviewClip = { [weak self] tab, clip, text, done in
+            guard let self else { return "Couldn't send" }
+            return self.sendPreviewClip(clip, text: text, tab: tab, done: done)
         }
         servers.session = { [weak store] in store?.session(of: $0) }
         servers.run = { [weak starter] command, folder, tab, project, now in
@@ -725,6 +728,18 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
                 guard let self, let session, let path, let tabID = self.store.tab(forSession: session),
                       let tab = self.model.tabs.first(where: { $0.id == tabID }) else { return }
                 if self.ui.fileShown[tab.id]?.path != path { self.ui.toggleFile(path, for: tab) }
+            }
+        })
+        // A web link's Open in preview (T5.21): the page beside the link's tab.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .surfaceOpensPreview, object: nil, queue: .main) { [weak self] note in
+            let session = note.userInfo?["session"] as? UUID
+            let url = note.userInfo?["url"] as? URL
+            MainActor.assumeIsolated {
+                guard let self, let session, let url, PreviewPolicy.allowed(url), let tabID = self.store.tab(forSession: session),
+                      let tab = self.model.tabs.first(where: { $0.id == tabID }) else { return }
+                if self.model.selectedTabID != tab.id { self.actions.perform(.tabFocus(tab.id)) }
+                self.ui.showPreview(url, project: tab.projectID, for: tab)
             }
         })
         observers.append(NotificationCenter.default.addObserver(
@@ -2390,6 +2405,9 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         }
         // ⇧⌘I: the open tab's pasted images in the inspector (T5.7). Goes on when it has none.
         if mods == [.command, .shift], key == "i", actions.perform(.imagesShow) { return true }
+        // ⌃⇧⌘S: Screenshot anywhere (T5.21 phase 4). `ScreenshotKey` hears it first in every app; this is for when
+        // another app holds the combination.
+        if mods == [.command, .shift, .control], key == "s", actions.perform(.screenshotTake) { return true }
         // ⌘E: the agent tab's other face. Works from the terminal and while typing in the message box.
         if mods == .command, key == "e", !ui.homeShown, !ui.connectionsShown, let tab = model.selectedTab, tab.isAgent {
             ui.hideCard()
@@ -3786,6 +3804,8 @@ extension WorkspaceWindowController: CoralActionWindow {
             ui.toggleInspector()
         case .imagesShow:
             return showImages()
+        case .screenshotTake:
+            ScreenshotFlow.start()
         case .focusToggle:
             ui.toggleFocus()
         case .groupClose(let id):
@@ -4107,6 +4127,11 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     }
 
     @objc func performCoralAction(_ sender: NSMenuItem) {
+        // The person's own menu click runs what no script may (View › Take a Screenshot…, not by name).
+        if let name = sender.representedObject as? String, let known = CoralAction.Name(rawValue: name), Self.menuOnly.contains(known) {
+            actions.perform(.screenshotTake)
+            return
+        }
         do {
             // A row naming what it acts on (File › Recently Closed) carries the name and its arguments.
             if let words = sender.representedObject as? [String], let name = words.first {
@@ -4118,6 +4143,9 @@ extension WorkspaceWindowController: NSMenuItemValidation {
             assertionFailure("\(sender.title) names no action: \(error)")
         }
     }
+
+    /// Menu items whose action can't run by name: only the person's own click runs them.
+    static let menuOnly: Set<CoralAction.Name> = [.screenshotTake]
 
     /// File › New Terminal: a plain Terminal where ⌘T puts one (Figma C6), on a click. It has no key equivalent:
     /// ⌘T is the window's (and can be remapped or set to open an agent), and a menu key would fire whenever the
@@ -4131,6 +4159,13 @@ extension WorkspaceWindowController: NSMenuItemValidation {
         // File › Reopen Closed Tab: dimmed while nothing is closed where ⇧⌘T looks.
         if name == .tabReopen { return canOpenTerminal && ui.recentlyClosed.next(in: model) != nil }
         if name == .imagesShow { return validateShowImages(item) }
+        // View › Take a Screenshot…, keyed as set; works with no tab open too.
+        if name == .screenshotTake {
+            let combo = ShortcutMap.combo(.screenshot, overrides: TerminalSettings.shared.shortcuts)
+            item.keyEquivalent = ShortcutKeys.menuKey(combo)
+            item.keyEquivalentModifierMask = ShortcutKeys.modifiers(combo)
+            return !ScreenshotFlow.running
+        }
         // History › Back, Forward and the search, keyed as set.
         if name == .tabBack || name == .tabForward || name == .searchFind {
             if let command = name.shortcuts.first {

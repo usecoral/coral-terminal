@@ -339,6 +339,21 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 }
             }
         }
+        // T5.21 phase 4 (Figma LP9): `-SampleScreenshot PICTURE.png` draws the Screenshot card for that picture, with a
+        // Rectangle, an Arrow, a Blur and a note, into `-SampleScreenshotShot PATH.png`, in a window never on screen.
+        // Renders only: nothing reads the screen and nothing is sent.
+        if let picture = LaunchArgument.string("SampleScreenshot"), picture.hasPrefix("/"),
+           let out = LaunchArgument.string("SampleScreenshotShot"), out.hasPrefix("/"), out.hasSuffix(".png") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated { ScreenshotFlow.renderSample(picture: picture, to: out) }
+            }
+        }
+        // T5.21 phase 5 (Figma LP5, LP6): `-SamplePreviewDraw PATH.png`, see `PreviewDrawSample`.
+        if let out = LaunchArgument.string("SamplePreviewDraw"), out.hasPrefix("/"), out.hasSuffix(".png") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated { PreviewDrawSample.render(to: out) }
+            }
+        }
         // T2.14 (Figma SC1 to SC9): `-SampleCommands pane|save|taken|run|offer` shows saved commands for the open
         // project: the pane, Save filled in, Save with a taken alias, the Run box, or the offer bar.
         // `-SampleCommandsShot PATH.png` then draws the window into a picture. Renders only: nothing runs or saves.

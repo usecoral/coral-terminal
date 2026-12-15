@@ -61,6 +61,11 @@ enum PrivacyActions {
         AgentActs.shared.revoked(project: project)
     }
 
+    /// LP13: the project's agents ask again before using the preview.
+    static func revokePreview(project: String, _ settings: TerminalSettings) {
+        settings.database?.revoke(project: project, power: AgentActs.previewPower)
+    }
+
     static func clearRecentlyClosed(_ settings: TerminalSettings) throws {
         try settings.database?.clearRecentlyClosed()
         // The pasted images of the tabs that were in it go with them (T5.7).

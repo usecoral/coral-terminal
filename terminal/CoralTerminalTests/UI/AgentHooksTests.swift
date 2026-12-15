@@ -532,15 +532,19 @@ final class AgentHooksTests: XCTestCase {
 
     private let face = "/Applications/Coral Terminal.app/Contents/Helpers/coral-terminal"
 
-    /// Claude Code gets Coral's MCP server from a file of its own, beside the person's servers, only while the hooks
-    /// and the setting are on; the typed words' `@?` lines still come first and still swap the `--settings` value.
-    func testClaudesLaunchLinesNameTheMCPServerOnlyWhileTheSettingIsOn() throws {
+    /// Claude Code gets Coral's MCP server from a file of its own, beside the person's servers, while the hooks are on:
+    /// all its tools with "Agents can start agents" on, the preview's only (T5.21) with it off. The typed words' `@?`
+    /// lines still come first and still swap the `--settings` value.
+    func testClaudesLaunchLinesNameTheMCPServerWhileTheHooksAreOn() throws {
         let off = tools(false)
         try off.setOn(true)
         try off.writeLaunchFiles(codex: nil)
         let claude = try XCTUnwrap(off.launchURL(.claudeCode))
-        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8), "--settings\n\(off.claudeSettingsURL.path)\n")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: off.mcpConfigURL.path))
+        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8),
+                       "--mcp-config\n\(off.mcpConfigURL.path)\n--settings\n\(off.claudeSettingsURL.path)\n")
+        let previewOnly = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: off.mcpConfigURL)) as? [String: Any])
+        XCTAssertEqual(((previewOnly["mcpServers"] as? [String: Any])?["coral-terminal"] as? [String: Any])?["args"] as? [String],
+                       ["mcp", "--preview-only"])
 
         let on = tools(true)
         XCTAssertEqual(on.faceBinary.path, face)
@@ -559,10 +563,12 @@ final class AgentHooksTests: XCTestCase {
         let words = URL(fileURLWithPath: "/w/claude-words-1-2-3-4.json")
         XCTAssertEqual(on.claudeLaunchLines(typed: [("1 2 3 4", words)]), "@? 1 2 3 4 \(words.path)\n" + plain)
 
-        // Off again: the lines go plain first, then the file goes.
+        // Off again: the server stays, with the preview's tools only.
         try off.writeLaunchFiles(codex: nil)
-        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8), "--settings\n\(off.claudeSettingsURL.path)\n")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: on.mcpConfigURL.path))
+        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8),
+                       "--mcp-config\n\(off.mcpConfigURL.path)\n--settings\n\(off.claudeSettingsURL.path)\n")
+        XCTAssertTrue(off.hasMCPConfig)
+        XCTAssertFalse(on.hasMCPConfig, "the file now says preview only")
         // A config file that isn't Coral's own is never named.
         try "{}".write(to: on.mcpConfigURL, atomically: true, encoding: .utf8)
         XCTAssertEqual(on.claudeToolArguments, [])
@@ -581,7 +587,7 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertEqual(Array(lines.suffix(4)), ["-c", "mcp_servers.coral-terminal.command=\"\(face)\"",
                                                 "-c", #"mcp_servers.coral-terminal.args=["mcp"]"#])
         let off = try XCTUnwrap(tools(false).launchFile(.codex, codex: (codex, trust)))
-        XCTAssertFalse(off.contains("mcp_servers"))
+        XCTAssertTrue(off.contains(#"mcp_servers.coral-terminal.args=["mcp","--preview-only"]"#), off)
         // No other agent gets it.
         for kind in [AgentKind.copilot, .openCode] { XCTAssertFalse(on.launchFile(kind)?.contains("coral-terminal\"") == true) }
     }
@@ -604,6 +610,38 @@ final class AgentHooksTests: XCTestCase {
         let codexMade = PermissionLaunch.make(kind: .codex, agentID: "A1", rules: rules, guard: on.guardFiles, servers: [],
                                               codexTrust: .init(key: "k", hash: "h"))
         XCTAssertEqual(Array(codexMade.adding(codex, kind: .codex).arguments.prefix(6)), ["-c", "hooks.Stop=[]"] + on.codexToolArguments)
+    }
+
+    /// pi gets the tools as a third `-e` extension while the hooks are on (the preview's only with the setting off), on
+    /// its launcher line and on a start Coral makes; the extension names this app's face and tells the model about them.
+    func testPiGetsTheToolsExtensionWhileTheHooksAreOn() throws {
+        let off = tools(false)
+        try off.setOn(true)
+        XCTAssertEqual(off.piToolArguments, ["-e", off.piToolsURL.path])
+        XCTAssertTrue(off.piTools().contains(#"args: ["mcp", "--preview-only"]"#))
+        XCTAssertTrue(off.piTools().contains("const GUIDE = " + GuardQuote.json(FacePreview.guide)))
+        let on = tools(true)
+        try on.setOn(true)
+        XCTAssertEqual(on.piToolArguments, ["-e", on.piToolsURL.path])
+        XCTAssertEqual(on.launchFile(.pi), "-e\n\(on.guardFiles.piGuardURL.path)\n-e\n\(on.piExtensionURL.path)\n-e\n\(on.piToolsURL.path)\n")
+        let source = on.piTools()
+        XCTAssertTrue(source.contains("const FACE = " + GuardQuote.json(face)))
+        XCTAssertTrue(source.contains(#"registerMcpServer("coral-terminal", { command: FACE, args: ["mcp"], exposure: "direct""#))
+        XCTAssertTrue(source.contains("const GUIDE = " + GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FacePreview.guide)))
+        XCTAssertFalse(source.contains("__CORAL_"))
+        #if MISSIONS
+        XCTAssertFalse(source.contains("Missions:"), "the lead's guide only while Missions is on")
+        XCTAssertTrue(tools(true, missions: true).piTools().contains(GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FacePreview.guide + "\n\n" + FaceMission.leadGuide)))
+        #endif
+        // A start Coral makes: card and tools before the person's arguments, once.
+        let made = PermissionLaunch.make(kind: .pi, agentID: "A1", rules: PermissionRules(), guard: on.guardFiles, servers: [],
+                                         codexTrust: nil)
+        let launch = AgentHooks.Launch(hooks: on, codexArguments: nil, toolArguments: on.piToolArguments)
+        let added = made.adding(launch, kind: .pi)
+        XCTAssertEqual(added.arguments, ["-e", on.piExtensionURL.path, "-e", on.piToolsURL.path, "-e", on.guardFiles.piGuardURL.path])
+        XCTAssertEqual(added.adding(launch, kind: .pi).arguments, added.arguments, "added once")
+        let plain = made.adding(AgentHooks.Launch(hooks: off, codexArguments: nil), kind: .pi)
+        XCTAssertFalse(plain.arguments.contains(on.piToolsURL.path), "no tool arguments given, none added")
     }
 
     /// The launcher with the tools' lines: the person's prompt comes after `--settings`, never right after

@@ -503,6 +503,11 @@ final class SurfaceView: NSView, @preconcurrency NSTextInputClient, CoolableSurf
         if event.modifierFlags.contains(.command), let spot = link(at: convert(event.locationInWindow, from: nil)) {
             switch spot.link {
             case .file: openOnRight(spot.link)
+            case .web(let url) where TerminalSettings.shared.previewOpensLinks && PreviewPolicy.isLocal(url):
+                // Settings › General › Preview: a localhost link opens beside the tab, not in the browser.
+                setHovered(nil)
+                openPreview(url)
+                return
             case .image(let image):
                 setHovered(nil)
                 quickLook(image, from: spot.rect)

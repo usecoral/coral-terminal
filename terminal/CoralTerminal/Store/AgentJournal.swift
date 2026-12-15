@@ -10,7 +10,7 @@ enum AgentEventKind: String, Codable, Sendable, CaseIterable {
     /// AS1 (docs/41 §2.5): an agent in a tab acted on other tabs through the face. The detail holds tab ids, byte counts
     /// and the outcome, never a word of a task, message or reply.
     case faceStart = "face.start", faceSend = "face.send", faceRead = "face.read", faceStop = "face.stop",
-         faceList = "face.list", faceGroup = "face.group", faceMission = "face.mission"
+         faceList = "face.list", faceGroup = "face.group", faceMission = "face.mission", facePreview = "face.preview"
     /// Missions (missions-plan.md MS1.3): Coral's own acts on a mission, one event each, filed under the mission
     /// (`agent_event.mission_id`). The detail holds ids, words Coral chose, counts and times (`MissionAct`), never a
     /// word of a task, plan, brief, message or answer.

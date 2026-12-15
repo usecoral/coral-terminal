@@ -60,6 +60,18 @@ extension SurfaceView {
         if !images.isEmpty { host.window.imagePathPasted(in: tab) }
     }
 
+    /// The Screenshot card's Add to message (T5.21 phase 4, Figma LP10): the note goes into the agent's prompt on one
+    /// line, then the saved screenshot as a ⌘V of it would ("[Image #1]" in Claude Code), each its own paste, so the
+    /// agent takes the picture in after the words, with nothing to wait for. Nothing is sent: Return stays the
+    /// person's. False when this terminal isn't the tab's now, and nothing went in.
+    func pasteScreenshot(_ image: PastedImage, note: String, in tab: String) -> Bool {
+        guard surface != nil, imageHost?.tab == tab, ImagePaste.text(forPaths: [image.file.path]) != nil else { return false }
+        let words = note.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if !words.isEmpty { pasteGuarded(words + " ") }
+        pasteSaved([image], paths: [image.file.path], in: tab)
+        return true
+    }
+
     /// Files dropped on this terminal: their paths go in, escaped, a space between, as Terminal takes a drop. A
     /// picture among them goes as a pasted one does: saved for this tab and its copy's path given, so its
     /// "[Image #N]" opens like a pasted one's. One that can't be kept goes as its own path. The paths go in once

@@ -164,4 +164,51 @@ final class PiGuardTests: XCTestCase {
             """)
         XCTAssertEqual(out, #"["block","go","block","go","block","go","go","true","block","block"]"#)
     }
+
+    /// MS2.3 for pi: while its lead file is there, guard.sh's own lead rules decide each call (pi's names read as Claude
+    /// Code's), anything that goes wrong refuses it, and every call leaves the `seen` mark a typed pi's lead needs.
+    func testALeadChangesNoFilesByGuardShsOwnRules() throws {
+        try AgentGuard.script.write(to: dir.appendingPathComponent("guard.sh"), atomically: true, encoding: .utf8)
+        try "".write(to: dir.appendingPathComponent("agents/T1/rules"), atomically: true, encoding: .utf8)
+        let script = """
+            let handler
+            g.default({ on: (name, h) => { if (name === "tool_call") handler = h } })
+            const short = (r) => r ? (r.block ? (r.reason.includes("you lead a mission") ? "lead" : "block") : "?") : "go"
+            const ctx = { hasUI: false, cwd: "/Users/x/proj" }
+            const results = []
+            for (const [tool, input] of [["bash", { command: "git status && rg foo" }], ["read", { path: "a" }], ["grep", {}],
+              ["find", {}], ["ls", {}], ["mcp__coral_terminal__start_agent", {}], ["mcp__github__get_issue", {}],
+              ["write", { path: "a" }], ["edit", { path: "a" }], ["bash", { command: "echo hi > a" }], ["bash", { command: "rm a" }],
+              ["bash", { command: 7 }], ["codemode", {}], ["mcp__github__create_issue", {}], ["task", {}], ["agent", {}],
+              ["skill", {}], ["powershell", {}]]) {
+              results.push(short(await handler({ toolName: tool, input, toolCallId: "t" }, ctx)))
+            }
+            console.log(JSON.stringify(results))
+            """
+        let lead = dir.appendingPathComponent("agents/T1/lead")
+        XCTAssertEqual(try run(script), #"["go","go","go","go","go","go","go","go","go","go","go","go","go","go","go","go","go","go"]"#, "no lead file: no lead check")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("agents/T1/seen").path))
+        try "lead\n".write(to: lead, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try run(script), #"["go","go","go","go","go","go","go","lead","lead","lead","lead","lead","lead","lead","lead","lead","lead","lead"]"#,
+                       "Claude Code's names (task, agent, skill) are some extension's tools in pi: refused")
+        XCTAssertEqual(try run(#"console.log(JSON.stringify(g.leadCall("mcp__coral_terminal__wait_for_agents", {})))"#),
+                       #"{"tool_name":"mcp__coral-terminal__wait_for_agents","tool_input":{}}"#)
+        // guard.sh missing: refused, never let through.
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("guard.sh"))
+        XCTAssertEqual(try run(script).components(separatedBy: "\"go\"").count - 1, 0)
+    }
+
+    /// MS2.4 for pi: a step's brief (guard.sh's SessionStart answer) goes after pi's system prompt on every run.
+    func testAStepsBriefJoinsTheSystemPrompt() throws {
+        let script = """
+            let handler
+            g.default({ on: (name, h) => { if (name === "before_agent_start") handler = h } })
+            const event = { systemPrompt: "PI", systemPromptOptions: { sections: { tools: "T" } } }
+            const answer = handler(event)
+            console.log(JSON.stringify({ answer: answer ?? null, sections: event.systemPromptOptions.sections }))
+            """
+        XCTAssertEqual(try run(script), #"{"answer":null,"sections":{"tools":"T"}}"#)
+        try AgentGuard.briefAnswer("Do step 2.").write(to: dir.appendingPathComponent("agents/T1/brief.json"))
+        XCTAssertEqual(try run(script), #"{"answer":null,"sections":{"tools":"T","coral-brief":"Do step 2."}}"#, "a section, never a forced prompt")
+    }
 }

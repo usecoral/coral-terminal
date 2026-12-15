@@ -176,6 +176,12 @@ extension SurfaceView {
     // MARK: Actions
 
     /// Open on the right: the window shows the file beside the tab's chat (`surfaceOpensFile`).
+    /// A web link in Coral's own preview, beside this terminal's tab (T5.21). Only web pages; the window decides.
+    func openPreview(_ url: URL) {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        NotificationCenter.default.post(name: .surfaceOpensPreview, object: self, userInfo: ["session": session, "url": url])
+    }
+
     func openOnRight(_ link: TerminalLink) {
         switch link {
         case .file(let path):
@@ -246,7 +252,7 @@ private final class LinkMenuAction: NSObject {
 @MainActor
 enum TerminalLinkActions {
     enum Kind: Sendable {
-        case openRight, openEditor, reveal, copyPath, openBrowser, copyLink, quickLook, copyImage
+        case openRight, openEditor, reveal, copyPath, openBrowser, openPreview, copyLink, quickLook, copyImage
         case runCommand, pasteCommand, copyCommand
     }
 
@@ -264,9 +270,15 @@ enum TerminalLinkActions {
              Action(kind: .openEditor, title: "Open in editor", primary: false),
              Action(kind: .reveal, title: "Reveal in Finder", primary: false),
              Action(kind: .copyPath, title: "Copy path", primary: false)]
-        case .web:
-            [Action(kind: .openBrowser, title: "Open in browser", primary: true),
-             Action(kind: .copyLink, title: "Copy link", primary: false)]
+        case .web(let url):
+            // Settings › General › Preview: a localhost link's ⌘-click opens it beside the tab.
+            TerminalSettings.shared.previewOpensLinks && PreviewPolicy.isLocal(url)
+                ? [Action(kind: .openPreview, title: "Open in preview", primary: true),
+                   Action(kind: .openBrowser, title: "Open in browser", primary: false),
+                   Action(kind: .copyLink, title: "Copy link", primary: false)]
+                : [Action(kind: .openBrowser, title: "Open in browser", primary: true),
+                   Action(kind: .openPreview, title: "Open in preview", primary: false),
+                   Action(kind: .copyLink, title: "Copy link", primary: false)]
         case .image:
             [Action(kind: .quickLook, title: "Quick Look", primary: true),
              Action(kind: .reveal, title: "Reveal in Finder", primary: false),
@@ -313,6 +325,7 @@ enum TerminalLinkActions {
             Clipboard.copy(path)
             toast("Path copied", from: surface)
         case (.openBrowser, .web(let url)): openWeb(url)
+        case (.openPreview, .web(let url)): surface.openPreview(url)
         case (.copyLink, .web(let url)):
             Clipboard.copy(url.absoluteString)
             toast("Link copied", from: surface)

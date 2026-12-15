@@ -46,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A run started by Settings › Erase all: the preferences the last run wrote while quitting go too.
         EraseAll.clearAfterErase()
         NSApp.mainMenu = Self.makeMainMenu()
+        // Screenshot anywhere's key, heard in every app (T5.21 phase 4).
+        ScreenshotKey.start()
         // The unit tests run inside this app; they shouldn't start shells.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         #if MAKE_IT_YOURS
@@ -356,6 +358,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // The open tab's pasted images in the inspector (T5.7); dimmed while it has none.
             .separator(),
             action("Show Images", .imagesShow),
+            // Screenshot anywhere (T5.21 phase 4): its key works in every app; this is the plain way in.
+            action("Take a Screenshot…", .screenshotTake),
             // The open project's .env keys on the right (Figma EV4): the plain way in, as no Settings page holds projects.
             item("Environment Variables", #selector(WorkspaceWindowController.openEnvFromMenu(_:))),
             // Saved commands (T2.14): Run is ⇧⌘R, keyed by the window; this is the plain way in.

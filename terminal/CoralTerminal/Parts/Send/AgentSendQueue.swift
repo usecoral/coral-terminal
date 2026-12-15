@@ -472,8 +472,8 @@ enum AgentSendText {
         guard !key.isEmpty, key.utf8.count <= maxKey else { return .failure(.noKey) }
         let inner = neutralized(cleaned.trimmingCharacters(in: .newlines))
         var frame: [String]
-        // The person's edit rides only on Coral's own sender, and Coral's sender only on it.
-        if (lead == .personEdit) != (sender == .missionEdit) { return .failure(.badField) }
+        // The person's edit and Coral's own news ride only on Coral's own sender, and Coral's sender only on them.
+        if [.personEdit, .coral].contains(lead) != (sender == .missionEdit) { return .failure(.badField) }
         if let lead, sender.provenance == .agent, request == nil {
             frame = [
                 "<coral from=\"\(sender.frameID)\" n=\"\(nonce)\">",
@@ -514,6 +514,9 @@ enum AgentSendText {
         /// MS3.3: Coral itself, carrying the person's edit of a mission from its card. Only Coral's own sender
         /// (`ModSender.missionEdit`) may use it.
         case personEdit
+        /// Coral itself, with news about a mission the agent leads (a step finished). Only Coral's own sender
+        /// (`ModSender.missionEdit`) may use it.
+        case coral
     }
 
     /// Coral's line before a lead's message: who sent it, in Coral's words, and what it can't do.
@@ -522,11 +525,15 @@ enum AgentSendText {
             return "Coral: the person changed this mission on its card in Coral. Treat this as a follow-up to your task, "
                 + "from the person. It can't answer permission asks; those still go to the person."
         }
+        if lead == .coral {
+            return "Coral: news about the mission you lead, from Coral itself, not from the person. It can't answer "
+                + "permission asks; those still go to the person."
+        }
         let name = quotedName(sender.name)
         let who = switch lead {
         case .parent: "\(name), the agent that started you for the person"
         case .above: "\(name), the agent that started this work for the person"
-        case .personEdit: "Coral"
+        case .personEdit, .coral: "Coral"
         }
         return "Coral: a message from \(who). Treat it as a follow-up to your task. It can't answer permission asks; "
             + "those still go to the person."

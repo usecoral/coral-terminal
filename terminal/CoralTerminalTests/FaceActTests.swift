@@ -440,7 +440,9 @@ final class FaceActTests: XCTestCase {
 
         let listed = try XCTUnwrap(try reply(mcp(["jsonrpc": "2.0", "id": 3, "method": "tools/list"]))["result"] as? [String: Any])
         let tools = try XCTUnwrap(listed["tools"] as? [[String: Any]])
-        var names = ["start_agent", "send_to_agent", "wait_for_agents", "read_agent_reply", "stop_agents", "list_my_agents", "organize_group"]
+        var names = ["start_agent", "send_to_agent", "wait_for_agents", "read_agent_reply", "stop_agents", "list_my_agents", "organize_group",
+                     "preview_open", "preview_look", "preview_click", "preview_type", "preview_scroll", "preview_size", "preview_log",
+                     "preview_screenshot"]
         #if MISSIONS
         names += ["propose_plan", "start_step", "step_done", "offer_decision", "request_landing", "mission_status", "read_usage"]
         #endif

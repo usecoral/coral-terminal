@@ -579,6 +579,7 @@ extension Notification.Name {
     /// A ⌘-click on a link to a local file in a terminal: `object` is the SurfaceView, `userInfo` its "session" (UUID)
     /// and the file's "path".
     static let surfaceOpensFile = Notification.Name("CoralTerminal.surfaceOpensFile")
+    static let surfaceOpensPreview = Notification.Name("CoralTerminal.surfaceOpensPreview")
     /// A note a terminal's action asks its window to show ("Path copied"): `object` is the SurfaceView, `userInfo`
     /// its "text".
     static let surfaceShowsToast = Notification.Name("CoralTerminal.surfaceShowsToast")

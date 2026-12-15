@@ -7,6 +7,8 @@ import Foundation
 
 public enum FaceVerb: String, Codable, Sendable, CaseIterable {
     case start, send, wait, read, stop, list, group
+    /// The preview's tools (T5.21, LP12), by `op` (`FacePreview`).
+    case preview
     #if MISSIONS
     /// Missions' tools (MS2.1), by `op` (`FaceMission`).
     case mission
@@ -59,7 +61,7 @@ public struct FaceAct: Codable, Sendable, Equatable {
     /// the face is only a program at the right path.
     public var hasRightTargets: Bool {
         switch verb {
-        case .start, .list: return targets.isEmpty
+        case .start, .list, .preview: return targets.isEmpty
         case .send, .read: return targets.count == 1
         case .wait, .stop: return !targets.isEmpty
         case .group:

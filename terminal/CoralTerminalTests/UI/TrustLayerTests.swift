@@ -44,7 +44,7 @@ final class TrustLayerTests: XCTestCase {
         "Theme.mask": ["Sidebar.swift", "ReplyBlocks.swift", "TabStrip.swift", "AgentGlyphs.swift"],
         "Theme.onNeeds": ["AgentRail.swift"],
         "Theme.knobShadow": ["FormCard.swift", "PermissionsPage.swift", "PartNodeView.swift"],
-        "Theme.toastShadow": ["ToastView.swift", "ChangesSplit.swift", "PreviewPane.swift"],
+        "Theme.toastShadow": ["ToastView.swift", "ChangesSplit.swift", "PreviewPane.swift", "PreviewDraw.swift"],
         "Theme.paneShadow": ["MissionPlanPane.swift"],
         "Theme.secureBadgeNS": [],
         "TrustWindowLayer": ["WorkspaceView.swift"],
@@ -64,9 +64,10 @@ final class TrustLayerTests: XCTestCase {
                         // AS7 (docs/41 §4): stopping a lead whose started tabs still work asks on the window's sheet.
                         "StopTreeSheet.swift",
                         // T5.21: a preview page's alert, confirm and file picker go up on the window's sheet.
-                        "PreviewModel.swift"],
+                        "PreviewModel.swift",
+                        "ScreenshotFlow.swift"],
         // MS: the plan pane dims the window behind it, as the quick composer does.
-        "SlotDim": ["MainPane.swift", "QuickComposer.swift", "MissionPlanPane.swift"],
+        "SlotDim": ["MainPane.swift", "QuickComposer.swift", "MissionPlanPane.swift", "PreviewPane.swift"],
         "PasteConfirmation": ["GhosttyRuntime.swift"],
         // T0.13: the card that ends or keeps the agents when Login Items turns the host off.
         "LoginItemsOffCard": ["MainPane.swift"],

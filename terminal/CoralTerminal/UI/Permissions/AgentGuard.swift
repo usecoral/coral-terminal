@@ -901,14 +901,92 @@ export default { id: "coral-guard", setup }
 // risky actions until the person says yes. Loaded by Coral with `pi -e` for each start; never in pi's own folder.
 // Rules: the same file and lines as guard.sh ("<all|prefix|keep|tool|cli|secret> <match> [<label>]"), read on every
 // call; the agent id comes from CORAL_GUARD_AGENT. No agent id or no rules file: only the risky check runs.
-import { readFileSync, realpathSync } from "node:fs"
+// While the agent leads a mission (its `lead` file), guard.sh itself decides each call, by its own lead rules.
+import { execFile } from "node:child_process"
+import { closeSync, constants, existsSync, futimesSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const GUARD = "__CORAL_GUARD__"
 const agent = process.env.CORAL_GUARD_AGENT ?? ""
-const rulesPath = /^[A-Za-z0-9-]+$/.test(agent) ? `${GUARD}/agents/${agent}/rules` : null
+const own = /^[A-Za-z0-9-]+$/.test(agent) ? `${GUARD}/agents/${agent}` : null
+const rulesPath = own ? `${own}/rules` : null
+
+// Coral's proof that this agent runs its guard, as guard.sh leaves it (`seen`): a pi typed in a tab may then lead.
+// Coral reads it as fresh for 120 s, so once every 30 s is enough.
+let seenAt = 0
+function markSeen() {
+  if (!own || Date.now() - seenAt < 30000) return
+  seenAt = Date.now()
+  if (!existsSync(own)) try { mkdirSync(own, { mode: 0o700 }) } catch {}
+  try {
+    const fd = openSync(`${own}/seen`, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
+    try { futimesSync(fd, new Date(), new Date()) } finally { closeSync(fd) }
+  } catch {}
+}
+
+// A call as guard.sh's lead check reads it, by Claude Code's names: pi's find is its glob, and Coral's own server keeps
+// its "-" (pi names it coral_terminal). Only a shell command goes along; the lead check needs nothing else.
+export function leadCall(tool, input) {
+  const name = tool === "find" ? "glob"
+    : tool.startsWith("mcp__coral_terminal__") ? "mcp__coral-terminal__" + tool.slice("mcp__coral_terminal__".length) : tool
+  const command = tool === "bash" ? (typeof input?.command === "string" ? input.command : "") : undefined
+  return { tool_name: name, tool_input: command === undefined ? {} : { command } }
+}
+
+// What a lead may call at all: pi's built-ins that read, bash (guard.sh reads the command) and MCP tools (guard.sh's
+// rules by name). Never another name from guard.sh's list, which is Claude Code's and Codex's: in pi a "task" or
+// "agent" is some extension's tool, which may write.
+const LEAD_TOOLS = new Set(["read", "grep", "find", "ls", "bash"])
+export const leadMayCall = (tool) => LEAD_TOOLS.has(tool) || /^mcp__[a-z0-9_]+__[a-z0-9_]+$/.test(tool)
+
+// While this agent leads a mission: guard.sh's answer for the call (the same rules as Claude Code's and Codex's: edit
+// tools refused, a shell command only when it only reads). The reason to refuse it, or null. Anything that goes
+// wrong refuses it.
+function leadRefusal(tool, input) {
+  if (!own || !existsSync(`${own}/lead`)) return Promise.resolve(null)
+  const cantCheck = "Blocked by Coral: you lead a mission, and Coral couldn't check this call. Put the change in a step of your plan."
+  if (!leadMayCall(tool)) {
+    return Promise.resolve(`Blocked by Coral: you lead a mission, so you change no files yourself (${tool.replace(/[^a-z0-9_.:-]/g, "").slice(0, 80) || "this call"}). ` +
+      "Put the change in a step of your plan, and start the step. Shell commands that only read still work: git status, log, diff and show, ls, cat, head, grep, rg, find.")
+  }
+  return new Promise((resolve) => {
+    let child
+    try {
+      child = execFile("/bin/sh", [`${GUARD}/guard.sh`, "claude"], { timeout: 30000, maxBuffer: 1 << 16 }, (error, stdout) => {
+        if (error) return resolve(cantCheck)
+        const out = String(stdout).trim()
+        if (!out) return resolve(null)
+        try {
+          const answer = JSON.parse(out)?.hookSpecificOutput
+          resolve(answer?.permissionDecision === "deny" && typeof answer.permissionDecisionReason === "string"
+            ? answer.permissionDecisionReason : cantCheck)
+        } catch {
+          resolve(cantCheck)
+        }
+      })
+    } catch {
+      return resolve(cantCheck)
+    }
+    child.stdin.on("error", () => {})
+    child.stdin.end(JSON.stringify(leadCall(tool, input)))
+  })
+}
+
+// A mission step's brief (guard.sh's SessionStart answer), which Coral writes for this agent: the context it adds.
+export function brief() {
+  if (!own) return null
+  try {
+    const path = `${own}/brief.json`
+    const info = lstatSync(path)
+    if (!info.isFile() || info.size > 65536) return null
+    const text = JSON.parse(readFileSync(path, "utf8"))?.hookSpecificOutput?.additionalContext
+    return typeof text === "string" && text ? text : null
+  } catch {
+    return null
+  }
+}
 
 export function rules() {
   if (!rulesPath) return []
@@ -1082,7 +1160,15 @@ async function ask(ctx, event, why) {
 }
 
 export default function (pi) {
+  // A step's brief, as a section of pi's system prompt on every run: it holds past /compact, as Claude Code's comes
+  // back. A section, never a forced prompt, which would drop the ones pi's own extensions add.
+  pi.on("before_agent_start", (event) => {
+    const text = brief()
+    const sections = event.systemPromptOptions?.sections
+    if (text && sections) sections["coral-brief"] = text
+  })
   pi.on("tool_call", async (event, ctx) => {
+    markSeen()
     const tool = String(event.toolName ?? "").toLowerCase()
     const name = blocked(tool, event.input)
     if (name?.all) {
@@ -1093,6 +1179,8 @@ export default function (pi) {
       return { block: true, reason: `Blocked by Coral: ${name} is turned off for this agent in Coral Terminal. ` +
         "Don't try another way; tell the user it's off." }
     }
+    const lead = await leadRefusal(tool, event.input)
+    if (lead) return { block: true, reason: lead }
     const why = risky(tool, event.input, ctx.cwd ?? process.cwd())
     if (!why) return
     if (await ask(ctx, event, why)) return

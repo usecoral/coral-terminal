@@ -200,6 +200,7 @@ enum CommandList {
         case .projectAll: return item("Go to All", "Window")
         case .inspectorToggle: return item("Show or hide the inspector", "Window")
         case .imagesShow: return item("Show images", "Window")
+        case .screenshotTake: return item("Take a screenshot", "Window")
         case .focusToggle: return item("Focus", "Window")
         case .yoursPick: return item("Pick what to change", "Window")
         case .yoursAsk: return item("Make it yours…", "Window")
@@ -281,6 +282,7 @@ enum CommandList {
         case .sidebarMode, .projectAll: return !model.allShown
         case .sidebarAll: return model.allShown
         case .imagesShow: return tab != nil && hasImages
+        case .screenshotTake: return true
         // Only in a build with Parts: nothing of it shows anywhere else.
         case .yoursPick, .yoursAsk: return partsAvailable()
         case .yoursShow: return partsAvailable() && !choices(.yoursView, in: model, layout: layout).isEmpty
@@ -441,6 +443,7 @@ enum CommandList {
         case .sidebarToggle: return .sidebarToggle
         case .inspectorToggle: return .inspectorToggle
         case .imagesShow: return .imagesShow
+        case .screenshotTake: return .screenshotTake
         case .focusToggle: return .focusToggle
         case .appZoomIn: return .appZoomIn
         case .appZoomOut: return .appZoomOut

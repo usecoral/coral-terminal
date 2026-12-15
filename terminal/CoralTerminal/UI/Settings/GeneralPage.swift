@@ -75,6 +75,18 @@ struct GeneralPage: View {
                         .disabled(settings.repoOffersOff.isEmpty)
                 }
             }
+            // T5.21: the preview beside an agent.
+            SettingsSection("Preview") {
+                SettingsMenuRow(id: K.previewStartSize, selection: animated($settings.previewStartSize)) {
+                    ForEach(PreviewModel.Zoom.allCases, id: \.self) { zoom in
+                        Text(zoom.device.map { "\(zoom.title) · \($0.size)" } ?? zoom.title).tag(zoom.rawValue)
+                    }
+                }
+                SettingsDivider()
+                SettingsToggleRow(id: K.previewReplay, isOn: animated($settings.previewReplay))
+                SettingsDivider()
+                SettingsToggleRow(id: K.previewOpensLinks, isOn: animated($settings.previewOpensLinks))
+            }
             // T1.9 (Figma AC4).
             SettingsSection("Terminal suggestions") {
                 SettingsToggleRow(id: K.suggestAsYouType, isOn: animated($settings.suggestAsYouType))

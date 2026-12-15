@@ -154,7 +154,8 @@ final class CoralActionsTests: XCTestCase {
     func testEveryShortcutRunsAnAction() throws {
         for command in ShortcutCommand.allCases {
             XCTAssertTrue(command.action.shortcuts.contains(command))
-            XCTAssertTrue(command.action.byName, "\(command)'s action runs by name")
+            // Take a Screenshot is the person's own key only: never by name (phase 4).
+            XCTAssertTrue(command.action.byName || command.action == .screenshotTake, "\(command)'s action runs by name")
         }
         // The window's key handling runs each one through the dispatcher.
         let source = try String(contentsOf: Self.sources.appendingPathComponent(
@@ -200,12 +201,17 @@ final class CoralActionsTests: XCTestCase {
             if Self.appKitSelectors.contains(action) { continue }
             XCTAssertEqual(action, #selector(WorkspaceWindowController.performCoralAction(_:)), item.title)
             let name = try XCTUnwrap(item.representedObject as? String, item.title)
-            XCTAssertNoThrow(try CoralAction(name: name), "\(item.title): \(name)")
+            if let known = CoralAction.Name(rawValue: name), WorkspaceWindowController.menuOnly.contains(known) {
+                // Run by the menu click itself, never by name.
+                XCTAssertFalse(known.byName, name)
+            } else {
+                XCTAssertNoThrow(try CoralAction(name: name), "\(item.title): \(name)")
+            }
             named += 1
         }
         // Pick What to Change (P3.3), Hide Floating Panels (P4.1) and the six of View › Layout (L9, P8.8) are on the View
         // menu only in a build that runs Parts.
-        XCTAssertEqual(named, PartsRunnerClient.isAvailable ? 27 : 19,
+        XCTAssertEqual(named, PartsRunnerClient.isAvailable ? 28 : 20,
                        "File › New Terminal, New Terminal in Home, Reopen Closed Tab, Edit › Find…, the View items, History's Back, "
                        + "Forward and search, and Help's Keyboard Shortcuts, What's New and Send Feedback…")
     }
@@ -223,7 +229,7 @@ final class CoralActionsTests: XCTestCase {
         let view = AppDelegate.makeMainMenu().item(withTitle: "View")?.submenu
         XCTAssertEqual(view?.items.compactMap { $0.representedObject as? String },
                        ([CoralAction.Name.sidebarToggle, .inspectorToggle, .focusToggle, .appZoomIn, .appZoomOut, .appZoomReset, .imagesShow,
-                         .projectCommands, .commandRun]
+                         .screenshotTake, .projectCommands, .commandRun]
                         + (PartsRunnerClient.isAvailable ? [.yoursPick, .yoursFloating] : [])).map(\.rawValue))
     }
 

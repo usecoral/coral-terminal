@@ -726,6 +726,17 @@ final class WorkspaceUI {
         composerRestores[tabID, default: 0] += 1
     }
 
+    /// Undo of words `restoreComposer` put in front: they come out again, if the box still starts with them.
+    func takeBackComposer(_ tabID: String, text: String) {
+        let current = chats.drafts[tabID] ?? ""
+        guard !text.isEmpty, current.hasPrefix(text) else { return }
+        var rest = String(current.dropFirst(text.count))
+        if rest.hasPrefix("\n\n") { rest.removeFirst(2) }
+        chats.drafts[tabID] = rest.isEmpty ? nil : rest
+        setComposerHasText(!rest.isEmpty, for: tabID)
+        composerRestores[tabID, default: 0] += 1
+    }
+
     /// A text field other than a message box has the keyboard (the search box, a rename, a sheet's field).
     /// The window sets it as its first responder changes.
     private(set) var otherTextFocused = false
@@ -1500,7 +1511,10 @@ final class WorkspaceUI {
         }
         let wasOnCanvas = anyOnCanvas
         withAnimation(ChangesState.motion) {
-            previewShown[tab.id] = PreviewModel(url: url, projectID: project)
+            let preview = PreviewModel(url: url, projectID: project)
+            // Settings › General › Preview › Start size.
+            if let start = PreviewModel.Zoom(rawValue: TerminalSettings.shared.previewStartSize) { preview.zoom = start }
+            previewShown[tab.id] = preview
             fileShown[tab.id] = nil
             partShown[tab.id] = nil
             envShown[tab.id] = nil
@@ -1518,6 +1532,10 @@ final class WorkspaceUI {
     /// Mark's Send (phase 2): the marks' pictures and words to the tab's agent as one message (set by the window).
     /// Nil when the message went; else what to say, and the marks stay drafts.
     @ObservationIgnored var sendPreviewMarks: ((TabItem, [PreviewMark], URL) -> String?)?
+    /// A clip's Send (phase 5, LP6): its key frames as pasted images and the message made for them, scrubbed first
+    /// (set by the window). Nil when it is on its way (the last closure says whether it went); else what to say.
+    @ObservationIgnored var sendPreviewClip: ((TabItem, PreviewClip, @escaping @MainActor (Int) -> String,
+                                               @escaping @MainActor (String?) -> Void) -> String?)?
     /// The Network and Console drawer's Copy (false) and Send (true), scrubbed first (set by the window).
     @ObservationIgnored var previewLogOut: ((TabItem, @escaping PreviewDrawerActions.Make, Bool) -> Void)?
 

@@ -106,7 +106,7 @@ final class AgentActs {
         FaceActs.handler = { relay, reply in shared.handle(relay, reply: reply) }
         TerminalSettings.agentsStartAgentsChanged = { on in
             AgentLink.setFaceEnabled(on)
-            // Claude Code and Codex get the tools as an MCP server from their next start (`AgentHooks`).
+            // Claude Code, Codex and pi get the tools as an MCP server from their next start (`AgentHooks`).
             AgentHooks.setAgentTools(on)
             if !on { shared.turnedOff() }
         }
@@ -114,7 +114,7 @@ final class AgentActs {
         // Before launch's own hook refresh, which writes the launcher files with it.
         AgentHooks.setAgentTools(TerminalSettings.shared.agentsStartAgents, refresh: false)
         #if MISSIONS
-        // MS2.3: Codex gets the lead's guide from its next start (`AgentHooks.codexToolArguments`).
+        // MS2.3: Codex and pi get the lead's guide from their next start (`AgentHooks.codexToolArguments`, `piTools`).
         TerminalSettings.missionsChanged = { on in
             AgentHooks.setMissions(on)
             // Off frees every lead and brief; on, the store's leads are guarded again.
@@ -172,7 +172,8 @@ final class AgentActs {
         let act = Act(relay: relay, reply: reply, journal: { [weak self] caller, targets, bytes, code in
             self?.journal(relay, caller: caller, targets: targets, bytes: bytes, code: code)
         })
-        guard isOn() else { return act.answer(.off, [Self.offWords]) }
+        // The preview's tools have their own yes per project (LP13), apart from "Agents can start agents".
+        guard isOn() || relay.verb == .preview else { return act.answer(.off, [Self.offWords]) }
         guard let (controller, caller) = find(relay.caller) else { return act.answer(.notFromTab, [Self.notFromTab]) }
         act.caller = caller
         switch relay.verb {
@@ -183,6 +184,7 @@ final class AgentActs {
         case .list: list(act, controller: controller, caller: caller)
         case .group: group(act, controller: controller, caller: caller)
         case .wait: act.answer(.usage, ["wait is answered by the host"])
+        case .preview: previewAct(act, controller: controller, caller: caller)
         #if MISSIONS
         case .mission: missionAct(act, controller: controller, caller: caller)
         #endif
@@ -567,7 +569,7 @@ final class AgentActs {
         case .failure(let refusal): return act.refuse(refusal)
         }
         guard let tab = found.first?.tab else { return act.answer(.usage, ["read needs ALIAS"]) }
-        guard tab.kind == .claudeCode || tab.kind == .codex else {
+        guard [.claudeCode, .codex, .pi].contains(tab.kind) else {
             return act.answer(.usage, ["Coral can't read \(tab.kind.displayName)'s replies yet"])
         }
         let args = act.relay.args
@@ -747,6 +749,7 @@ final class AgentActs {
         case .stop: .faceStop
         case .list, .wait: .faceList
         case .group: .faceGroup
+        case .preview: .facePreview
         #if MISSIONS
         case .mission: .faceMission
         #endif
@@ -883,9 +886,16 @@ extension AgentActs {
                     }
                     self.startStep(act, controller: controller, caller: caller, mission: mission, step: step, key: key)
                 }
-            case .done(_, let step):
+            case .done(let missionID, let step):
                 try database.moveStep(step, to: .done, at: now())
                 act.answer(.ok, ["done: the lead hears it"])
+                // The lead hears it as a message from Coral, typed at its next stop (any lead: Claude Code, Codex, pi),
+                // so a lead that stopped waiting still starts what comes next.
+                if let after = try? database.missionToolState(),
+                   let mission = after.missions.first(where: { $0.id == missionID }), let lead = mission.record.leadTab,
+                   let finished = after.steps.first(where: { $0.id == step }) {
+                    tell(lead, MissionTools.doneNote(mission, step: finished, steps: after.steps), as: .coral)
+                }
             case .ask(let mission, let questions):
                 let ids = try database.writeDecisions(mission: mission, questions: questions, at: now())
                 act.answer(.ok, ["asked \(ids.count): the person's answers come to you as a message"])
@@ -1409,13 +1419,13 @@ extension AgentActs {
         return outcome
     }
 
-    /// Coral's own message for the person's edit, queued in whichever window holds `tab`; it goes in when the agent is
-    /// at rest.
-    private func tell(_ tab: String, _ text: String) {
+    /// Coral's own message for the person's edit (or, `as: .coral`, Coral's own news), queued in whichever window holds
+    /// `tab`; it goes in when the agent is at rest.
+    private func tell(_ tab: String, _ text: String, as relation: AgentSendText.LeadRelation = .personEdit) {
         guard let controller = find(caller: tab) else { return }
         let nonce = AgentSendText.nonce()
         guard case .success(let send) = AgentSendText.make(sender: .missionEdit, tab: tab, body: .text(text),
-                                                           key: "edit:" + nonce, lead: .personEdit, nonce: nonce) else { return }
+                                                           key: "edit:" + nonce, lead: relation, nonce: nonce) else { return }
         _ = controller.ui.chats.sends.add(send, seen: true)
     }
 

@@ -225,9 +225,11 @@ extension PermissionLaunch {
             }
             launch.environment["OPENCODE_CONFIG_CONTENT"] = String(decoding: data, as: UTF8.self)
         case .pi:
-            // The card half joins the guard's extension (pi takes `-e` more than once).
-            guard !arguments.contains(files.piExtensionURL.path) else { return self }
-            launch.arguments = ["-e", files.piExtensionURL.path] + arguments
+            // The card half joins the guard's extension (pi takes `-e` more than once), and the tools when they're on.
+            let tools = arguments.contains(files.piToolsURL.path) ? [] : hooks.toolArguments
+            let card = arguments.contains(files.piExtensionURL.path) ? [] : ["-e", files.piExtensionURL.path]
+            guard !(card + tools).isEmpty else { return self }
+            launch.arguments = card + tools + arguments
         // agy's hooks are the shared entry in ~/.gemini/config/hooks.json, not a start flag.
         case .antigravity, .shell:
             return self

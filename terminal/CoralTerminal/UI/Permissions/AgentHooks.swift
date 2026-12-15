@@ -3,9 +3,7 @@ import CoralParts
 import Darwin
 import Foundation
 import os
-#if MISSIONS
 import TerminalKit
-#endif
 
 /// T3.5: Coral Terminal's own hooks for the agents that run in it, so a Mac without Coral Island still gets agent
 /// states and ask cards. No agent's config file is written (the user's pick, Figma "Hook consent · T3.5", A): each
@@ -84,6 +82,8 @@ struct AgentHooks: Sendable {
     /// Holds pi's Coral extension (`piExtension`), passed to pi with `-e` beside the guard's.
     var piFolder: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
     var piExtensionURL: URL { piFolder.appending(path: "coral.js", directoryHint: .notDirectory) }
+    /// pi's agent tools (`piTools`), passed with `-e` only while the agents get them (`piToolArguments`).
+    var piToolsURL: URL { piFolder.appending(path: "tools.js", directoryHint: .notDirectory) }
 
     // MARK: Agent tools (AS1)
 
@@ -107,15 +107,21 @@ struct AgentHooks: Sendable {
         if changed, refresh { Task { await refreshForThisMac() } }
     }
 
-    /// Whether the agents get the tools: the setting is on, the hooks are on (the launchers read nothing otherwise),
-    /// and the face's path can stand in a flag and a TOML string.
+    /// Whether the agents get Coral's server: the hooks are on (the launchers read nothing otherwise) and the face's
+    /// path can stand in a flag and a TOML string. Its preview tools (T5.21) ask their own yes per project.
     var registersTools: Bool {
-        (agentToolsSetting ?? Self.agentTools) && isOn && Self.isSafe(faceBinary.path)
+        isOn && Self.isSafe(faceBinary.path)
     }
+
+    /// Settings › Agents › Agents can start agents: with it off, the server offers only the preview's tools.
+    var agentToolsOn: Bool { agentToolsSetting ?? Self.agentTools }
+
+    /// The server's arguments.
+    var mcpArguments: [String] { agentToolsOn ? ["mcp"] : ["mcp", "--preview-only"] }
 
     /// Claude Code's MCP config: Coral's one server.
     func mcpConfig() -> Data {
-        let object: [String: Any] = ["mcpServers": ["coral-terminal": ["command": faceBinary.path, "args": ["mcp"]]]]
+        let object: [String: Any] = ["mcpServers": ["coral-terminal": ["command": faceBinary.path, "args": mcpArguments]]]
         return (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]))
             ?? Data("{}".utf8)
     }
@@ -145,18 +151,79 @@ struct AgentHooks: Sendable {
     var codexToolArguments: [String] {
         guard registersTools else { return [] }
         var arguments = ["-c", "mcp_servers.coral-terminal.command=\(GuardQuote.toml(faceBinary.path))",
-                         "-c", #"mcp_servers.coral-terminal.args=["mcp"]"#]
+                         "-c", "mcp_servers.coral-terminal.args=[" + mcpArguments.map(GuardQuote.toml).joined(separator: ",") + "]"]
         #if MISSIONS
         // MS2.3: Codex doesn't show its model an MCP server's instructions (the lead eval, 2026-12-14), so the lead's
         // guide goes in as developer instructions, the way Claude Code reads it from the server. Never in place of the
         // person's own: a `-c` value replaces theirs, so a config that sets them keeps them, and Codex leads with the
         // tool descriptions alone.
-        if missionsGuide ?? Self.missions, !Self.setsDeveloperInstructions(codexConfigText) {
+        if agentToolsOn, missionsGuide ?? Self.missions, !Self.setsDeveloperInstructions(codexConfigText) {
             arguments += ["-c", "developer_instructions=\(GuardQuote.toml(FaceMission.leadGuide))"]
         }
         #endif
         return arguments
     }
+
+    /// pi's `-e` for the tools, or none. pi reads MCP servers only from its own folder (`~/.pi/agent/mcp.json`) and a
+    /// trusted project's, which Coral never writes: the extension registers Coral's server for that one start instead.
+    var piToolArguments: [String] {
+        registersTools ? ["-e", piToolsURL.path] : []
+    }
+
+    /// What pi's model reads about the tools, after pi's own system prompt: the server's instructions, which pi shows
+    /// no model (pi 1.10's docs/mcp.md), and the lead's guide while Missions is on, as Codex gets it.
+    var piToolsGuide: String {
+        guard agentToolsOn else { return FacePreview.guide }
+        var guide = FaceMCP.agentInstructions + "\n\n" + FacePreview.guide
+        #if MISSIONS
+        if missionsGuide ?? Self.missions { guide += "\n\n" + FaceMission.leadGuide }
+        #endif
+        return guide
+    }
+
+    /// pi's tools extension (`piToolsTemplate`) with this app's agent face and the guide in it.
+    func piTools() -> String {
+        Self.piToolsTemplate
+            .replacingOccurrences(of: Self.piFacePlaceholder, with: GuardQuote.json(faceBinary.path))
+            .replacingOccurrences(of: Self.piGuidePlaceholder, with: GuardQuote.json(piToolsGuide))
+            .replacingOccurrences(of: Self.piArgsPlaceholder, with: "[" + mcpArguments.map(GuardQuote.json).joined(separator: ", ") + "]")
+    }
+
+    /// Stand for the face's path and the guide in `piToolsTemplate`, each put in as a JSON string literal.
+    static let piFacePlaceholder = "\"__CORAL_FACE__\""
+    static let piGuidePlaceholder = "\"__CORAL_GUIDE__\""
+    /// The server's arguments in `piToolsTemplate`, put in as a JSON array.
+    static let piArgsPlaceholder = "[\"__CORAL_ARGS__\"]"
+
+    /// Coral's agent tools for pi (pi 1.10's `pi.registerMcpServer`): `coral-terminal mcp` as a server of this start
+    /// only, its tools declared to the model (`direct`: pi's default hides an MCP server's tools behind its codemode),
+    /// named `mcp__coral_terminal__<tool>`. A server the person named coral-terminal in pi's own mcp.json wins (pi's
+    /// rule). The face, pi's own child, proves its tab as Claude's and Codex's do (`FaceCaller`).
+    static let piToolsTemplate = #"""
+// Coral Terminal for pi: Coral's agent tools (start, message, wait for and read other agents in their own tabs).
+// Loaded by Coral with `pi -e` (with Settings › Agents › Agents can start agents off, only the preview's tools). Never in pi's own folder.
+const FACE = "__CORAL_FACE__"
+const GUIDE = "__CORAL_GUIDE__"
+
+export default function (pi) {
+  try {
+    pi.registerMcpServer("coral-terminal", { command: FACE, args: ["__CORAL_ARGS__"], exposure: "direct",
+      description: "Coral Terminal: start other coding agents in their own tabs, message them, wait for and read them" })
+  } catch {
+    return
+  }
+  // A section of pi's system prompt of its own (never a forced prompt, which would drop the sections pi's own
+  // extensions add), only while pi can connect the server: `pi --no-extensions` drops pi's MCP extension, whose
+  // `tool_search` is the sign it's there (the server's own tools come only after this, as the run starts).
+  pi.on("before_agent_start", (event) => {
+    const sections = event.systemPromptOptions?.sections
+    let names = []
+    try { names = (pi.getAllTools?.() ?? []).map((t) => String(t?.name ?? "")) } catch {}
+    if (sections && names.some((n) => n === "tool_search" || n.startsWith("mcp__coral_terminal__"))) sections["coral-terminal"] = GUIDE
+  })
+}
+
+"""#
 
     #if MISSIONS
     /// Settings › Missions, as the app last told it (`setMissions`). Read from any thread.
@@ -681,6 +748,7 @@ export default function (pi) {
             ("copilot/hooks.json", json(copilotHooks())),
             ("opencode/server.js", Data(openCodePlugin().utf8)),
             ("pi/coral.js", Data(piExtension().utf8)),
+            ("pi/tools.js", Data(piTools().utf8)),
         ]
     }
 
@@ -727,7 +795,9 @@ export default function (pi) {
             return (["@ " + stamp] + arguments + tools).joined(separator: "\n") + "\n"
         case .pi:
             // The guard (Coral's switches, a yes before risky actions) and the card. pi takes `-e` more than once.
-            return ["-e", guardFiles.piGuardURL.path, "-e", piExtensionURL.path].joined(separator: "\n") + "\n"
+            // The tools, while the agents get them.
+            return (["-e", guardFiles.piGuardURL.path, "-e", piExtensionURL.path] + piToolArguments)
+                .joined(separator: "\n") + "\n"
         case .antigravity, .shell:
             return nil
         }
@@ -850,6 +920,8 @@ export default function (pi) {
         case .claudeCode:
             if registersTools, !hasMCPConfig { try? writeMCPConfig() }
             return Launch(hooks: self, codexArguments: nil, toolArguments: claudeToolArguments)
+        case .pi:
+            return Launch(hooks: self, codexArguments: nil, toolArguments: piToolArguments)
         default:
             return Launch(hooks: self, codexArguments: nil)
         }
@@ -860,7 +932,8 @@ export default function (pi) {
         let hooks: AgentHooks
         /// Codex's `-c` arguments with their trust.
         let codexArguments: [String]?
-        /// AS1: Coral's agent tools for Claude Code or Codex (`claudeToolArguments`, `codexToolArguments`), or none.
+        /// AS1: Coral's agent tools for Claude Code, Codex or pi (`claudeToolArguments`, `codexToolArguments`,
+        /// `piToolArguments`), or none.
         var toolArguments: [String] = []
     }
 }

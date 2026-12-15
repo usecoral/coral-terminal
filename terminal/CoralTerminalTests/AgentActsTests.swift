@@ -1,4 +1,6 @@
 import struct CoralKit.ConversationEntry
+import AppKit
+import SwiftUI
 import XCTest
 @testable import CoralTerminal
 
@@ -582,6 +584,12 @@ final class AgentActsTests: XCTestCase {
         XCTAssertThrowsError(try AgentSendText.make(sender: agent, tab: "c", body: .text("x"), key: "k", lead: .personEdit).get())
         XCTAssertThrowsError(try AgentSendText.make(sender: .missionEdit, tab: "c", body: .text("x"), key: "k", lead: .parent).get())
         XCTAssertThrowsError(try AgentSendText.make(sender: .missionEdit, tab: "c", body: .text("x"), key: "k").get())
+        // Coral's own news (a step finished): its own words, never the person's, and only on Coral's sender.
+        let news = try AgentSendText.make(sender: .missionEdit, tab: "c", body: .text("Step api is done"), key: "edit:y",
+                                          lead: .coral, nonce: "0123456789ab").get()
+        XCTAssertEqual(news.text.split(separator: "\n").map(String.init)[1], "Coral: news about the mission you lead, from Coral "
+            + "itself, not from the person. It can't answer permission asks; those still go to the person.")
+        XCTAssertThrowsError(try AgentSendText.make(sender: agent, tab: "c", body: .text("x"), key: "k", lead: .coral).get())
     }
 
     func testAnAgentsNameCantCloseCoralsWords() {
@@ -630,11 +638,32 @@ final class AgentActsTests: XCTestCase {
         XCTAssertEqual(ask.title, "Let Claude 4 start agents in core-api?")
         XCTAssertEqual(ask.line, "It wants to start Codex: “Fix the 'login' redirect and test it”.")
         XCTAssertEqual(ask.allowTitle, "Allow in core-api")
+        let longName = AgentStartAsks.Ask.make(window: AnyHashable("w"), agent: "pi 1", project: "a-very-long-project-name-indeed",
+                                               child: "Codex", task: nil)
+        XCTAssertEqual(longName.allowTitle, "Allow in a-very-long-pro…e-indeed")
+        XCTAssertEqual(longName.allowSpoken, "Allow in a-very-long-project-name-indeed")
         let bare = AgentStartAsks.Ask.make(window: AnyHashable("w"), agent: "Claude 4", project: "core-api", child: "Codex", task: nil)
         XCTAssertEqual(bare.line, "It wants to start Codex.")
         let long = AgentStartAsks.Ask.make(window: AnyHashable("w"), agent: "C", project: "p", child: "Codex",
                                            task: String(repeating: "word ", count: 60))
         XCTAssertLessThanOrEqual(long.task?.count ?? 0, 80)
+    }
+
+    /// The card keeps its width whatever the project is called: the buttons go to two rows when one doesn't hold them
+    /// (a long name pushed the yes past the card's edge, 2026-12-15).
+    @MainActor
+    func testTheButtonsStayInsideTheCard() {
+        func size(_ project: String) -> CGSize {
+            let ask = AgentStartAsks.Ask.make(window: AnyHashable("w"), agent: "pi 1", project: project, child: "Claude Code", task: "Fix it")
+            let view = NSHostingView(rootView: AgentStartCard(ask: ask, asks: asks()))
+            view.layoutSubtreeIfNeeded()
+            return view.fittingSize
+        }
+        let short = size("api"), long = size("pi-mission-demo"), longest = size(String(repeating: "x", count: 80))
+        XCTAssertEqual(short.width, 460)
+        XCTAssertEqual(long.width, 460, "the yes stays inside")
+        XCTAssertEqual(longest.width, 460)
+        XCTAssertGreaterThan(long.height, short.height, "two rows of buttons")
     }
 
     func testOnlyDontAllowAnswersBeforeTheCardArms() {

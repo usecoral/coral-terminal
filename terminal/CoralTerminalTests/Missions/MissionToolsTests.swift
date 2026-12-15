@@ -149,6 +149,26 @@ final class MissionToolsTests: XCTestCase {
         XCTAssertTrue(extra.contains("step_done takes no force"), extra)
     }
 
+    // MARK: The lead hears a step finish
+
+    func testTheDoneNoteNamesTheStepAndWhatStartsNext() {
+        let m = mission("M", .running, maxAgents: 2)
+        var api = step("M", "api", .done, position: 0)
+        api.record.branch = "coral/m/api"
+        let web = step("M", "web", position: 1), docs = step("M", "docs", waits: "web", position: 2)
+        XCTAssertEqual(MissionTools.doneNote(m, step: api, steps: [api, web, docs]),
+                       "Coral: step api (api) is done, on branch coral/m/api. Start next, up to 2 at once: start_step web.")
+        let running = step("M", "web", .running, position: 1)
+        XCTAssertEqual(MissionTools.doneNote(m, step: api, steps: [api, running]),
+                       "Coral: step api (api) is done, on branch coral/m/api. The other steps are still at work.")
+        let webDone = step("M", "web", .done, position: 1)
+        XCTAssertEqual(MissionTools.doneNote(m, step: webDone, steps: [api, webDone, docs]),
+                       "Coral: step web (web) is done. Start next, up to 2 at once: start_step docs.", "what waited on it")
+        let docsDone = step("M", "docs", .done, position: 2)
+        XCTAssertEqual(MissionTools.doneNote(m, step: docsDone, steps: [api, webDone, docsDone, step("X", "other")]),
+                       "Coral: step docs (docs) is done. Every step is done: check the work, then say ready.")
+    }
+
     // MARK: Scope
 
     private func mission(_ id: String, _ state: MissionState = .shaping, lead: String = "L", maxAgents: Int = 1) -> Mission {
@@ -317,10 +337,12 @@ final class MissionToolsTests: XCTestCase {
 
     // MARK: Who may lead (MS2.3)
 
-    func testOnlyAGuardedClaudeCodeOrCodexMayLead() {
+    func testOnlyAGuardedClaudeCodeCodexOrPiMayLead() {
         XCTAssertNil(MissionTools.leadRefusal(kind: .claudeCode, guarded: true))
         XCTAssertNil(MissionTools.leadRefusal(kind: .codex, guarded: true))
+        XCTAssertNil(MissionTools.leadRefusal(kind: .pi, guarded: true), "pi's guard holds a lead's edits too")
         XCTAssertEqual(MissionTools.leadRefusal(kind: .claudeCode, guarded: false)?.words, MissionTools.leadUnguarded)
+        XCTAssertEqual(MissionTools.leadRefusal(kind: .pi, guarded: false)?.words, MissionTools.leadUnguarded)
         for kind in [AgentKind.openCode, .copilot, .antigravity, .shell] {
             XCTAssertEqual(MissionTools.leadRefusal(kind: kind, guarded: true)?.words, MissionTools.cantLead, "\(kind)")
         }

@@ -167,6 +167,9 @@ enum CoralAction: Hashable, Sendable {
     /// The inspector's Images with the keyboard on the first one, opening the inspector when it is closed (⇧⌘I,
     /// T5.7). Only while the open tab has pasted images.
     case imagesShow
+    /// Screenshot anywhere (T5.21 phase 4): the overlay over every screen. Only the person's own key, menu or ⌘K
+    /// starts it: never by name, never from a view.
+    case screenshotTake
     case focusToggle
     /// Undoes the last move of a tab or group in the open project.
     case moveUndo
@@ -350,6 +353,7 @@ enum CoralAction: Hashable, Sendable {
         case .sidebarAll: .sidebarAll
         case .inspectorToggle: .inspectorToggle
         case .imagesShow: .imagesShow
+        case .screenshotTake: .screenshotTake
         case .focusToggle: .focusToggle
         case .moveUndo: .moveUndo
         case .clipboardWrite: .clipboardWrite
@@ -462,6 +466,7 @@ enum CoralAction: Hashable, Sendable {
         case sidebarAll = "sidebar.all"
         case inspectorToggle = "inspector.toggle"
         case imagesShow = "images.show"
+        case screenshotTake = "screenshot.take"
         case focusToggle = "focus.toggle"
         case moveUndo = "move.undo"
         case clipboardWrite = "clipboard.write"
@@ -535,7 +540,7 @@ enum CoralAction: Hashable, Sendable {
             case .modsBring: ["link?"]
             case .tabNext, .tabPrevious, .tabBack, .tabForward, .projectAll, .agentNew, .agentFace,
                  .agentNext, .agentPrevious, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
-                 .terminalNew, .terminalHome, .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow,
+                 .terminalNew, .terminalHome, .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .screenshotTake,
                  .focusToggle, .moveUndo, .splitFocusLeft, .splitFocusRight, .yoursPick, .yoursAsk, .yoursFloating, .layoutReset,
                  .tabBarBack, .layoutChoose, .layoutClone, .layoutAdd, .historyOpen: []
             case .splitNew, .splitZoom, .tabMoveUp, .tabMoveDown: ["tab?"]
@@ -583,6 +588,8 @@ enum CoralAction: Hashable, Sendable {
             case .projectRemove: .confirm
             // A project's .env values are the person's secrets: only their own click or key opens them.
             case .projectEnv: .never
+            // What is on the person's screen is theirs: only their own key, menu or ⌘K takes it.
+            case .screenshotTake: .never
             case .projectCommands: .never
             // The editor has the person's database behind it: only their own click or key opens it.
             case .sqlOpen: .never
@@ -619,7 +626,9 @@ enum CoralAction: Hashable, Sendable {
                  // Putting the open tab away opens its neighbor.
                  .tabSettle,
                  // K3+++: the sheet and the find bar take the keys.
-                 .appFeedback, .terminalSearch: true
+                 .appFeedback, .terminalSearch,
+                 // The overlay takes the pointer and the keys.
+                 .screenshotTake: true
             case .tabPin, .tabMoveUp, .tabMoveDown, .tabFile, .serverStop, .serverStart, .groupNew, .groupToggle, .groupTint,
                  .groupUngroup, .groupBranch, .projectColor, .sidebarToggle, .sidebarMode, .sidebarAll, .inspectorToggle,
                  .moveUndo, .clipboardWrite, .recipeSave, .yoursMove, .yoursFloating, .layoutShow, .layoutHide, .layoutToggle,
@@ -640,7 +649,7 @@ enum CoralAction: Hashable, Sendable {
         /// Stopping and starting processes stays with the person's own click: no Part or script signals or runs them.
         var byName: Bool {
             // A project's .env values are the person's: only their own click, key or menu opens them (EV4).
-            ![.clipboardWrite, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen].contains(self)
+            ![.clipboardWrite, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen, .screenshotTake].contains(self)
                 && (self != .recipeSave || Unfinished.shows(.recipe))
         }
     }
@@ -841,6 +850,7 @@ enum CoralAction: Hashable, Sendable {
             self = .sidebarAll(sort)
         case .inspectorToggle: self = .inspectorToggle
         case .imagesShow: self = .imagesShow
+        case .screenshotTake: self = .screenshotTake
         case .focusToggle: self = .focusToggle
         case .moveUndo: self = .moveUndo
         case .clipboardWrite: self = .clipboardWrite(first)
@@ -944,6 +954,7 @@ extension ShortcutCommand {
         case .pickToChange: .yoursPick
         case .floatingPanels: .yoursFloating
         case .chooseLayout: .layoutChoose
+        case .screenshot: .screenshotTake
         }
     }
 }
@@ -1108,7 +1119,7 @@ final class CoralActions {
         case .tabNew, .tabNewIn, .projectAddFolder, .agentsOrder, .projectRemove, .projectEnv, .projectCommands, .sqlOpen, .tabPeek, .terminalScroll, .appHide, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .terminalSearch, .overlayClose, .yoursOpen, .layoutSet, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
              .settingsOpen, .lookAppearance, .lookTheme, .tabMoveUp, .tabMoveDown, .tabCloseOthers, .tabCloseAfter, .tabHandOff, .tabReopen, .serverStop, .serverStart, .serverOpen, .serverPreview, .splitNew, .projectAdd, .agentNew, .agentFace,
              .agentFocus, .agentNext, .agentPrevious, .terminalNew, .terminalHome,
-             .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .focusToggle, .yoursPick, .yoursAsk,
+             .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .screenshotTake, .focusToggle, .yoursPick, .yoursAsk,
              .yoursShow, .yoursMove, .yoursFloating, .layoutNode, .layoutSelect, .layoutResize, .layoutReset, .tabBarBack, .layoutChoose,
              .layoutUse, .layoutClone, .layoutAdd, .herdrBring, .historyOpen:
             return window?.run(action) ?? false

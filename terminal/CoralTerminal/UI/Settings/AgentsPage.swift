@@ -17,8 +17,11 @@ struct AgentsPage: View {
 
     /// The per-project yeses for agents starting agents (AS4), newest last, with Revoke.
     @State private var grants: [Grant] = []
+    /// LP13: the projects whose agents may use the preview, with Stop allowing.
+    @State private var previewGrants: [Grant] = []
 
     nonisolated static let grantsRow = "agents.startGrants"
+    nonisolated static let previewGrantsRow = "agents.previewGrants"
 
     struct Grant: Identifiable, Equatable {
         let id: String
@@ -69,6 +72,23 @@ struct AgentsPage: View {
                 }
             }
             .animation(reduceMotion ? nil : Motion.standard, value: grants)
+            SettingsSection("Agents in the preview") {
+                SettingsRow(Self.previewGrantsRow) {
+                    if previewGrants.isEmpty { trailingWord("None yet").transition(.opacity) }
+                }
+                ForEach(previewGrants) { grant in
+                    SettingsDivider()
+                    SettingsRow(id: "\(Self.previewGrantsRow).\(grant.id)", label: grant.name, detail: grant.since) {
+                        CTButton("Stop allowing") {
+                            PrivacyActions.revokePreview(project: grant.id, settings)
+                            withAnimation(reduceMotion ? nil : Motion.standard) { loadGrants() }
+                        }
+                        .accessibilityLabel("Stop allowing for \(grant.name)")
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : Motion.standard, value: previewGrants)
             SettingsSection("Asks and answers") {
                 SettingsToggleRow(id: "agents.hooks", isOn: hooksBinding)
                 SettingsDivider()
@@ -235,6 +255,10 @@ struct AgentsPage: View {
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         grants = settings.agentStartGrants().map { grant in
+            Grant(id: grant.project, name: grant.name ?? "A project not in Coral now",
+                  since: "Allowed " + formatter.string(from: grant.granted))
+        }
+        previewGrants = settings.previewGrants().map { grant in
             Grant(id: grant.project, name: grant.name ?? "A project not in Coral now",
                   since: "Allowed " + formatter.string(from: grant.granted))
         }

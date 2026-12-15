@@ -38,7 +38,15 @@ final class AgentStartAsks {
 
         var title: String { "Let \(agent) start agents in \(project)?" }
         var line: String { task.map { "It wants to start \(child): “\($0)”." } ?? "It wants to start \(child)." }
-        var allowTitle: String { "Allow in \(project)" }
+        /// The yes button's words: a long project name keeps its start and end, so the button fits the card.
+        var allowTitle: String { "Allow in \(Self.short(project))" }
+        /// What VoiceOver says for that button: the whole name.
+        var allowSpoken: String { "Allow in \(project)" }
+
+        /// `name` as it fits a button: up to 24 characters as it is, else its first 15, "…" and its last 8.
+        static func short(_ name: String) -> String {
+            name.count <= 24 ? name : String(name.prefix(15)) + "…" + String(name.suffix(8))
+        }
         /// What VoiceOver says as it comes up: the title first.
         var spoken: String { title + " " + line }
 
@@ -279,23 +287,23 @@ struct AgentStartCard: View {
             Text(AgentStartAsks.Ask.note)
                 .font(TypeScale.caption)
                 .foregroundStyle(Theme.textTertiary)
-            HStack(spacing: 8) {
-                Spacer(minLength: 8)
-                SheetChoiceButton(title: "Don't allow", key: "esc", style: .plain, focused: false) {
-                    asks.answer(.deny, by: .click, in: ask.window)
+            // One row when the three fit the card; else the yes on a row of its own under the other two, still last
+            // and on the right, as macOS puts a sheet's default button.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 8)
+                    dontAllow
+                    onlyThisOne
+                    allow
                 }
-                SheetChoiceButton(title: "Only this one", key: nil, style: .plain, focused: false) {
-                    asks.answer(.once, by: .click, in: ask.window)
+                VStack(alignment: .trailing, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 8)
+                        dontAllow
+                        onlyThisOne
+                    }
+                    allow
                 }
-                .accessibilityAction(.default) { asks.answer(.once, by: .accessibility, in: ask.window) }
-                .opacity(armed ? 1 : 0.45)
-                SheetChoiceButton(title: ask.allowTitle, key: "⌘↩", style: .coral, focused: false) {
-                    asks.answer(.allow, by: .click, in: ask.window)
-                }
-                // VoiceOver's press has no pointer: it answers once the card has armed, as a key does.
-                .accessibilityAction(.default) { asks.answer(.allow, by: .accessibility, in: ask.window) }
-                .opacity(armed ? 1 : 0.45)
-                .accessibilityHint(armed ? "" : "Waits a moment before it can be pressed")
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: armed)
         }
@@ -318,5 +326,30 @@ struct AgentStartCard: View {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+
+    private var dontAllow: some View {
+        SheetChoiceButton(title: "Don't allow", key: "esc", style: .plain, focused: false) {
+            asks.answer(.deny, by: .click, in: ask.window)
+        }
+    }
+
+    private var onlyThisOne: some View {
+        SheetChoiceButton(title: "Only this one", key: nil, style: .plain, focused: false) {
+            asks.answer(.once, by: .click, in: ask.window)
+        }
+        .accessibilityAction(.default) { asks.answer(.once, by: .accessibility, in: ask.window) }
+        .opacity(armed ? 1 : 0.45)
+    }
+
+    private var allow: some View {
+        SheetChoiceButton(title: ask.allowTitle, key: "⌘↩", style: .coral, focused: false) {
+            asks.answer(.allow, by: .click, in: ask.window)
+        }
+        .accessibilityLabel(ask.allowSpoken)
+        // VoiceOver's press has no pointer: it answers once the card has armed, as a key does.
+        .accessibilityAction(.default) { asks.answer(.allow, by: .accessibility, in: ask.window) }
+        .opacity(armed ? 1 : 0.45)
+        .accessibilityHint(armed ? "" : "Waits a moment before it can be pressed")
     }
 }

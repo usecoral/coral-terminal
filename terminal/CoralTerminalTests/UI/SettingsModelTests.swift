@@ -102,6 +102,9 @@ final class SettingsModelTests: XCTestCase {
         s.worktreeEnvFiles = .ask
         s.worktreeSetupsAllowed = [String(repeating: "a", count: 64)]
         s.shortcuts = [ShortcutCommand.renameTab.rawValue: .cmd("j")]
+        s.previewReplay = false
+        s.previewOpensLinks = true
+        s.previewStartSize = "iPhone16Pro"
     }
 
     func testFreshHasDefaults() throws {
@@ -118,6 +121,9 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(Set(try db.allSettingKeys()), Set(TerminalSettings.allKeys))
 
         let s = TerminalSettings(database: db)
+        XCTAssertFalse(s.previewReplay)
+        XCTAssertTrue(s.previewOpensLinks)
+        XCTAssertEqual(s.previewStartSize, "iPhone16Pro")
         XCTAssertEqual(s.onLaunch, .overview)
         XCTAssertTrue(s.openAtLogin)
         XCTAssertFalse(s.menuBarIcon)
@@ -231,10 +237,10 @@ final class SettingsModelTests: XCTestCase {
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
         #if MISSIONS
-        XCTAssertEqual(TerminalSettings.allKeys.count, 44)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 47)
         XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
         #else
-        XCTAssertEqual(TerminalSettings.allKeys.count, 40)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 43)
         #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)

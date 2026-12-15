@@ -40,6 +40,9 @@ final class TerminalSettings {
         static let worktreeSetupsAllowed = "general.worktreeSetupsAllowed"
         static let handOffAt = "agents.handOffAt"
         static let agentUpdates = "agents.updates"
+        static let previewReplay = "preview.replay"
+        static let previewOpensLinks = "preview.openLinks"
+        static let previewStartSize = "preview.startSize"
         static let agentsStartAgents = "agents.startAgents"
         static let checkForUpdates = "general.checkForUpdates"
         static let theme = "appearance.theme"
@@ -82,7 +85,7 @@ final class TerminalSettings {
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
         Key.suggestAsYouType, Key.suggestChoicesOnTab, Key.suggestGreyFrom, Key.suggestAcceptKey,
-        Key.editorInPane,
+        Key.editorInPane, Key.previewReplay, Key.previewOpensLinks, Key.previewStartSize,
     ] + missionsKeys
 
     #if MISSIONS
@@ -215,6 +218,18 @@ final class TerminalSettings {
             if mark != handOffAt { handOffAt = mark }
             if handOffAt != oldValue { save(handOffAt, Key.handOffAt) }
         }
+    }
+    /// The preview (T5.21): Instant replay keeps the last 30 s while the pane shows (off: pictures only while recording).
+    var previewReplay: Bool = true {
+        didSet { if previewReplay != oldValue { save(previewReplay, Key.previewReplay) } }
+    }
+    /// ⌘-click on a localhost link in a terminal opens it in the preview instead of the browser.
+    var previewOpensLinks: Bool = false {
+        didSet { if previewOpensLinks != oldValue { save(previewOpensLinks, Key.previewOpensLinks) } }
+    }
+    /// How a new preview lays its page out: a `PreviewModel.Zoom` raw value.
+    var previewStartSize: String = "fit" {
+        didSet { if previewStartSize != oldValue { save(previewStartSize, Key.previewStartSize) } }
     }
     /// Newer agent versions in the top bar and Settings › Agents (Figma UP1–UP4): npm is asked once a day.
     var agentUpdates: Bool = true {
@@ -594,6 +609,9 @@ final class TerminalSettings {
         checkForUpdates = true
         agentUpdates = true
         agentsStartAgents = false
+        previewReplay = true
+        previewOpensLinks = false
+        previewStartSize = "fit"
         #if MISSIONS
         missions = false
         missionMode = .smart
@@ -660,6 +678,9 @@ final class TerminalSettings {
         if let v = read(Key.askBeforeClose, Bool.self) { askBeforeClose = v }
         if let v = read(Key.checkForUpdates, Bool.self) { checkForUpdates = v }
         if let v = read(Key.agentUpdates, Bool.self) { agentUpdates = v }
+        if let v = read(Key.previewReplay, Bool.self) { previewReplay = v }
+        if let v = read(Key.previewOpensLinks, Bool.self) { previewOpensLinks = v }
+        if let v = read(Key.previewStartSize, String.self), PreviewModel.Zoom(rawValue: v) != nil { previewStartSize = v }
         if let v = read(Key.agentsStartAgents, Bool.self) { agentsStartAgents = v }
         #if MISSIONS
         if let v = read(Key.missions, Bool.self) { missions = v }

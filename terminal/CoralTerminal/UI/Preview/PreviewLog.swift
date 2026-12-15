@@ -31,6 +31,8 @@ struct PreviewRequest: Identifiable, Equatable, Sendable {
     /// The response's text, kept only for a failed request.
     var response: String?
     var contentType = ""
+    /// When Coral heard of it: a clip (phase 5) takes what came in its time.
+    var at = Date()
 
     var isFetch: Bool { kind == "fetch" || kind == "xhr" }
     var failed: Bool { error != nil || status == 0 || (status ?? 0) >= 400 }
@@ -58,6 +60,8 @@ struct PreviewConsoleLine: Identifiable, Equatable, Sendable {
     /// "app/page.tsx:42:7", when the page says where.
     var source: String?
     var stack: String?
+    /// When Coral heard of it.
+    var at = Date()
 }
 
 /// The page's Network and Console log (T5.21 phase 3, Figma S3), filled from the page itself by
@@ -78,6 +82,10 @@ final class PreviewLog {
 
     private(set) var failedCount = 0
     private(set) var errorCount = 0
+    /// Failed requests and console errors, kept across page loads (a clip spans them), at most `maxRecent` each.
+    @ObservationIgnored private(set) var recentFailed: [PreviewRequest] = []
+    @ObservationIgnored private(set) var recentErrors: [PreviewConsoleLine] = []
+    static let maxRecent = 200
 
     /// The drawer is open (or just opened): nothing is new.
     func seen() { unseen = false }
@@ -106,6 +114,8 @@ final class PreviewLog {
         if !drawerOpen, newRequests.contains(where: \.failed) || newLines.contains(where: { $0.level == .error }) {
             unseen = true
         }
+        recentFailed = Array((recentFailed + newRequests.filter(\.failed)).suffix(Self.maxRecent))
+        recentErrors = Array((recentErrors + newLines.filter { $0.level == .error }).suffix(Self.maxRecent))
         if !newRequests.isEmpty {
             requests.append(contentsOf: newRequests)
             failedCount += newRequests.filter(\.failed).count

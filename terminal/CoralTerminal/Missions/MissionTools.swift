@@ -132,9 +132,9 @@ enum MissionTools {
     static let oneStep = "One step is not a mission: do it yourself in this tab, as usual, with no propose_plan"
 
     static let leadsNow = "you lead this mission: you change no files yourself (Coral refuses your edits); the steps do the work"
-    static let leadKinds: Set<AgentKind> = [.claudeCode, .codex]
-    static let cantLead = "Only Claude Code or Codex can lead a mission: their edits are the ones Coral can hold while they lead"
-    static let leadUnguarded = "Coral can't hold this tab's edits while it leads (its guard isn't running): start the agent with New agent, or type claude or codex in a Coral tab with Settings › Agents › agent hooks on, then propose again"
+    static let leadKinds: Set<AgentKind> = [.claudeCode, .codex, .pi]
+    static let cantLead = "Only Claude Code, Codex or pi can lead a mission: their edits are the ones Coral can hold while they lead"
+    static let leadUnguarded = "Coral can't hold this tab's edits while it leads (its guard isn't running): start the agent with New agent, or type claude, codex or pi in a Coral tab with Settings › Agents › agent hooks on, then propose again"
 
     /// MS2.3: whether a tab may become a lead. A lead changes no file itself, and Coral, not the prompt, holds that: so
     /// only an agent whose edits Coral's guard refuses (`AgentGuard.setLeads`), started with the guard on, may lead.
@@ -273,6 +273,26 @@ enum MissionTools {
     }
 
     /// MS3.6: what the lead hears when the person presses Start on an Ask first plan: the steps it may start now.
+    /// What the lead hears when one of its steps says it is done (`step-done`): which step, then what it can start now
+    /// (queued, or failed, with nothing it waits for still undone), or `ready` once every step is done. `steps` as they
+    /// are after the move.
+    static func doneNote(_ mission: Mission, step done: MissionStep, steps: [MissionStep]) -> String {
+        let mine = steps.filter { $0.record.missionID == mission.id }.sorted { $0.record.position < $1.record.position }
+        var note = "Coral: step \(key(of: done, mission: mission.id)) (\(AgentSendText.name(done.record.title, limit: 80))) is done"
+        if let branch = done.record.branch { note += ", on branch \(branch)" }
+        note += "."
+        if mine.allSatisfy({ $0.state == .done }) {
+            return note + " Every step is done: check the work, then say ready."
+        }
+        let startable = mine.filter { step in
+            [.queued, .failed].contains(step.state)
+                && (step.waitsFor.map { waits in mine.first { $0.id == waits }?.state == .done } ?? true)
+        }
+        guard !startable.isEmpty else { return note + " The other steps are still at work." }
+        return note + " Start next, up to \(mission.atOnce) at once: "
+            + startable.map { "start_step \(key(of: $0, mission: mission.id))" }.joined(separator: ", ") + "."
+    }
+
     static func startedNote(_ mission: Mission, steps: [MissionStep]) -> String {
         let ready = steps.filter { $0.record.missionID == mission.id && $0.waitsFor == nil && $0.state == .queued }
             .sorted { $0.record.position < $1.record.position }
