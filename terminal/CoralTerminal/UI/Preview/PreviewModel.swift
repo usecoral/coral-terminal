@@ -229,7 +229,17 @@ final class PreviewModel {
         guard let view = host?.webView, problem == nil else { return nil }
         let script = Self.agentScript(function, names: arguments.map(\.name))
         let values = Dictionary(arguments.map { ($0.name, $0.value) }, uniquingKeysWith: { a, _ in a })
-        guard let value = try? await view.callAsyncJavaScript(script, arguments: values, contentWorld: PreviewMarkScript.world) else { return nil }
+        let value: Any?
+        do {
+            value = try await view.callAsyncJavaScript(script, arguments: values, contentWorld: PreviewMarkScript.world)
+            agentError = nil
+        } catch {
+            // The script's own error, for the agent: never a bare "didn't answer".
+            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+            agentError = "The page's script failed: " + PreviewMark.clip(message, 200)
+            return nil
+        }
+        guard let value else { return nil }
         if let line = value as? String { return [PreviewMark.clip(line, 400)] }
         if let lines = value as? [Any] { return lines.compactMap { $0 as? String }.map { PreviewMark.clip($0, 400) } }
         return nil
@@ -247,6 +257,9 @@ final class PreviewModel {
         try? await Task.sleep(for: .milliseconds(300))
         while loading, Date.now < until { try? await Task.sleep(for: .milliseconds(150)) }
     }
+
+    /// Why the last agent call failed inside the page, when it threw.
+    @ObservationIgnored private(set) var agentError: String?
 
     /// What the pane shows, as PNG, for preview_screenshot.
     func picture() async -> Data? {

@@ -72,6 +72,19 @@ final class PreviewAgentTests: XCTestCase {
         XCTAssertTrue(source.contains("async function look(from, max)"))
     }
 
+    /// Two functions of one name in the page script: the later wins silently and every call breaks (say, 2026-12-16).
+    func testThePageScriptsFunctionsHaveOneNameEach() throws {
+        for source in [PreviewAgentScript.source, PreviewMarkScript.source] {
+            let regex = try NSRegularExpression(pattern: #"\bfunction\s+([A-Za-z_$][\w$]*)\s*\("#)
+            let names = regex.matches(in: source, range: NSRange(source.startIndex..., in: source)).compactMap {
+                Range($0.range(at: 1), in: source).map { String(source[$0]) }
+            }
+            let twice = Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted()
+            XCTAssertEqual(twice, [], "function names used twice")
+            XCTAssertGreaterThan(names.count, 5)
+        }
+    }
+
     func testRefs() {
         XCTAssertTrue(FacePreview.isRef("e1"))
         XCTAssertTrue(FacePreview.isRef("e999999"))

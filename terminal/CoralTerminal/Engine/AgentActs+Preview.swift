@@ -70,11 +70,12 @@ extension AgentActs {
             model.agentActs(agent, "is opening \(page())")
             await model.settle()
             if let problem = model.problem { return act.answer(.no, [problem]) }
+            _ = await model.agentCall("tell", [("word", "Opening a page")])
             act.answer(.ok, ["opened \(page()) · \"\(PreviewMark.clip(model.title, 80))\""])
         case "look":
             model.agentActs(agent, "is reading the page")
             guard let lines = await model.agentCall("look", [("from", args["from"] ?? NSNull()), ("max", FacePreview.lookMax)]) else {
-                return act.answer(.no, [model.problem ?? "The page didn't answer"])
+                return act.answer(.no, [model.problem ?? model.agentError ?? "The page didn't answer"])
             }
             act.answer(.ok, Array(lines.prefix(FaceActCaps.lines)))
         case "click":
@@ -82,7 +83,7 @@ extension AgentActs {
             model.agentActs(agent, "is clicking \(what)")
             guard let lines = await model.agentCall("click", [("ref", args["ref"] ?? NSNull()), ("text", args["text"] ?? NSNull()),
                                                               ("who", agent), ("quiet", reduce)]) else {
-                return act.answer(.no, [model.problem ?? "The page didn't answer"])
+                return act.answer(.no, [model.problem ?? model.agentError ?? "The page didn't answer"])
             }
             let before = model.url
             await model.settle(4)
@@ -94,14 +95,14 @@ extension AgentActs {
             model.agentActs(agent, "is typing in \(args["ref"] ?? "")")
             guard let lines = await model.agentCall("type", [("ref", args["ref"] ?? ""), ("text", args["text"] ?? ""),
                                                              ("enter", args["enter"] == "1"), ("who", agent), ("quiet", reduce)]) else {
-                return act.answer(.no, [model.problem ?? "The page didn't answer"])
+                return act.answer(.no, [model.problem ?? model.agentError ?? "The page didn't answer"])
             }
             if args["enter"] == "1" { await model.settle(4) }
             act.answer(lines.first?.hasPrefix("typed") == true ? .ok : .no, lines + (args["enter"] == "1" ? ["at \(page())"] : []))
         case "scroll":
             model.agentActs(agent, "is scrolling")
             guard let lines = await model.agentCall("scroll", [("ref", args["ref"] ?? NSNull()), ("by", Int(args["by"] ?? "") ?? 0), ("quiet", reduce)]) else {
-                return act.answer(.no, [model.problem ?? "The page didn't answer"])
+                return act.answer(.no, [model.problem ?? model.agentError ?? "The page didn't answer"])
             }
             act.answer(lines.first?.hasPrefix("scrolled") == true ? .ok : .no, lines)
         case "size":

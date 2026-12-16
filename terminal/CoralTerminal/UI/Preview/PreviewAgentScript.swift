@@ -80,8 +80,10 @@ enum PreviewAgentScript {
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') s += ' (off)';
         return s;
       }
+      // The word on the cursor: what the agent does now (Reading, Clicking, Typing, Scrolling, Opening a page).
+      function tell(word) { present(); const l = root.getElementById('lbl'); if (l) l.textContent = clip(word, 24); return 'ok'; }
       async function look(from, max) {
-        present();
+        tell('Reading');
         await quiet();
         const out = [];
         let skipping = !!from, more = 0, last = null;
@@ -111,8 +113,12 @@ enum PreviewAgentScript {
         root.innerHTML = `<style>
           .ring{position:fixed;border:2px solid ${CORAL};background:rgba(255,107,92,.08);border-radius:8px;transition:opacity .3s}
           .who{position:fixed;background:${CORAL};color:#fff;font:600 11px -apple-system,system-ui,sans-serif;padding:2px 7px;border-radius:5px;white-space:nowrap}
-          #cursor{position:fixed;left:0;top:0;width:22px;height:26px;opacity:0;transition:transform .38s cubic-bezier(.3,.7,.2,1),opacity .25s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
-        </style><svg id="cursor" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7 16.5 L10.5 24 L14 22.5 L10.5 15 L17 15 Z" fill="${CORAL}" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg>`;
+          #cursor{position:fixed;left:0;top:0;opacity:0;transition:transform .38s cubic-bezier(.3,.7,.2,1),opacity .25s}
+          #cursor svg{display:block;width:22px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+          #lbl{position:absolute;left:16px;top:24px;background:${CORAL};color:#fff;font:600 12px -apple-system,system-ui,sans-serif;padding:3px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+          #lbl:empty{display:none}
+          #cursor.flip #lbl{left:auto;right:4px}
+        </style><div id="cursor"><svg viewBox="0 0 22 26"><path d="M2 2 L2 21 L7 16.5 L10.5 24 L14 22.5 L10.5 15 L17 15 Z" fill="${CORAL}" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg><span id="lbl"></span></div>`;
         (document.documentElement || document.body).appendChild(host);
       }
       // A brief ring on what it acts on; no name tag (the pill names the agent), so nothing on the page is covered.
@@ -132,6 +138,7 @@ enum PreviewAgentScript {
         ensure();
         const c = root.getElementById('cursor'), r = el.getBoundingClientRect();
         const x = Math.round(r.left + Math.min(r.width * 0.6, r.width - 4)), y = Math.round(r.top + r.height * 0.55);
+        c.classList.toggle('flip', x > innerWidth - 170);
         if (!cursorAt || quiet) { c.style.transition = 'opacity .25s'; c.style.transform = `translate(${x}px,${y}px)`; void c.offsetWidth; c.style.transition = ''; }
         c.style.opacity = '1';
         const far = !cursorAt || Math.hypot(x - cursorAt.x, y - cursorAt.y) > 2;
@@ -159,6 +166,7 @@ enum PreviewAgentScript {
       async function click(ref, text, who, quiet) {
         const el = target(ref, text);
         if (!el) return ref ? 'no ' + ref + ' on the page now; look again' : 'nothing on the page says ' + q(text);
+        tell('Clicking');
         el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
         await settled();
         await glide(el, quiet);
@@ -173,6 +181,7 @@ enum PreviewAgentScript {
       async function type(ref, text, enter, who, quiet) {
         const el = find(ref);
         if (!el) return 'no ' + ref + ' on the page now; look again';
+        tell('Typing');
         el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
         await settled();
         await glide(el, quiet);
@@ -200,7 +209,7 @@ enum PreviewAgentScript {
       }
       // Instant, whatever the page's own scroll-behavior, so the position read after is where it landed.
       async function scroll(ref, by, quiet) {
-        present();
+        tell('Scrolling');
         if (ref) {
           const el = find(ref); if (!el) return 'no ' + ref + ' on the page now; look again';
           el.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -212,7 +221,7 @@ enum PreviewAgentScript {
         }
         return 'scrolled ' + Math.round(scrollY) + ' of ' + Math.round(document.documentElement.scrollHeight);
       }
-      window.__coralAgent = { look, click, type, scroll, rest };
+      window.__coralAgent = { look, click, type, scroll, rest, tell };
     })();
     """#
 }
