@@ -88,8 +88,22 @@ enum CodexHookTrust {
         else { return nil }
         let entries = parseAll(hooksList: answer)
         guard !entries.isEmpty else { return nil }
-        let path = String(key.prefix(while: { $0 != "\n" })) + "\n"
-        var all = readHooksCache(guard: `guard`).filter { !$0.key.hasPrefix(path) }
+        let pathPrefix = String(key.prefix(while: { $0 != "\n" })) + "\n"
+        let binaryPrefix = key.split(separator: "\n", maxSplits: 3, omittingEmptySubsequences: false)
+            .prefix(3).joined(separator: "\n") + "\n"
+        let existing = readHooksCache(guard: `guard`)
+        var all: [String: [Entry]] = [:]
+        var sameBinaryKeys: [String] = []
+        for (cachedKey, cachedEntries) in existing {
+            if !cachedKey.hasPrefix(pathPrefix) {
+                all[cachedKey] = cachedEntries
+            } else if cachedKey.hasPrefix(binaryPrefix), cachedKey != key {
+                sameBinaryKeys.append(cachedKey)
+            }
+        }
+        for keptKey in sameBinaryKeys.sorted().suffix(7) {
+            all[keptKey] = existing[keptKey]
+        }
         all[key] = entries
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

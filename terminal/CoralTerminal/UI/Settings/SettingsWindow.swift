@@ -72,6 +72,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         state.query = ""
+        #if CORAL_MEMORY
+        MemoryPageModel.shared.cancelConsent()
+        MemoryPageModel.shared.stopTasks()
+        #endif
         // A theme only tried goes back with the window (TG3).
         ThemeTrial.shared.back()
         ThemeTrial.shared.moreShown = false
@@ -92,10 +96,16 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private func installMonitor() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
             nonisolated(unsafe) let event = event
             let used = MainActor.assumeIsolated {
                 guard let self, let window = self.window, event.window === window, window.isKeyWindow else {
+                    return false
+                }
+                if event.type == .leftMouseDown {
+                    #if CORAL_MEMORY
+                    MemoryPageModel.shared.recordMouseDown()
+                    #endif
                     return false
                 }
                 return self.handleKey(event)
@@ -107,7 +117,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// The window's own keys. True when the key was used. While a shortcut records, its page takes every key.
     private func handleKey(_ event: NSEvent) -> Bool {
         if state.recordingShortcut { return false }
-        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function])
+        if let intercept = state.interceptKey, intercept(event) {
+            return true
+        }
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting([.numericPad, .function, .capsLock])
         if mods == .command, event.shortcutKey == "f" {
             state.requestFocus(.search)
             return true
@@ -175,8 +189,34 @@ final class SettingsWindowState {
         return wantsAcceptKey
     }
     /// A page pushed inside a page (About › Acknowledgements) takes Esc to go back; true when it did.
-    @ObservationIgnored var goBack: (() -> Bool)?
+    @ObservationIgnored private(set) var goBack: (() -> Bool)?
+    @ObservationIgnored private var goBackOwner: SettingsPage?
+    /// An armed trust card over a Settings page intercepts keys so Return/Space/repeats cannot bypass arming.
+    @ObservationIgnored private(set) var interceptKey: ((NSEvent) -> Bool)?
+    @ObservationIgnored private var interceptOwner: SettingsPage?
     @ObservationIgnored private var pulseTask: Task<Void, Never>?
+
+    func setGoBack(for owner: SettingsPage, _ handler: @escaping () -> Bool) {
+        goBackOwner = owner
+        goBack = handler
+    }
+
+    func clearGoBack(for owner: SettingsPage) {
+        guard goBackOwner == owner else { return }
+        goBackOwner = nil
+        goBack = nil
+    }
+
+    func setInterceptKey(for owner: SettingsPage, _ handler: @escaping (NSEvent) -> Bool) {
+        interceptOwner = owner
+        interceptKey = handler
+    }
+
+    func clearInterceptKey(for owner: SettingsPage) {
+        guard interceptOwner == owner else { return }
+        interceptOwner = nil
+        interceptKey = nil
+    }
 
     var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -189,6 +229,11 @@ final class SettingsWindowState {
     /// Shows a page here. A ↗ page isn't shown here.
     func select(_ page: SettingsPage) {
         guard !page.opensElsewhere, page != self.page else { return }
+        #if CORAL_MEMORY
+        if self.page == .memory {
+            MemoryPageModel.shared.cancelConsent()
+        }
+        #endif
         self.page = page
     }
 
@@ -252,11 +297,18 @@ struct SettingsRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        #if CORAL_MEMORY
+        let modalConsentOpen = state.page == .memory && MemoryPageModel.shared.askingConsent
+        #else
+        let modalConsentOpen = false
+        #endif
         HStack(spacing: 0) {
             SettingsSidebar(state: state, focus: $focus)
                 .frame(width: 224)
                 .frame(maxHeight: .infinity)
                 .background(Theme.chrome)
+                .disabled(modalConsentOpen)
+                .accessibilityHidden(modalConsentOpen)
             Rectangle().fill(Theme.canvasHairline).frame(width: 1)
                 .accessibilityHidden(true)
             content
@@ -288,6 +340,9 @@ struct SettingsRoot: View {
         case .agents: AgentsPage()
         #if MISSIONS
         case .missions: MissionsPage()
+        #endif
+        #if CORAL_MEMORY
+        case .memory: MemoryPage()
         #endif
         case .notifications: NotificationsPage(settings: settings)
         case .keyboardShortcuts: KeyboardShortcutsPage(settings: settings, state: state)

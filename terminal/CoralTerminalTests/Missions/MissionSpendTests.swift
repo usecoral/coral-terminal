@@ -179,5 +179,16 @@ final class MissionSpendTests: XCTestCase {
                                          meters: try db.spendMeters()[id] ?? [])
         XCTAssertNil(running.budget)
     }
+
+    /// The MS3 review: a small dip in a read is no week reset, so it can't count the week twice.
+    func testASmallDipIsNoResetAndABigDropIs() {
+        var m = MissionSpend.Meter(vendor: "codex", used: 40, resetsAt: nil)
+        m = m.reading(used: 45, resetsAt: nil, at: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(m.spent, 5)
+        let dip = m.reading(used: 44, resetsAt: nil, at: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(dip.spent, 5)
+        let reset = m.reading(used: 3, resetsAt: nil, at: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(reset.spent, 8, "what was counted carries, the new week counts from zero")
+    }
 }
 #endif

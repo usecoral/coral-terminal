@@ -23,13 +23,25 @@ enum EraseAll {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [])
     }
 
-    /// Deletes those items (not the folder itself) and the app's UserDefaults domain. Returns the paths it could
-    /// not delete. A missing folder has nothing to delete.
-    static func erase(folder: URL, defaults: UserDefaults, domain: String) -> [URL] {
+    /// Deletes those items (not the folder itself) and the app's UserDefaults domain, skipping any paths in
+    /// `excluding`. Returns the paths it could not delete. A missing folder has nothing to delete.
+    static func erase(
+        folder: URL,
+        defaults: UserDefaults,
+        domain: String,
+        excluding: Set<String> = []
+    ) -> [URL] {
         var failed: [URL] = []
         if FileManager.default.fileExists(atPath: folder.path) {
             do {
                 for item in try items(in: folder) {
+                    if !excluding.isEmpty {
+                        let stdPath = item.standardizedFileURL.path
+                        let symPath = item.resolvingSymlinksInPath().standardizedFileURL.path
+                        if excluding.contains(stdPath) || excluding.contains(symPath) {
+                            continue
+                        }
+                    }
                     // removeItem unlinks a symlink itself; it never deletes what the link points at.
                     do { try FileManager.default.removeItem(at: item) } catch { failed.append(item) }
                 }
@@ -40,6 +52,63 @@ enum EraseAll {
         defaults.removePersistentDomain(forName: domain)
         return failed
     }
+
+    #if CORAL_MEMORY
+    /// Deletes Coral Memory's folder (`~/Library/Application Support/Coral/Memory` or tagged dev root), stopping any
+    /// active worker and removing Antigravity's `"coral-memory"` entries first (`MEM4.1`). Returns any path that could
+    /// not be deleted. Never follows a symlink at `root` or its immediate parent directory.
+    static func eraseMemory(
+        root: URL = MemoryExtension.defaultRootURL(),
+        binary: URL? = nil
+    ) async -> [URL] {
+        try? AgentHooks.default.removeAntigravityMemory()
+        let parent = root.deletingLastPathComponent()
+        let parentSafe: Bool
+        do {
+            parentSafe = try SecureFiles.checkFolderIfPresent(parent)
+        } catch {
+            return [root]
+        }
+        guard parentSafe else {
+            _ = await MemoryExtension.reloadAndRefresh(root: root)
+            return []
+        }
+
+        let me = getuid()
+        var st = stat()
+        guard lstat(root.path, &st) == 0 else {
+            if errno == ENOENT {
+                _ = await MemoryExtension.reloadAndRefresh(root: root)
+                return []
+            }
+            return [root]
+        }
+        guard st.st_uid == me else { return [root] }
+        if (st.st_mode & S_IFMT) == S_IFLNK {
+            let unlinked = unlink(root.path) == 0
+            _ = await MemoryExtension.reloadAndRefresh(root: root)
+            return unlinked ? [] : [root]
+        }
+
+        _ = await MemoryExtension.runControl(["delete-all"], root: root, binary: binary)
+
+        if lstat(root.path, &st) == 0 {
+            guard st.st_uid == me else { return [root] }
+            if (st.st_mode & S_IFMT) == S_IFLNK {
+                let unlinked = unlink(root.path) == 0
+                _ = await MemoryExtension.reloadAndRefresh(root: root)
+                return unlinked ? [] : [root]
+            }
+            do {
+                try FileManager.default.removeItem(at: root)
+            } catch {
+                return [root]
+            }
+        }
+        _ = await MemoryExtension.reloadAndRefresh(root: root)
+        return []
+    }
+    #endif
 
     /// Opens a new copy of the app half a second from now, then quits this one. Erase and Restore use it so the
     /// app starts fresh on its new files.

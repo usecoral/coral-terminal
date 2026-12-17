@@ -144,7 +144,7 @@ struct PermissionLaunch: Equatable, Sendable {
     /// OpenCode's inline config: the guard plugin (when given), then `extraPlugins` (Coral's hooks, T3.5), and the
     /// `permission` map that hides what is off, by the names `servers` spells. Compact JSON with sorted keys.
     static func openCodeConfig(rules: PermissionRules, plugin: URL?, extraPlugins: [URL] = [],
-                               servers: Set<String> = []) -> String {
+                               mcp: [String: Any] = [:], servers: Set<String> = []) -> String {
         let n = GuardNames.normalized
         var permission: [String: Any] = [:]
         for server in rules.offTools where GuardNames.isSwitchable(.tool(server)) {
@@ -162,6 +162,7 @@ struct PermissionLaunch: Equatable, Sendable {
         let plugins = ([plugin].compactMap { $0 } + extraPlugins)
             .map { URL(fileURLWithPath: $0.path, isDirectory: true).absoluteString }
         if !plugins.isEmpty { config["plugin"] = plugins }
+        if !mcp.isEmpty { config["mcp"] = mcp }
         if !permission.isEmpty { config["permission"] = permission }
         guard let data = try? JSONSerialization.data(withJSONObject: config,
                                                      options: [.sortedKeys, .withoutEscapingSlashes]) else {
@@ -186,16 +187,23 @@ extension PermissionLaunch {
         var launch = self
         switch kind {
         case .claudeCode:
-            launch.arguments = Self.setting("--settings", to: files.claudeSettingsURL.path, in: arguments)
-            // AS1: Coral's agent tools, beside the person's own MCP servers. Right before `--settings`: Claude's
-            // `--mcp-config` takes every word up to the next flag, so a prompt after it would be read as a config.
+            let settingsURL = hooks.includeCoralHook ? files.claudeSettingsURL : files.claudeIslandSettingsURL
+            launch.arguments = Self.setting("--settings", to: settingsURL.path, in: arguments)
+            // AS1: Coral's agent tools (and Memory MCP when on), beside the person's own MCP servers. Right before
+            // `--settings`: Claude's `--mcp-config` takes every word up to the next flag, so a prompt after it would
+            // be read as a config.
             if hooks.toolArguments.count == 2, !launch.arguments.contains(hooks.toolArguments[1]),
                let at = launch.arguments.firstIndex(of: "--settings") {
                 launch.arguments.insert(contentsOf: hooks.toolArguments, at: at)
             }
         case .copilot:
-            launch.arguments = Self.setting("--plugin-dir", to: files.copilotFolder.path,
+            let pluginDir = hooks.includeCoralHook ? files.copilotFolder : files.copilotIslandFolder
+            launch.arguments = Self.setting("--plugin-dir", to: pluginDir.path,
                                             replacing: files.guardFiles.copilotFolder.path, in: arguments)
+            if hooks.toolArguments.count == 2, !launch.arguments.contains(hooks.toolArguments[1]),
+               let at = launch.arguments.firstIndex(of: "--plugin-dir") {
+                launch.arguments.insert(contentsOf: hooks.toolArguments, at: at)
+            }
         case .codex:
             guard let added = hooks.codexArguments else { return self }
             // The guard's hook and its trust go: Coral's set holds the same hook, trusted with the rest.
@@ -217,16 +225,39 @@ extension PermissionLaunch {
                 (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
             } ?? [:]
             var config = given
-            let plugin = URL(fileURLWithPath: files.openCodeFolder.path, isDirectory: true).absoluteString
-            config["plugin"] = ((given["plugin"] as? [String]) ?? []).filter { $0 != plugin } + [plugin]
+            let extras = files.openCodeExtraPluginFolders(includeCoralHook: hooks.includeCoralHook)
+                .map { URL(fileURLWithPath: $0.path, isDirectory: true).absoluteString }
+            var plugins = (given["plugin"] as? [String]) ?? []
+            for extra in extras {
+                plugins.removeAll { $0 == extra }
+                plugins.append(extra)
+            }
+            if !plugins.isEmpty { config["plugin"] = plugins }
+            #if CORAL_MEMORY
+            let memoryMCP = files.openCodeMemoryMCPMap
+            if !memoryMCP.isEmpty {
+                var mcpMap = (given["mcp"] as? [String: Any]) ?? [:]
+                for (key, value) in memoryMCP { mcpMap[key] = value }
+                config["mcp"] = mcpMap
+            }
+            #endif
             guard let data = try? JSONSerialization.data(withJSONObject: config,
                                                          options: [.sortedKeys, .withoutEscapingSlashes]) else {
                 return self
             }
             launch.environment["OPENCODE_CONFIG_CONTENT"] = String(decoding: data, as: UTF8.self)
         case .pi:
-            // The card half joins the guard's extension (pi takes `-e` more than once), and the tools when they're on.
-            let tools = arguments.contains(files.piToolsURL.path) ? [] : hooks.toolArguments
+            // The card half joins the guard's extension (pi takes `-e` more than once), plus tools and memory when on.
+            var tools: [String] = []
+            var idx = 0
+            while idx + 1 < hooks.toolArguments.count {
+                let flag = hooks.toolArguments[idx]
+                let value = hooks.toolArguments[idx + 1]
+                if flag == "-e", !arguments.contains(value), !tools.contains(value) {
+                    tools += ["-e", value]
+                }
+                idx += 2
+            }
             let card = arguments.contains(files.piExtensionURL.path) ? [] : ["-e", files.piExtensionURL.path]
             guard !(card + tools).isEmpty else { return self }
             launch.arguments = card + tools + arguments

@@ -136,6 +136,8 @@ struct GeneralPage: View {
             SettingsSection("Updates") {
                 SettingsToggleRow(id: K.checkForUpdates, isOn: animated($settings.checkForUpdates))
                 SettingsDivider()
+                SettingsToggleRow(id: K.whatsNewAfterUpdates, isOn: animated($settings.whatsNewAfterUpdates))
+                SettingsDivider()
                 SettingsRow(id: "general.version", label: "Version \(Self.versionLine)",
                             detail: Updater.checkedLine(updater.lastChecked)) {
                     CTButton("Check now") { updater.checkForUpdates(nil) }

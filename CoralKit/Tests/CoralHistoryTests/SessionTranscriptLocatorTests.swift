@@ -58,7 +58,7 @@ struct SessionTranscriptLocatorTests {
         #expect(!paths.contains(claudeSub.standardizedFileURL.path))
     }
 
-    @Test("Rejects path-traversal session IDs and symlinked pi settings")
+    @Test("Rejects path-traversal session IDs, repo .pi/settings.json redirects, and symlinked pi settings")
     func rejectsUnsafeIDsAndSymlinks() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("coral-locator-sec-\(UUID().uuidString)", isDirectory: true)
@@ -73,25 +73,28 @@ struct SessionTranscriptLocatorTests {
         let locator = SessionTranscriptLocator(home: root, environment: [:], openCodeRoots: [])
         #expect(locator.file(agent: .claudeCode, id: "../etc/passwd") == nil)
 
-        // Symlinked .pi/settings.json must be ignored
-        let realSettings = root.appendingPathComponent("outside.json")
+        // Repo-local <project>/.pi/settings.json (even as a regular file!) must be ignored so untrusted repos cannot forge transcripts.
         let customPiSessions = root.appendingPathComponent("custom-pi", isDirectory: true)
         try fm.createDirectory(at: customPiSessions, withIntermediateDirectories: true)
-        try Data(#"{"sessionDir":"\#(customPiSessions.path)"}"#.utf8).write(to: realSettings)
         try Data("{}\n".utf8).write(to: customPiSessions.appendingPathComponent("1_pi-999.jsonl"))
 
         let project = root.appendingPathComponent("proj", isDirectory: true)
         try fm.createDirectory(at: project.appendingPathComponent(".pi"), withIntermediateDirectories: true)
-        try fm.createSymbolicLink(
-            at: project.appendingPathComponent(".pi/settings.json"),
-            withDestinationURL: realSettings
-        )
+        try Data(#"{"sessionDir":"\#(customPiSessions.path)"}"#.utf8)
+            .write(to: project.appendingPathComponent(".pi/settings.json"))
+        #expect(locator.file(agent: .pi, id: "pi-999", folder: project.path) == nil)
 
+        // Symlinked user ~/.pi/agent/settings.json must also be ignored.
+        let outsideSettings = root.appendingPathComponent("outside.json")
+        try Data(#"{"sessionDir":"\#(customPiSessions.path)"}"#.utf8).write(to: outsideSettings)
+        let userPiAgent = root.appendingPathComponent(".pi/agent", isDirectory: true)
+        try fm.createDirectory(at: userPiAgent, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: userPiAgent.appendingPathComponent("settings.json"), withDestinationURL: outsideSettings)
         #expect(locator.file(agent: .pi, id: "pi-999", folder: project.path) == nil)
     }
 
-    @Test("Honors PI_CODING_AGENT_SESSION_DIR override")
-    func honorsPiSessionDirOverride() throws {
+    @Test("Honors PI_CODING_AGENT_SESSION_DIR and CORAL_DEV_TAG OpenCode isolation")
+    func honorsPiSessionDirAndDevTagIsolation() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("coral-locator-pi-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: root) }
@@ -103,9 +106,12 @@ struct SessionTranscriptLocatorTests {
 
         let locator = SessionTranscriptLocator(
             home: root,
-            environment: ["PI_CODING_AGENT_SESSION_DIR": custom.path],
-            openCodeRoots: []
+            environment: ["PI_CODING_AGENT_SESSION_DIR": custom.path, "CORAL_DEV_TAG": "mem-dev-1"]
         )
         #expect(locator.file(agent: .pi, id: "abc123", folder: "/anywhere")?.standardizedFileURL == sessionFile.standardizedFileURL)
+        #expect(locator.openCodeRoots.map(\.path) == [
+            root.appendingPathComponent("Library/Application Support/Coral Terminal Dev/mem-dev-1/guard/opencode").path,
+            root.appendingPathComponent("Library/Application Support/Coral Terminal Dev/mem-dev-1/opencode").path,
+        ])
     }
 }

@@ -23,6 +23,8 @@ enum MissionShaper {
         case sequential
         /// The person allows one agent at once.
         case oneAtOnce
+        /// The person undid a split of these folders in this project `times` times (MS3.8, MissionTaste).
+        case taste(folders: String, times: Int)
 
         /// The card's line (M1), in plain words.
         var words: String {
@@ -32,6 +34,7 @@ enum MissionShaper {
             case .small(let files): "Small work (\(files) files): one agent"
             case .sequential: "Each step waits for the one before: one agent"
             case .oneAtOnce: "1 agent at once in your settings: one agent"
+            case let .taste(folders, times): "You undid the \(folders) split \(times == 2 ? "twice" : "\(times) times"): one agent"
             }
         }
     }
@@ -48,7 +51,9 @@ enum MissionShaper {
     /// More steps than this is a warning on the card.
     static let crowdedAfter = 5
 
-    static func shape(_ steps: [Step], files: [String], maxAgents: Int) -> Shape {
+    /// `held`: the splits the person undid in this project (MissionTaste.rules, this project's only); a plan whose
+    /// folders are one of them runs one agent at a time.
+    static func shape(_ steps: [Step], files: [String], maxAgents: Int, held: [MissionTaste.Rule] = []) -> Shape {
         guard steps.count > 1 else { return .one(.singleStep) }
         let scopes = steps.map { $0.scope.map(normalized) }
         // Overlap, in plan order: the first pair that touches the same folder.
@@ -69,6 +74,8 @@ enum MissionShaper {
         let waitedOn = Set(steps.compactMap(\.waitsFor))
         let width = steps.filter { !waitedOn.contains($0.key) }.count
         if width == 1 { return .one(.sequential) }
+        let set = MissionTaste.folders(steps.map(\.scope))
+        if let rule = held.first(where: { $0.folders == set }) { return .one(.taste(folders: rule.words, times: rule.times)) }
         if maxAgents <= 1 { return .one(.oneAtOnce) }
         return .split(atOnce: min(width, maxAgents), waves: waves(steps), crowded: steps.count > crowdedAfter)
     }

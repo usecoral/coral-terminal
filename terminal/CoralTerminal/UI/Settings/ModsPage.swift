@@ -62,9 +62,13 @@ struct ModsPage: View {
             loaded = true
         }
         .onAppear {
-            SettingsWindowController.shared.state.goBack = { guard detail != nil else { return false }; go(nil); return true }
+            SettingsWindowController.shared.state.setGoBack(for: .mods) {
+                guard detail != nil else { return false }
+                go(nil)
+                return true
+            }
         }
-        .onDisappear { SettingsWindowController.shared.state.goBack = nil }
+        .onDisappear { SettingsWindowController.shared.state.clearGoBack(for: .mods) }
         .animation(.easeInOut(duration: 0.2), value: PartHistory.shared.baselines.running)
     }
 

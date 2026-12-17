@@ -25,6 +25,7 @@ final class MissionShaperTests: XCTestCase {
         case .one(.small(let files)): "one small \(files)"
         case .one(.sequential): "one sequential"
         case .one(.oneAtOnce): "one oneAtOnce"
+        case .one(.taste(let folders, let times)): "one taste \(folders) \(times)"
         case let .split(atOnce, waves, crowded):
             "split \(atOnce) " + waves.map { "[" + $0.joined(separator: ",") + "]" }.joined() + (crowded ? " crowded" : "")
         }

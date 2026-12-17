@@ -419,6 +419,40 @@ final class MissionToolsTests: XCTestCase {
         }
     }
 
+    /// The MS3 audit: the person's Stop, a pause or Ask first is checked in the store's own writes, so a start that was
+    /// on its way when they happened opens nothing that runs.
+    func testNoStepStartsOnceTheMissionIsStoppedPausedOrWaitsForStart() throws {
+        let db = try store()
+        try db.writeProposedPlan(try effect(["op": "propose", "title": "B", "steps": steps(twoSteps)], .none),
+                                 project: "P", lead: lead, planHash: nil, missionID: "M", at: t0)
+        XCTAssertNil(try db.reserveStep(mission: "M", step: "M-api", maxAgents: 2, at: t0))
+        try db.writer.write { db in try db.execute(sql: "UPDATE mission SET state = 'stopped' WHERE id = 'M'") }
+        XCTAssertFalse(try db.writeStepStarted(mission: "M", step: "M-api", tab: "W", branch: nil, worktree: nil,
+                                               agent: "codex", model: nil, at: t0), "the opened agent is stopped")
+        let api = try XCTUnwrap(try db.missionToolState().steps.first { $0.id == "M-api" })
+        XCTAssertEqual(api.state, .queued)
+        XCTAssertNil(api.record.tabID)
+        XCTAssertEqual(try db.reserveStep(mission: "M", step: "M-web", maxAgents: 2, at: t0)?.words, "The mission is stopped: nothing starts")
+        try db.writer.write { db in try db.execute(sql: "UPDATE mission SET state = 'paused' WHERE id = 'M'") }
+        XCTAssertEqual(try db.reserveStep(mission: "M", step: "M-web", maxAgents: 2, at: t0)?.words, "The mission is paused: nothing starts")
+        try db.writer.write { db in try db.execute(sql: "UPDATE mission SET state = 'shaping', mode = 'askFirst' WHERE id = 'M'") }
+        XCTAssertEqual(try db.reserveStep(mission: "M", step: "M-web", maxAgents: 2, at: t0)?.words, MissionTools.waitForStart)
+    }
+
+    /// The MS3 audit: a new version replaces the steps only while none has started, checked in the write itself.
+    func testANewPlanIsRefusedOnceAStepStartedMeanwhile() throws {
+        let db = try store()
+        let plan = ["op": "propose", "title": "B", "steps": steps(twoSteps)]
+        try db.writeProposedPlan(try effect(plan, .none), project: "P", lead: lead, planHash: nil, missionID: "M", at: t0)
+        // Decided while nothing ran, written after a step started (the await in between).
+        let state = try db.missionToolState()
+        let replace = try MissionTools.decide(plan, role: .lead(state.missions[0]), steps: state.steps).get()
+        guard case .replace = replace else { return XCTFail("a lead's plan before any start is a new version") }
+        XCTAssertNil(try db.reserveStep(mission: "M", step: "M-api", maxAgents: 2, at: t0))
+        XCTAssertThrowsError(try db.writeProposedPlan(replace, project: "P", lead: lead, planHash: nil, missionID: "M", at: t0))
+        XCTAssertEqual(try db.missionToolState().steps.first { $0.id == "M-api" }?.state, .running, "the started step stays")
+    }
+
     func testAStepIsHeldForItsStartSoTwoStartsCantBothOpenIt() throws {
         let db = try store()
         try db.writeProposedPlan(try effect(["op": "propose", "title": "B", "steps": steps(twoSteps)], .none),

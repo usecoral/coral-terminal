@@ -166,16 +166,34 @@ extension TerminalDatabase {
     @discardableResult
     func moveMission(_ id: String, to next: MissionState, at time: Date = Date(), act: MissionAct? = nil,
                      eventID: String = UUID().uuidString) throws -> Mission {
-        try writer.write { db in
+        let moved = try writer.write { db in
             guard var record = try MissionRecord.fetchOne(db, key: id) else { throw MissionError.notFound(id) }
             let state = try Mission(record).state.moved(to: next)
             record.state = state.rawValue
             record.updated = time
             if state.isFinal { record.ended = time }
+            if case .land(_, .landed, let commit?) = act, !commit.isEmpty, record.landedCommit == nil {
+                record.landedCommit = commit
+            }
             try record.update(db)
             if let act { try Self.writeAct(db, act, mission: id, at: time, eventID: eventID) }
             return try Mission(record)
         }
+        #if CORAL_MEMORY
+        if moved.state == .landed {
+            let dbRef = self
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    AgentActs.shared.scheduleMissionWorkstreamRecord(id, outcome: .landed, database: dbRef)
+                }
+            } else {
+                Task { @MainActor in
+                    AgentActs.shared.scheduleMissionWorkstreamRecord(id, outcome: .landed, database: dbRef)
+                }
+            }
+        }
+        #endif
+        return moved
     }
 
     /// Moves a step to `next` under the same rule; its mission's `updated` moves too, so the sidebar's order follows.

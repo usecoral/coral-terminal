@@ -22,6 +22,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(s.askBeforeQuit, file: file, line: line)
         XCTAssertTrue(s.askBeforeClose, file: file, line: line)
         XCTAssertTrue(s.checkForUpdates, file: file, line: line)
+        XCTAssertTrue(s.whatsNewAfterUpdates, file: file, line: line)
         XCTAssertTrue(s.agentUpdates, file: file, line: line)
         XCTAssertFalse(s.agentsStartAgents, "off until the person turns it on", file: file, line: line)
         #if MISSIONS
@@ -70,6 +71,7 @@ final class SettingsModelTests: XCTestCase {
         s.askBeforeQuit = false
         s.askBeforeClose = false
         s.checkForUpdates = false
+        s.whatsNewAfterUpdates = false
         s.agentUpdates = false
         s.agentsStartAgents = true
         #if MISSIONS
@@ -237,10 +239,10 @@ final class SettingsModelTests: XCTestCase {
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
         #if MISSIONS
-        XCTAssertEqual(TerminalSettings.allKeys.count, 47)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 48)
         XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
         #else
-        XCTAssertEqual(TerminalSettings.allKeys.count, 43)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 44)
         #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)

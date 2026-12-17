@@ -22,6 +22,8 @@ final class CrashAsk {
     private var started = false
     private var watchers: [DispatchSourceFileSystemObject] = []
     private var lookTask: Task<Void, Never>?
+    /// A crash was asked about in this run: the rating card's stars don't follow an update now (Figma RV2).
+    private(set) var askedThisLaunch = false
 
     /// Coral Terminal as `CoralCrash` sees it. macOS writes user folders in its reports as `/Users/USER`, so a tagged
     /// dev build (named like the installed app) can't tell the installed app's helpers' reports from its own.
@@ -176,6 +178,8 @@ final class CrashAsk {
             let current = self.inbox
             guard let report = await Self.offMain({ current.take(now: Date()) }) else { return }
             self.log.notice("asking about a crash (\(report.process ?? "app", privacy: .public))")
+            self.askedThisLaunch = true
+            RatingStore.shared.update { $0.crashed(now: Date()) }
             let model = CrashAskModel(report: report, sender: self.makeSender())
             window.ui.askAboutCrash(model)
             #if DEBUG
@@ -190,6 +194,13 @@ final class CrashAsk {
             }
             #endif
         }
+    }
+
+    /// Whether a crash is waiting to be asked about (the rating card's stars wait too). Read off the main thread.
+    func hasCrashWaiting() async -> Bool {
+        guard started, isAsking else { return false }
+        let inbox = self.inbox
+        return await Self.offMain { inbox.hasNews }
     }
 
     private nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {

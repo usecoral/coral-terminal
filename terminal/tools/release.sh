@@ -55,6 +55,13 @@ fi
 notes() { node "$repo/site/scripts/release-notes.mjs" "$version" "$1" --product terminal 2>/dev/null; }
 notes --html > /dev/null || fail "write the Coral Terminal /log entry for $version first (product: \"terminal\" in site/lib/log.ts)"
 
+# The "Updated to" card after an update shows the /log entry's `highlights`, read from the app, never fetched.
+highlights="$terminal/CoralTerminal/Resources/Highlights.json"
+if ! node "$repo/site/scripts/release-notes.mjs" --highlights | cmp -s - "$highlights"; then
+    node "$repo/site/scripts/release-notes.mjs" --highlights > "$highlights"
+    fail "the in-app highlights changed: commit terminal/CoralTerminal/Resources/Highlights.json, then run this again"
+fi
+
 [[ -f "$terminal/Frameworks/GhosttyKit.xcframework/Info.plist" && -f "$terminal/Frameworks/GhosttyVt.xcframework/Info.plist" ]] \
     || fail "GhosttyKit is missing: run terminal/scripts/build-ghosttykit.sh first"
 for f in background.png background@2x.png; do
@@ -106,6 +113,11 @@ done
 step "Checking Missions is in the build only if Release turns it on"
 "$terminal/scripts/missions-check.sh" "$archive/Products/Applications/$app_name.app" \
     || fail "Missions doesn't match project.yml's Release flags (above)."
+
+# Memory (docs/44-memory-in-terminal.md MEM3.1) ships only once project.yml's Release has CORAL_MEMORY (MEM6).
+step "Checking Memory is in the build only if Release turns it on"
+"$terminal/scripts/memory-check.sh" "$archive/Products/Applications/$app_name.app" \
+    || fail "Memory doesn't match project.yml's Release flags (above)."
 
 # Xcode's signed-in account signs with the cloud-managed Developer ID certificate and uploads to Apple's notary
 # service in one step, as for Coral.

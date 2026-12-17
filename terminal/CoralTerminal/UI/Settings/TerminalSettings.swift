@@ -45,6 +45,7 @@ final class TerminalSettings {
         static let previewStartSize = "preview.startSize"
         static let agentsStartAgents = "agents.startAgents"
         static let checkForUpdates = "general.checkForUpdates"
+        static let whatsNewAfterUpdates = "general.whatsNewAfterUpdates"
         static let theme = "appearance.theme"
         static let colorTheme = "appearance.colorTheme"
         static let addedThemes = "appearance.addedThemes"
@@ -80,7 +81,7 @@ final class TerminalSettings {
     /// Every key, in the order the window shows them.
     nonisolated static let allKeys: [String] = [
         Key.onLaunch, Key.openAtLogin, Key.menuBarIcon, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
-        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.worktreeEnvFiles, Key.worktreeSetupsAllowed, Key.checkForUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
+        Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.worktreeEnvFiles, Key.worktreeSetupsAllowed, Key.checkForUpdates, Key.whatsNewAfterUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
         Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.cursorShape, Key.cursorBlink,
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
@@ -283,6 +284,11 @@ final class TerminalSettings {
     /// Sparkle's daily check (`Updater`).
     var checkForUpdates: Bool = true {
         didSet { if checkForUpdates != oldValue { save(checkForUpdates, Key.checkForUpdates) } }
+    }
+    /// After an update, the "Updated to" card shows what's new (Figma RV1). Off, the stars can still follow an update
+    /// on their own schedule (`RatingSchedule`).
+    var whatsNewAfterUpdates: Bool = true {
+        didSet { if whatsNewAfterUpdates != oldValue { save(whatsNewAfterUpdates, Key.whatsNewAfterUpdates) } }
     }
     var theme: ThemeChoice = .matchMac {
         didSet { if theme != oldValue { save(theme, Key.theme) } }
@@ -607,6 +613,7 @@ final class TerminalSettings {
         askBeforeQuit = true
         askBeforeClose = true
         checkForUpdates = true
+        whatsNewAfterUpdates = true
         agentUpdates = true
         agentsStartAgents = false
         previewReplay = true
@@ -677,6 +684,7 @@ final class TerminalSettings {
         if let v = read(Key.askBeforeQuit, Bool.self) { askBeforeQuit = v }
         if let v = read(Key.askBeforeClose, Bool.self) { askBeforeClose = v }
         if let v = read(Key.checkForUpdates, Bool.self) { checkForUpdates = v }
+        if let v = read(Key.whatsNewAfterUpdates, Bool.self) { whatsNewAfterUpdates = v }
         if let v = read(Key.agentUpdates, Bool.self) { agentUpdates = v }
         if let v = read(Key.previewReplay, Bool.self) { previewReplay = v }
         if let v = read(Key.previewOpensLinks, Bool.self) { previewOpensLinks = v }

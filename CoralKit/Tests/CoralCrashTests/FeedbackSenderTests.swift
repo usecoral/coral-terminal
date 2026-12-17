@@ -135,6 +135,87 @@ final class FeedbackSenderTests: XCTestCase {
         XCTAssertEqual(try pasted.checked().text, "one\ntwo[31m\tthree")
     }
 
+    // MARK: Ratings (the "Rate Coral Terminal" card)
+
+    private var rating: Feedback {
+        Feedback(id: note.id, app: .terminal, text: "", versions: note.versions, email: nil, rating: 5,
+                 tags: ["fast", "saves_time"], xHandle: "@devsam", quote: .handle)
+    }
+
+    func testPlainNoteLeavesTheRatingKeysOut() throws {
+        let body = try body(sender().feedbackRequest(note.checked(), token: "T"))
+        XCTAssertNil(body["rating"], "a server from before ratings still takes a plain note")
+        XCTAssertNil(body["tags"])
+        XCTAssertNil(body["x_handle"])
+        XCTAssertNil(body["quote"])
+    }
+
+    func testRatingShape() throws {
+        let body = try body(sender().feedbackRequest(rating.checked(), token: "T"))
+        XCTAssertEqual(Set(body.keys), ["id", "app", "text", "versions", "email", "rating", "tags", "x_handle", "quote"])
+        XCTAssertEqual(body["rating"] as? Int, 5)
+        XCTAssertEqual(body["tags"] as? [String], ["fast", "saves_time"])
+        XCTAssertEqual(body["x_handle"] as? String, "devsam", "the @ is dropped")
+        XCTAssertEqual(body["quote"] as? String, "handle")
+        XCTAssertEqual(body["text"] as? String, "", "stars alone need no words")
+    }
+
+    func testRatingWithNothingElseSendsNullsAndNone() throws {
+        let bare = Feedback(app: .terminal, text: "  ", versions: nil, email: nil, rating: 2)
+        let body = try body(sender().feedbackRequest(bare.checked(), token: "T"))
+        XCTAssertEqual(body["rating"] as? Int, 2)
+        XCTAssertTrue(body["tags"] is NSNull, "no picks is null, not an empty list")
+        XCTAssertTrue(body["x_handle"] is NSNull)
+        XCTAssertEqual(body["quote"] as? String, "none")
+    }
+
+    func testRatingPicksAreKeptOnceInOrder() throws {
+        var twice = rating
+        twice.tags = ["slow", "buggy", "slow", "other"]
+        XCTAssertEqual(try twice.checked().tags, ["slow", "buggy", "other"])
+    }
+
+    func testBadRatingsAreRefused() {
+        let cases: [(String, Feedback.Problem, (inout Feedback) -> Void)] = [
+            ("no stars", .invalidRating, { $0.rating = 0 }),
+            ("six stars", .invalidRating, { $0.rating = 6 }),
+            ("unknown pick", .invalidTags, { $0.tags = ["fast", "cheap"] }),
+            ("seven picks", .invalidTags, { $0.tags = ["fast", "easy", "looks", "saves_time", "agents", "other", "slow"] }),
+            ("handle too long", .invalidHandle, { $0.xHandle = "@abcdefghijklmnop" }),
+            ("handle with a dot", .invalidHandle, { $0.xHandle = "dev.sam" }),
+            ("two @", .invalidHandle, { $0.xHandle = "@@devsam" }),
+            ("quoted by handle without one", .invalidQuote, { $0.xHandle = "  "; $0.quote = .handle }),
+            ("picks on a plain note", .invalidQuote, { $0.rating = nil; $0.text = "Hi"; $0.quote = .none; $0.xHandle = nil }),
+            ("a quote on a plain note", .invalidQuote, { $0.rating = nil; $0.text = "Hi"; $0.tags = []; $0.xHandle = nil; $0.quote = .anonymous }),
+            ("words still needed without stars", .emptyText, { $0.rating = nil; $0.tags = []; $0.xHandle = nil; $0.quote = .none }),
+        ]
+        for (name, problem, change) in cases {
+            var bad = rating
+            change(&bad)
+            XCTAssertThrowsError(try bad.checked(), name) { XCTAssertEqual($0 as? Feedback.Problem, problem, name) }
+        }
+    }
+
+    func testHandlesAreASCIIOnly() {
+        XCTAssertTrue(Feedback.isHandle("@dev_sam9"))
+        XCTAssertTrue(Feedback.isHandle("devsam"))
+        XCTAssertFalse(Feedback.isHandle("@"))
+        XCTAssertFalse(Feedback.isHandle("de\u{301}vsam"), "a combining mark is not a letter of a handle")
+        XCTAssertFalse(Feedback.isHandle("dévsam"))
+        XCTAssertFalse(Feedback.isHandle("ｄｅｖ"), "full-width letters are not ASCII")
+        XCTAssertFalse(Feedback.isHandle("dev٣"), "digits of other scripts are not ASCII")
+        var marked = rating
+        marked.xHandle = "@sa\u{301}m"
+        XCTAssertThrowsError(try marked.checked()) { XCTAssertEqual($0 as? Feedback.Problem, .invalidHandle) }
+    }
+
+    func testAnonymousQuoteNeedsNoHandle() throws {
+        var anonymous = rating
+        anonymous.xHandle = nil
+        anonymous.quote = .anonymous
+        XCTAssertEqual(try anonymous.checked().quote, .anonymous)
+    }
+
     private static func session(_ token: String) -> String {
         #"{"access_token":"\#(token)","refresh_token":"R","expires_in":3600}"#
     }

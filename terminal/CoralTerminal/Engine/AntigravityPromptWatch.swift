@@ -21,11 +21,11 @@ final class AntigravityPromptWatch {
 
     static let shared = AntigravityPromptWatch()
 
-    /// Conversation id → who to tell, with the tab.
-    private var listeners: [String: (tab: String, tell: (String, Change) -> Void)] = [:]
+    /// Conversation id -> who to tell, with the tab and working folder.
+    private var listeners: [String: (tab: String, folder: String?, tell: (String, Change) -> Void)] = [:]
     private let tail: AntigravityLog.Tail
     private var task: Task<Void, Never>?
-    /// Conversation → the step whose prompt is up.
+    /// Conversation -> the step whose prompt is up.
     private(set) var asking: [String: Int] = [:]
 
     init(logs: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -34,17 +34,30 @@ final class AntigravityPromptWatch {
     }
 
     /// `tab` runs agy's conversation `id`; `tell` gets its changes. Starts following the logs.
-    func register(conversation id: String, tab: String, tell: @escaping (String, Change) -> Void) {
+    func register(conversation id: String, tab: String, folder: String? = nil, tell: @escaping (String, Change) -> Void) {
         guard AgentSessionEvent.isValidID(id) else { return }
         listeners = listeners.filter { $0.value.tab != tab }
-        listeners[id] = (tab, tell)
+        listeners[id] = (tab, folder, tell)
         start()
+    }
+
+    /// The registered conversation id for `tab`, if any.
+    func conversation(forTab tab: String) -> String? {
+        listeners.first { $0.value.tab == tab }?.key
+    }
+
+    /// Atomically removes and returns the registered `(id, folder)` for `tab`, stopping log polling when none remain.
+    func takeSession(forTab tab: String) -> (id: String, folder: String?)? {
+        guard let match = listeners.first(where: { $0.value.tab == tab }) else { return nil }
+        listeners = listeners.filter { $0.value.tab != tab }
+        asking[match.key] = nil
+        if listeners.isEmpty { stop() }
+        return (match.key, match.value.folder)
     }
 
     /// The tab closed or runs something else now.
     func forget(tab: String) {
-        listeners = listeners.filter { $0.value.tab != tab }
-        if listeners.isEmpty { stop() }
+        _ = takeSession(forTab: tab)
     }
 
     private func start() {

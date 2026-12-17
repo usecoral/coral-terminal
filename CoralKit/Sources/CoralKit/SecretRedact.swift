@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Masks credentials, API keys, tokens, and secret assignments in text before it is stored or sent to a model.
@@ -7,6 +8,7 @@ public enum SecretRedact {
 
     private enum Check: Sendable {
         case always
+        case credentialValue
         case secretWord
         case basicAuth
         case highEntropy
@@ -18,11 +20,13 @@ public enum SecretRedact {
         let check: Check
     }
 
-    private static let secretNames = #"(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?token|[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Za-z0-9_]*)"#
+    private static let explicitCredentialKeys = #"(?:password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?token)"#
+    private static let broadSecretNames = #"(?:secret|token|pwd|[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Za-z0-9_]*)"#
+    private static let valueToken = #"(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'&;,}\]]+)"#
 
     private static let shapes: [Shape] = [
-        // PEM private keys.
-        (#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"#, false, Check.always),
+        // PEM and PGP private keys.
+        (#"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)"#, false, Check.always),
         // GitHub, GitLab, Slack, Stripe, Supabase, AWS access keys, Google, xAI, npm, Hugging Face, JWTs.
         (#"(?<![A-Za-z0-9])(?:gh[pousr]_[0-9A-Za-z_]{8,}|github_pat_[0-9A-Za-z_]{8,})"#, false, .always),
         (#"(?<![A-Za-z0-9])(?:glpat-[0-9A-Za-z_-]{16,}|gl(?:dt|rt|ptt|ft|cbt|imt|agent|oas|soat)-[0-9A-Za-z_-]{16,})"#, false, .always),
@@ -40,14 +44,16 @@ public enum SecretRedact {
         // URL user:password@host (preserves scheme://user: and @host).
         (#"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:)[^@\s/]+(?=@)"#, true, .always),
         // Authorization headers.
-        (#"(?i)((?<![A-Za-z0-9])bearer\s+)[A-Za-z0-9._~+/=-]{6,}"#, true, .secretWord),
+        (#"(?i)((?<![A-Za-z0-9])bearer\s+)[A-Za-z0-9._~+/=-]{6,}"#, true, .always),
         (#"(?i)((?<![A-Za-z0-9])basic\s+)[A-Za-z0-9+/]{8,}={0,2}"#, true, .basicAuth),
-        // CLI flags: --token xyz, --api-key=xyz, -password xyz.
-        ("(?i)((?<![A-Za-z0-9])--?(?:password|passwd|pwd|token|api-key|api_key|secret)(?:=|\\s+))[^\\s\"'&;,]+", true, .always),
-        // Environment / .env assignments: FOO_KEY="bar" or API_TOKEN=bar -> FOO_KEY=…
-        (#"(?i)(\b[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)[A-Za-z0-9_]*\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'&;,]+)"#, true, .always),
-        // YAML / JSON / header key: value when value looks like a credential.
-        ("(?i)((?<![A-Za-z0-9])" + secretNames + #"\s*:\s*)["']?[^\s"'&;,]+"#, true, .secretWord),
+        // CLI flags: --token xyz, --token "xyz", --api-key=xyz, -password xyz.
+        ("(?i)((?<![A-Za-z0-9])--?(?:password|passwd|pwd|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?token|secret)(?:=|\\s+))" + valueToken, true, .always),
+        // Environment / .env assignments: FOO_KEY="bar" or API_TOKEN=bar -> FOO_KEY=… (excludes shell PWD/OLDPWD).
+        (#"(?i)(\b[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Za-z0-9_]*\s*=\s*)"# + valueToken, true, .always),
+        // Explicit JSON / YAML / header credential keys ("password": "...", api_key: "...").
+        ("(?i)((?<![A-Za-z0-9])" + explicitCredentialKeys + #"["']?\s*:\s*)"# + valueToken, true, .credentialValue),
+        // Broader YAML / JSON / header secret names when the value looks like a credential.
+        ("(?i)((?<![A-Za-z0-9])" + broadSecretNames + #"["']?\s*:\s*)"# + valueToken, true, .secretWord),
         // High-entropy random runs (e.g., 40-char AWS secret keys), skipping plain hex <= 64 chars (git SHAs) and word slugs.
         (#"[0-9A-Za-z+/_-]{32,}={0,2}"#, false, .highEntropy),
     ].map { Shape(regex: try! NSRegularExpression(pattern: $0.0), keepsPrefix: $0.1, check: $0.2) }
@@ -68,7 +74,13 @@ public enum SecretRedact {
                     range = NSRange(location: range.location + kept, length: range.length - kept)
                 }
                 guard range.length > 0 else { continue }
-                let raw = ns.substring(with: range)
+                var raw = ns.substring(with: range)
+                // If an unmatched opening quote was captured without a closing quote, leave the quote in place.
+                if (raw.hasPrefix("\"") && !raw.hasSuffix("\"")) || (raw.hasPrefix("'") && !raw.hasSuffix("'")) {
+                    range = NSRange(location: range.location + 1, length: range.length - 1)
+                    guard range.length > 0 else { continue }
+                    raw = String(raw.dropFirst())
+                }
                 let unquoted = stripMatchingQuotes(raw)
                 guard !unquoted.isEmpty, unquoted != mask, passes(shape.check, unquoted) else { continue }
                 result.replaceCharacters(in: range, with: mask)
@@ -87,31 +99,35 @@ public enum SecretRedact {
         if s.count >= 2, (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("'") && s.hasSuffix("'")) {
             return String(s.dropFirst().dropLast())
         }
-        if s.hasPrefix("\"") || s.hasPrefix("'") {
-            return String(s.dropFirst())
-        }
         return s
     }
+
+    private static let nonSecretLiterals: Set<String> = [
+        "true", "false", "null", "none", "nil", "empty", "required", "optional", "string", "redacted",
+    ]
 
     private static func passes(_ check: Check, _ value: String) -> Bool {
         switch check {
         case .always:
             return true
+        case .credentialValue:
+            let lower = value.lowercased()
+            guard value.count >= 6, !nonSecretLiterals.contains(lower), !value.hasPrefix("/") else { return false }
+            return true
         case .secretWord:
             return looksSecretWord(value)
         case .basicAuth:
-            if let decoded = Data(base64Encoded: value).map({ String(decoding: $0, as: UTF8.self) }),
-               decoded.contains(":"), !decoded.contains("\u{FFFD}") {
-                return true
+            guard let decoded = Data(base64Encoded: value).map({ String(decoding: $0, as: UTF8.self) }) else {
+                return false
             }
-            return looksSecretWord(value)
+            return decoded.contains(":") && !decoded.contains("\u{FFFD}")
         case .highEntropy:
             return looksHighEntropyKey(value)
         }
     }
 
     static func looksSecretWord(_ value: String) -> Bool {
-        guard value.count >= 6 else { return false }
+        guard value.count >= 8 else { return false }
         if value.contains(where: \.isNumber) { return true }
         let plain = value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.+/=~".contains($0)) }
         return plain && value.count >= 16 && value.contains(where: \.isUppercase) && value.contains(where: \.isLowercase)
@@ -149,9 +165,32 @@ public enum SecretRedact {
 
 /// Resolves a working folder to its canonical git repository root so linked worktrees share one project.
 public enum ProjectRoot {
+    /// Live filesystem resolution: refuses symlinked `.git` files, newlines, and unverified worktree `gitdir:` pointers.
+    public static func resolve(for cwd: String) -> String {
+        var dir = cwd
+        while true {
+            let git = (dir as NSString).appendingPathComponent(".git")
+            var st = stat()
+            if lstat(git, &st) == 0 {
+                let kind = st.st_mode & S_IFMT
+                if kind == S_IFDIR { return dir }
+                if kind == S_IFREG,
+                   let text = readSmallRegularFile(at: git)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   let main = verifiedWorktreeMainRoot(gitFileContent: text, worktreeDir: dir, worktreeGitFile: git) {
+                    return main
+                }
+                return dir
+            }
+            let parent = (dir as NSString).deletingLastPathComponent
+            if parent == dir || parent.isEmpty { return cwd }
+            dir = parent
+        }
+    }
+
+    /// Testable overload accepting custom filesystem closures.
     public static func resolve(
         for cwd: String,
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        fileExists: (String) -> Bool,
         readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }
     ) -> String {
         var dir = cwd
@@ -160,10 +199,13 @@ public enum ProjectRoot {
             if fileExists(git) {
                 let marker = "/.git/worktrees/"
                 if let text = readFile(git)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   text.hasPrefix("gitdir:"),
-                   let range = text.range(of: marker) {
-                    let main = text[text.index(text.startIndex, offsetBy: "gitdir:".count)..<range.lowerBound]
-                    return main.trimmingCharacters(in: .whitespaces)
+                   text.hasPrefix("gitdir:") {
+                    let rawTarget = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+                    if !rawTarget.contains(where: { $0.isNewline || $0 == "\0" }),
+                       let range = rawTarget.range(of: marker) {
+                        let main = String(rawTarget[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                        if main.hasPrefix("/") { return main }
+                    }
                 }
                 return dir
             }
@@ -171,5 +213,61 @@ public enum ProjectRoot {
             if parent == dir || parent.isEmpty { return cwd }
             dir = parent
         }
+    }
+
+    private static func verifiedWorktreeMainRoot(
+        gitFileContent text: String,
+        worktreeDir: String,
+        worktreeGitFile: String
+    ) -> String? {
+        guard text.hasPrefix("gitdir:") else { return nil }
+        let raw = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+        guard !raw.isEmpty, !raw.contains(where: { $0.isNewline || $0 == "\0" }) else { return nil }
+        let gitDir = raw.hasPrefix("/")
+            ? (raw as NSString).standardizingPath
+            : ((worktreeDir as NSString).appendingPathComponent(raw) as NSString).standardizingPath
+        let marker = "/.git/worktrees/"
+        guard let range = gitDir.range(of: marker) else { return nil }
+        let main = String(gitDir[..<range.lowerBound])
+        guard main.hasPrefix("/"), !main.contains(where: { $0.isNewline || $0 == "\0" }) else { return nil }
+        // Verify `<worktreeGitDir>/gitdir` points back to this worktree's `.git` file.
+        let backPointerFile = (gitDir as NSString).appendingPathComponent("gitdir")
+        guard let backRaw = readSmallRegularFile(at: backPointerFile)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !backRaw.isEmpty, !backRaw.contains(where: { $0.isNewline || $0 == "\0" }) else {
+            return nil
+        }
+        let resolvedBack = backRaw.hasPrefix("/")
+            ? (backRaw as NSString).standardizingPath
+            : ((gitDir as NSString).appendingPathComponent(backRaw) as NSString).standardizingPath
+        let expectedGit = canonicalPath(worktreeGitFile)
+        let expectedDir = canonicalPath(worktreeDir)
+        let actualBack = canonicalPath(resolvedBack)
+        guard actualBack == expectedGit || actualBack == expectedDir else { return nil }
+        return main
+    }
+
+    private static func readSmallRegularFile(at path: String, maxBytes: Int = 4096) -> String? {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              st.st_size >= 0,
+              st.st_size <= off_t(maxBytes) else { return nil }
+        let count = Int(st.st_size)
+        guard count > 0 else { return "" }
+        var buf = [UInt8](repeating: 0, count: count)
+        let n = buf.withUnsafeMutableBytes { read(fd, $0.baseAddress, count) }
+        guard n >= 0 else { return nil }
+        return String(decoding: buf.prefix(n), as: UTF8.self)
+    }
+
+    private static func canonicalPath(_ path: String) -> String {
+        if let c = Darwin.realpath(path, nil) {
+            defer { free(c) }
+            return String(cString: c)
+        }
+        return (path as NSString).standardizingPath
     }
 }

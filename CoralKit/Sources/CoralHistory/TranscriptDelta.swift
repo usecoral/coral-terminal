@@ -1,4 +1,5 @@
 import CoralKit
+import Darwin
 import Foundation
 
 /// Reads the part of a transcript that was appended since the last brief update.
@@ -17,13 +18,29 @@ public enum TranscriptDelta {
         return Transcript.lines(Data(data))
     }
 
+    private static func openRegularFile(at path: String) -> FileHandle? {
+        guard !path.isEmpty, !path.utf8.contains(0) else { return nil }
+        let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var st = stat()
+        guard fstat(fd, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              st.st_uid == getuid() || st.st_uid == 0 else {
+            close(fd)
+            return nil
+        }
+        let fl = fcntl(fd, F_GETFL)
+        if fl >= 0 { _ = fcntl(fd, F_SETFL, fl & ~O_NONBLOCK) }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     /// Bytes from `offset` up to and including the last "\n". Returns the parsed lines and the offset right
     /// after that newline. A partial last line is left for next time (offset doesn't pass it).
     /// If the file is shorter than `offset` (rewritten), reads from 0. If more than `maxBytes` are new,
     /// reads only the last `maxBytes` before the last newline and drops the first (partial) line.
     /// Nil when the file can't be opened.
     public static func read(path: String, from offset: UInt64) -> (lines: [JSONValue], end: UInt64)? {
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        guard let handle = openRegularFile(at: path) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd() else { return nil }
         let from = offset > size ? 0 : offset

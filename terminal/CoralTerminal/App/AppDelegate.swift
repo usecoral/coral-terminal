@@ -72,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             Updater.shared.start()
         }
         openWindow(nil)
+        // After an update: What's new, then maybe the stars (Figma RV1, RV2), once the window settled.
+        if !plainWindows { RatingFlow.start() }
         // From here a window opens because the person asked (`QuietRun.opensBehind`).
         QuietRun.launching = false
         // Real asks and agent states (T3.1, T3.4), on the socket host only.
@@ -253,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if !plainWindows { RatingFlow.quitting() }
         if QuitPlan.endsSessions {
             let surfaces = windows.compactMap { $0.contentView as? SurfaceView }
             PTYHostClient.closeAllNow(surfaces.filter { !$0.attachExited }.map(\.session), timeout: 1)
@@ -388,6 +391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             action("What's New", .appWhatsNew),
             .separator(),
             action("Send Feedback…", .appFeedback),
+            action("Rate Coral Terminal…", .appRate),
             {
                 let follow = item("Follow Coral on X", #selector(AppDelegate.openX(_:)))
                 follow.image = XLogo.menuImage

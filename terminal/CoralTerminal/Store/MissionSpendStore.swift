@@ -102,6 +102,20 @@ extension TerminalDatabase {
 
     /// Finish with another vendor: a budget-paused mission runs again so Edit's Apply can move its steps (the caller
     /// applies the edit right after). Journaled as a resume.
+    /// Finish with didn't apply: the mission resumed for it is paused at its limit again, journaled.
+    func repauseForBudget(_ id: String, at time: Date) throws {
+        try writer.write { db in
+            guard var record = try MissionRecord.fetchOne(db, key: id) else { throw MissionError.notFound(id) }
+            let mission = try Mission(record)
+            guard mission.state == .running, let limit = record.spendLimit else { return }
+            record.state = try mission.state.moved(to: .paused).rawValue
+            record.updated = time
+            try record.update(db)
+            _ = try Self.writeAct(db, .pause(reason: .budget, percent: limit), mission: id, at: time,
+                                  eventID: "pause:\(id):\(time.timeIntervalSince1970)")
+        }
+    }
+
     func resumeFromBudget(_ id: String, at time: Date) throws {
         try writer.write { db in
             guard var record = try MissionRecord.fetchOne(db, key: id) else { throw MissionError.notFound(id) }

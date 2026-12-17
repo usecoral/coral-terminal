@@ -7,6 +7,12 @@ import SwiftUI
 /// wait over; a held key's repeats never answer. The layout card (Z3) uses it for Use it.
 @MainActor @Observable
 final class CardArm {
+    enum Source: Sendable {
+        case key
+        case click
+        case accessibility
+    }
+
     var shown = false {
         didSet { if shown != oldValue { rearm() } }
     }
@@ -17,11 +23,21 @@ final class CardArm {
     /// The yes looks pressable (from `armedAt` + `delay`), for the button's look only.
     private(set) var armedShown = false
     @ObservationIgnored var delay: TimeInterval = 0.8
+    @ObservationIgnored var lastMouseDown: Date?
     @ObservationIgnored private var arming: Task<Void, Never>?
 
     var canPress: Bool {
+        canPress(by: .key)
+    }
+
+    func canPress(by source: Source) -> Bool {
         guard let armedAt else { return false }
-        return Date().timeIntervalSince(armedAt) >= delay
+        let readyAt = armedAt.addingTimeInterval(delay)
+        guard Date() >= readyAt else { return false }
+        if source == .click {
+            return (lastMouseDown ?? .distantPast) >= readyAt
+        }
+        return true
     }
 
     func rearm() {
@@ -39,8 +55,11 @@ final class CardArm {
 
     /// Tests: as if it had been up long enough.
     func armNow() {
+        shown = true
+        inKeyWindow = true
         arming?.cancel()
         armedAt = Date().addingTimeInterval(-delay - 1)
+        lastMouseDown = Date()
         armedShown = true
     }
 }

@@ -67,7 +67,16 @@ struct SearchPanel: View {
         .onAppear { fieldFocused = true }
         .onChange(of: ui.searchFocusRequest) { fieldFocused = true }
         // Typing starts the highlight over at the first result.
-        .onChange(of: ui.searchQuery) { ui.searchSelection = ui.searchQuery.isEmpty && ui.searchStep?.pick == .theme ? CommandList.themeStart() : 0 }
+        .onChange(of: ui.searchQuery) { _, next in
+            ui.searchSelection = next.isEmpty && ui.searchStep?.pick == .theme ? CommandList.themeStart() : 0
+            #if CORAL_MEMORY
+            if ui.searchStep == nil {
+                ui.memorySearch.scheduleSearch(for: next)
+            } else {
+                ui.memorySearch.clear()
+            }
+            #endif
+        }
         .onChange(of: list.order.count) { _, count in
             // Results that shrink take the highlight to the last one still there.
             if ui.searchSelection > max(count - 1, 0) { ui.searchSelection = max(count - 1, 0) }
@@ -95,9 +104,19 @@ struct SearchPanel: View {
         } else if list.commandsLead {
             commandRows(list, start: 0, first: true, query: query)
             resultRows(list.results, start: list.commandCount, first: list.commandCount == 0, query: query)
+            #if CORAL_MEMORY
+            memoryRows(list, start: list.commandCount + list.results.order.count,
+                       first: list.commandCount == 0 && list.results.isEmpty, query: query)
+            #endif
         } else {
             resultRows(list.results, start: 0, first: true, query: query)
+            #if CORAL_MEMORY
+            memoryRows(list, start: list.results.order.count, first: list.results.isEmpty, query: query)
+            commandRows(list, start: list.results.order.count + list.memoryRowCount,
+                        first: list.results.isEmpty && list.memoryRowCount == 0, query: query)
+            #else
             commandRows(list, start: list.results.order.count, first: list.results.isEmpty, query: query)
+            #endif
         }
         if list.isEmpty, !query.isEmpty {
             Text("No matches for “\(query)”")
@@ -198,6 +217,35 @@ struct SearchPanel: View {
         }
     }
 
+    #if CORAL_MEMORY
+    @ViewBuilder
+    private func memoryRows(_ list: PanelList, start: Int, first: Bool, query: String) -> some View {
+        let notesEnd = start + list.memoryNotes.count
+        if !list.memoryNotes.isEmpty {
+            ResultSection(title: "In Memory", first: first) {
+                ForEach(Array(list.memoryNotes.enumerated()), id: \.element.id) { i, hit in
+                    row(start + i, .memoryNote(hit.id)) {
+                        Self.openMemoryNote(hit, ui: ui)
+                    } content: {
+                        MemoryNoteResultRow(hit: hit, query: query)
+                    }
+                }
+            }
+        }
+        if !list.memorySessions.isEmpty {
+            ResultSection(title: "Past sessions", first: first && notesEnd == start) {
+                ForEach(Array(list.memorySessions.enumerated()), id: \.element.id) { i, hit in
+                    row(notesEnd + i, .memorySession(hit.id)) {
+                        Self.openMemorySession(hit, ui: ui, query: query)
+                    } content: {
+                        MemorySessionResultRow(hit: hit, query: query)
+                    }
+                }
+            }
+        }
+    }
+    #endif
+
     private func row(_ index: Int, _ result: SearchResult,
                      @ViewBuilder content: @escaping () -> some View) -> some View {
         row(index, .result(result)) {
@@ -262,6 +310,12 @@ extension SearchPanel {
         list.results = model.search(ui.searchQuery)
         // Left out of the list, not only the view: ↑ ↓ and ↵ walk `order`, and "No matches" reads `isEmpty`.
         if !Unfinished.shows(.sessionSearch) { list.results.sessions = [] }
+        #if CORAL_MEMORY
+        if !query.isEmpty, ui.memorySearch.matchedQuery == query {
+            list.memoryNotes = ui.memorySearch.notes
+            list.memorySessions = ui.memorySearch.sessions
+        }
+        #endif
         guard ui.searchCommands else { return list }
         let tabShown = !ui.homeShown && !ui.connectionsShown
         let hasImages = ui.canShowImages(model.selectedTabID)
@@ -331,6 +385,14 @@ extension SearchPanel {
         let list = list(model: actions.workspace, ui: ui)
         switch selected(in: list, ui: ui) {
         case .result(let result): open(result, actions: actions, ui: ui, menus: menus)
+        #if CORAL_MEMORY
+        case .memoryNote(let id):
+            guard let hit = list.memoryNotes.first(where: { $0.id == id }) else { return }
+            openMemoryNote(hit, ui: ui)
+        case .memorySession(let id):
+            guard let hit = list.memorySessions.first(where: { $0.id == id }) else { return }
+            openMemorySession(hit, ui: ui, query: ui.searchQuery)
+        #endif
         case .command(let name):
             guard let item = list.commands.first(where: { $0.name == name }) else { return }
             run(item, actions: actions, ui: ui)
@@ -339,6 +401,28 @@ extension SearchPanel {
         case nil: return
         }
     }
+
+    #if CORAL_MEMORY
+    static func openMemoryNote(_ hit: MemoryQuickSearch.NoteHit, ui: WorkspaceUI) {
+        ui.closeSearch(refocus: false)
+        MemoryPageModel.shared.prepareQuickSearchFile(hit.path)
+        SettingsWindowController.shared.show(page: .memory)
+        Task { @MainActor in
+            await MemoryPageModel.shared.openFileFromQuickSearch(hit.path)
+        }
+    }
+
+    static func openMemorySession(_ hit: MemoryQuickSearch.PastSessionHit, ui: WorkspaceUI, query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveQuery = trimmed.isEmpty ? hit.summary : trimmed
+        ui.closeSearch(refocus: false)
+        MemoryPageModel.shared.prepareQuickSearchQuery(effectiveQuery)
+        SettingsWindowController.shared.show(page: .memory)
+        Task { @MainActor in
+            await MemoryPageModel.shared.openQueryFromQuickSearch(effectiveQuery)
+        }
+    }
+    #endif
 
     /// ⌘↵ on a session: "Resume in a new tab" comes with real sessions.
     static func resumeSelected(model: any WorkspaceReading, ui: WorkspaceUI, menus: TabMenus) {
@@ -632,6 +716,10 @@ private struct ResultsList<Content: View>: View {
 /// One row of the box, in the order ↑ ↓ and ↵ go through.
 enum PanelRow: Hashable {
     case result(SearchResult)
+    #if CORAL_MEMORY
+    case memoryNote(String)
+    case memorySession(String)
+    #endif
     case command(CoralAction.Name)
     /// A provider's row, by `ProvidedRow.key`.
     case provided(String)
@@ -642,6 +730,11 @@ enum PanelRow: Hashable {
 /// What the box lists.
 struct PanelList: Equatable {
     var results = SearchResults()
+    #if CORAL_MEMORY
+    var memoryNotes: [MemoryQuickSearch.NoteHit] = []
+    var memorySessions: [MemoryQuickSearch.PastSessionHit] = []
+    var memoryRowCount: Int { memoryNotes.count + memorySessions.count }
+    #endif
     var commands: [CommandItem] = []
     /// A provider's rows the query names, after the actions (docs/39 section 10.2).
     var provided: [ProvidedRow] = []
@@ -655,12 +748,71 @@ struct PanelList: Equatable {
     var order: [PanelRow] {
         if step != nil { return choices.map { .choice($0.id) } }
         let commands = commands.map { PanelRow.command($0.name) } + provided.map { PanelRow.provided($0.key) }
+        #if CORAL_MEMORY
+        let memRows = memoryNotes.map { PanelRow.memoryNote($0.id) } + memorySessions.map { PanelRow.memorySession($0.id) }
+        let results = results.order.map(PanelRow.result) + memRows
+        #else
         let results = results.order.map(PanelRow.result)
+        #endif
         return commandsLead ? commands + results : results + commands
     }
 
     var isEmpty: Bool { order.isEmpty }
 }
+
+#if CORAL_MEMORY
+private struct MemoryNoteResultRow: View {
+    let hit: MemoryQuickSearch.NoteHit
+    let query: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Icon(.brain, size: 15)
+                .foregroundStyle(Theme.coral)
+                .frame(width: 20, height: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(SearchPanel.highlight(hit.cleanLine, query: query))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(hit.projectLabel)
+                    .font(TypeScale.small)
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MemorySessionResultRow: View {
+    let hit: MemoryQuickSearch.PastSessionHit
+    let query: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Icon(.terminal, size: 15)
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 20, height: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(SearchPanel.highlight(hit.summary, query: query))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(hit.projectLabel) \u{00B7} \(hit.agent) \u{00B7} \(hit.when)")
+                    .font(TypeScale.small)
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif
 
 /// The action a second step picks for, in the field before the text (Figma A3).
 private struct StepChip: View {

@@ -685,15 +685,20 @@ struct WorkspaceView: View {
         #endif
     }
 
-    /// The first run (`OnboardingFlow`) while it shows, and the trust layer over it: an ask or a consent card that
-    /// comes up during the first run is never hidden under it.
+    /// The first run (`OnboardingFlow`) while it shows, the rating card, and the trust layer over them: an ask or a
+    /// consent card that comes up during the first run is never hidden under it. The 🥰 rain falls over all of it.
     private var topLayers: some View {
         ZStack {
             if let flow = ui.onboarding {
                 OnboardingLayer(flow: flow)
                     .transition(.opacity)
             }
+            // The "Rate Coral Terminal" card (Figma RV1 to RV4): top right under the bar, under the trust layer, so no
+            // ask is ever covered.
+            RatingLayer(ui: ui)
             trustLayer
+            // 🥰 over everything while it falls (RV3a); it never takes a click.
+            RatingRainLayer(ui: ui)
         }
         .environment(\.look, nil)
     }

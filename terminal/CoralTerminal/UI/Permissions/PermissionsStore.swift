@@ -192,6 +192,8 @@ final class PermissionsStore {
             base = agentGuard.claudeSettingsText
         } else if let hooks, path == hooks.hooks.claudeSettingsURL.path {
             base = hooks.hooks.claudeSettingsText()
+        } else if let hooks, path == hooks.hooks.claudeIslandSettingsURL.path {
+            base = hooks.hooks.claudeSettingsText(includeCoralHook: false)
         } else {
             base = nil
         }

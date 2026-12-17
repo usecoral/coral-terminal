@@ -54,7 +54,7 @@ final class TrustLayerTests: XCTestCase {
         "Theme.paneShadow": ["MissionPlanPane.swift"],
         "Theme.secureBadgeNS": [],
         "TrustWindowLayer": ["WorkspaceView.swift"],
-        "TrustPageSheet": ["PermissionsPage.swift", "TerminalSettingsPage.swift"],
+        "TrustPageSheet": ["PermissionsPage.swift", "TerminalSettingsPage.swift", "MemoryPage.swift"],
         // TG2, TG4: More themes and a theme link's Add sheet, over Settings › Appearance.
         "trustSheet": ["Composer.swift", "SavedPromptsPage.swift", "AppearancePage.swift", "ThemeCards.swift"],
         "TrustSheets": ["MissionPlanPane.swift", "ModFiles.swift", "PrivacyActions.swift", "SettingsEffects.swift", "TerminalSettingsSheets.swift",
@@ -79,6 +79,8 @@ final class TrustLayerTests: XCTestCase {
         "LoginItemsOffCard": ["MainPane.swift"],
         // P2.5: the consent card for a mod's powers, drawn only by the trust layer's window layer.
         "ModConsentCard": [],
+        // MEM4.1: the consent card for Coral Memory, drawn only over Settings › Memory via TrustPageSheet.
+        "MemoryConsentCard": ["MemoryPage.swift"],
         // AS4 (docs/41 §2.5): the card an agent's first start in a project waits on, drawn only by the trust layer.
         "AgentStartCard": [],
         // docs/39 section 3.3: the card a view's action waits on, drawn only by the trust layer; asked for only by the

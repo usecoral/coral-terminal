@@ -17,6 +17,8 @@ enum MissionChange {
         case person
         /// The person's Undo changes: the version before, back.
         case undo
+        /// The person's Undo split (MS3.8): one step with the whole plan.
+        case undoSplit = "undo_split"
     }
 
     /// One step of a version, by the lead's key: only what the plan says, never its state or its agent's work.
@@ -168,6 +170,7 @@ enum MissionChange {
     /// "Applied · 3 changes", "Undone · 2 changes".
     static func applied(_ by: By, count: Int) -> String {
         let changes = count == 1 ? "1 change" : "\(count) changes"
+        if by == .undoSplit { return "Split undone" }
         return (by == .undo ? "Undone" : "Applied") + " · " + changes
     }
 
@@ -216,6 +219,7 @@ enum MissionChange {
                                                        with: "The lead changed this step, at the person's ask")
         case .undo: return person.replacingOccurrences(of: "The person changed this step in Coral",
                                                        with: "The person undid the last change to this step in Coral")
+        case .undoSplit: return MissionUndoSplit.restartNote(others: 1)
         }
     }
 }

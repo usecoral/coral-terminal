@@ -40,6 +40,10 @@ final class WorkspaceUI {
     /// The search box (⌘K, ⇧⌘F): open, what's typed, the highlighted result.
     private(set) var searchShown = false
     var searchQuery = ""
+    #if CORAL_MEMORY
+    /// Live debounced search over `Memory/` notes and `SessionIndex` past sessions (`MEM5.2`).
+    let memorySearch = MemoryQuickSearch()
+    #endif
     var searchSelection = 0 {
         didSet { if searchStep?.pick == .theme, searchSelection != themeStepStart { themeStepMoved = true } }
     }
@@ -141,6 +145,9 @@ final class WorkspaceUI {
         searchSelection = 0
         searchCommands = commands
         searchStep = nil
+        #if CORAL_MEMORY
+        memorySearch.clear()
+        #endif
         if !searchShown { withAnimation(Motion.standard) { searchShown = true } }
         // Next turn: the field only now comes in and must be there to take it.
         DispatchQueue.main.async { self.searchFocusRequest += 1 }
@@ -150,6 +157,9 @@ final class WorkspaceUI {
     /// takes the keyboard back. `refocus` false leaves the keyboard where it goes next (a rename's field).
     func closeSearch(refocus: Bool = true) {
         guard searchShown else { return }
+        #if CORAL_MEMORY
+        memorySearch.clear()
+        #endif
         // The step stays until the box opens again, so the card fades out as it was.
         withAnimation(Motion.standard) { searchShown = false }
         if refocus { focusTerminal() }
@@ -869,6 +879,13 @@ final class WorkspaceUI {
 
     /// Help › Send Feedback… while its sheet shows (K3+++, Figma FB2).
     var feedbackAsk: FeedbackAsk?
+
+    /// The "Rate Coral Terminal" card while it shows (Figma RV1 to RV4): not a sheet, nothing dims.
+    var ratingAsk: RatingAsk?
+    /// Where the card is, in the window's coordinates from the top left: a click there gives it the keys.
+    @ObservationIgnored var ratingFrame: CGRect = .zero
+    /// 🥰 falling over the window (Figma RV3a) while it falls.
+    var ratingRain: (start: Date, seed: UInt64)?
 
     /// The share sheet while it shows (P8.2, Figma D16.1).
     var shareAsk: ShareAsk?

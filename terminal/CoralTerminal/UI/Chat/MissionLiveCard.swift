@@ -210,8 +210,11 @@ struct MissionLiveCard: View {
     }
 
     /// M1.3: "Plan from Claude 3 · version 2" once the plan has changed; the state's words before.
+    /// Whether Coral may read this Mac's plan usage, which the spend limit needs (read in body, so the card follows it).
+    static var usageAccess: Bool { TerminalUsage.app.consented && !TerminalUsage.app.isSample }
+
     private var headerWords: String {
-        guard card.change != nil else { return card.header }
+        guard let change = card.change, change.by != .undoSplit else { return card.header }
         return "Plan from \(leadName ?? "the lead") · version \(card.version)"
     }
 
@@ -224,7 +227,7 @@ struct MissionLiveCard: View {
                     .overlay(alignment: .top) {
                         if index > 0 { MissionCardStyle.divider.frame(height: 1) }
                     }
-                    .transition(.opacity)
+                    .transition(row.stopped && !reduceMotion ? .opacity.combined(with: .move(edge: .top)) : .opacity)
             }
         }
         .background(MissionCardStyle.table, in: .rect(cornerRadius: 10, style: .continuous))
@@ -301,9 +304,10 @@ struct MissionLiveCard: View {
     private var facts: some View {
         HStack(spacing: 16) {
             ForEach(card.facts, id: \.self) { fact in
+                let needsUsage = fact == card.limitFact && !Self.usageAccess
                 HStack(spacing: 5) {
-                    Circle().fill(AskStyle.tertiary).frame(width: 5, height: 5)
-                    Text(fact)
+                    Circle().fill(needsUsage ? AskStyle.amber : AskStyle.tertiary).frame(width: 5, height: 5)
+                    Text(needsUsage ? MissionLiveContent.needsUsage : fact)
                         .font(.system(size: 12))
                         .foregroundStyle(AskStyle.strong)
                 }
@@ -358,11 +362,10 @@ struct MissionLiveCard: View {
                     .keyboardShortcut(keys ? KeyboardShortcut("z", modifiers: [.command, .option]) : nil)
                     .disabled(MissionCards.shared.pending[card.id] != nil)
                     .accessibilityHint("Brings back version \(card.change!.previous). Steps it changes restart; the rest keep going.")
-            } else if card.shape.hasPrefix("Split"), !card.canStart {
-                AskButton(title: "Undo split", key: "⌥⌘Z") {}
-                    .disabled(true)
-                    .opacity(0.45)
-                    .tip("Not built yet")
+            } else if card.canUndoSplit {
+                AskButton(title: "Undo split", key: "⌥⌘Z") { AgentActs.shared.undoSplitFromCard(card.id) }
+                    .keyboardShortcut(keys ? KeyboardShortcut("z", modifiers: [.command, .option]) : nil)
+                    .accessibilityHint("Stops the other steps; the first step's agent takes the whole plan and gathers their work.")
             }
             if card.canResume {
                 AskButton(title: "Resume", key: nil) { AgentActs.shared.resumeMission(card.id) }
@@ -403,6 +406,11 @@ private struct MissionCardRow: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
             }
             Spacer(minLength: 8)
+            if row.stopped {
+                Text("Stopped · its branch stays")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AskStyle.secondary)
+            }
             if let status = row.status {
                 HStack(spacing: 5) {
                     Circle().fill(MissionCardStyle.dot(status)).frame(width: 6, height: 6)
@@ -430,8 +438,9 @@ private struct MissionCardRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(minHeight: 37)
+        .padding(.vertical, row.stopped ? 6 : 9)
+        .frame(minHeight: row.stopped ? 28 : 37)
+        .opacity(row.stopped ? 0.5 : 1)
         .background(MissionCardStyle.added.opacity(isNew ? 0.07 : 0))
         .background(MissionEditStyle.focusRing.opacity(pulsing ? 0.12 : 0))
         .scaleEffect(pulsing && !reduceMotion ? 1.01 : 1)
@@ -629,8 +638,22 @@ enum MissionCardSample {
         return MissionLiveContent(mission: paused, steps: started, meters: [claude, codex])
     }
 
+    /// M1.6: right after Undo split, step 1 has the whole plan and the other step folded under it.
+    static var undoneCard: MissionLiveContent {
+        var v2 = mission
+        v2.record.planVersion = 2
+        v2.record.shapeReason = MissionUndoSplit.reason
+        v2.record.atOnce = 1
+        var keeper = steps[0]
+        keeper.record.title = mission.record.title
+        keeper.record.scope = ["api", "web"]
+        let previous = MissionChange.Previous(number: 1, steps: MissionChange.steps(Array(steps.prefix(2)), mission: "SAMPLE"),
+                                              by: .undoSplit, restarted: ["web"], kept: [])
+        return MissionLiveContent(mission: v2, steps: [keeper], previous: previous)
+    }
+
     static func open(edit: Bool = false, changed: Bool = false, expanded: Bool = false, waiting: Bool = false,
-                     paused: Bool = false) {
+                     paused: Bool = false, undone: Bool = false) {
         if expanded {
             MissionCards.shared.showingPrevious.insert("SAMPLE")
             var draft = MissionEdit.draft(mission: mission, steps: steps)
@@ -651,7 +674,8 @@ enum MissionCardSample {
                 content = AnyView(MissionEditForm(mission: mission, original: steps, leadName: "Claude 3", close: {},
                                                   start: draft, asks: ["SAMPLE-web"]))
             } else {
-                content = AnyView(MissionLiveCard(card: paused ? pausedCard : waiting ? waitingCard : changed ? changedCard : card,
+                content = AnyView(MissionLiveCard(card: undone ? undoneCard : paused ? pausedCard : waiting ? waitingCard
+                                                      : changed ? changedCard : card,
                                                   takesKeys: true,
                                                   leadName: "Claude 3"))
             }

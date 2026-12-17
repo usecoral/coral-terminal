@@ -29,13 +29,17 @@ enum MissionEdit {
         var missionID: String
         /// The plan's version when the form opened: Apply refuses if the lead changed the plan since.
         var planVersion: Int
+        /// The steps as they were when the draft was made: Apply refuses if one started, finished or moved tabs since
+        /// (the MS3 review: the plan's version doesn't move when a step does). Nil: as they are at Apply.
+        var seen: [Seen]? = nil
         var steps: [StepDraft]
     }
 
     /// The form's first draft: the mission's steps as they are, in order.
     static func draft(mission: Mission, steps all: [MissionStep]) -> Draft {
         let steps = all.filter { $0.record.missionID == mission.id }.sorted { $0.record.position < $1.record.position }
-        return Draft(missionID: mission.id, planVersion: mission.record.planVersion, steps: steps.map {
+        return Draft(missionID: mission.id, planVersion: mission.record.planVersion, seen: seen(all, mission: mission.id),
+                     steps: steps.map {
             StepDraft(id: $0.id, key: MissionTools.key(of: $0, mission: mission.id), isNew: false, title: $0.record.title,
                       folders: $0.record.scope.map { MissionShaper.normalized($0) == "." ? "." : MissionShaper.normalized($0) + "/" }
                           .joined(separator: ", "),
@@ -61,10 +65,11 @@ enum MissionEdit {
 
     /// Every check the form runs as the person types: a title, folders inside the project, no two steps' folders
     /// overlapping, waits-for links that name a step and never loop, and at least two steps (one is not a mission).
-    static func problems(_ draft: Draft) -> [Problem] {
+    /// `allowOne`: Undo split's own version (MS3.8), the one write that leaves a mission with one step.
+    static func problems(_ draft: Draft, allowOne: Bool = false) -> [Problem] {
         var out: [Problem] = []
         let steps = draft.steps
-        if steps.count < 2 { out.append(Problem(rows: [], words: "One step is not a mission: keep two or more, or Stop")) }
+        if steps.count < (allowOne ? 1 : 2) { out.append(Problem(rows: [], words: "One step is not a mission: keep two or more, or Stop")) }
         if steps.count > FaceMission.maxSteps {
             out.append(Problem(rows: [], words: "Up to \(FaceMission.maxSteps) steps"))
         }
@@ -213,6 +218,9 @@ enum MissionEdit {
                 if MissionTools.busy.contains(old.state) { plan.acts.append(.stop(step: id, tab: tab)) }
             case .changed:
                 guard let new = drafts[id] else { continue }
+                // A failed step isn't at work: it starts again through start_step, which holds agents at once and the
+                // budget (the MS3 audit), not as a restart here.
+                if old.state == .failed { continue }
                 let keep: Keep
                 if hasWork.contains(id) {
                     guard let answer = answers[id] else { plan.asks.append(id); continue }
@@ -360,7 +368,7 @@ extension TerminalDatabase {
             guard MissionEdit.editable.contains(state) else { throw MissionEditError.notEditable(state.rawValue) }
             guard mission.planVersion == draft.planVersion else { throw MissionEditError.planChanged }
             guard plan.asks.isEmpty else { throw MissionEditError.refused("A changed step still needs your answer") }
-            if let problem = MissionEdit.problems(draft).first { throw MissionEditError.refused(problem.words) }
+            if let problem = MissionEdit.problems(draft, allowOne: by == .undoSplit).first { throw MissionEditError.refused(problem.words) }
             let json = String(decoding: try JSONEncoder().encode(MissionEdit.faceSteps(draft)), as: UTF8.self)
             if case .failure(let failure) = FaceMission.steps(json) { throw MissionEditError.refused(failure.message) }
             let rows = try MissionStepRecord.filter(Column("mission_id") == draft.missionID).fetchAll(db)

@@ -175,6 +175,8 @@ extension TerminalDatabase {
             t.add(column: "shape_reason", .text)
             t.add(column: "at_once", .integer).notNull().defaults(to: 1)
         }
+        // Missions from before the shaper ran as many at once as their limit allowed (the MS3 review).
+        try db.execute(sql: "UPDATE mission SET at_once = max_agents")
     }
 
     /// MS3.6: the On its own mode the mission started with (Settings › Missions; a later change never reaches it), and
@@ -198,6 +200,22 @@ extension TerminalDatabase {
             t.column("resets_at", .datetime)
             t.primaryKey(["mission_id", "vendor"])
         }
+    }
+
+    /// MS3.8: what the person showed Coral by Undo split and Edit (MissionTaste.swift): the project, the kind, the
+    /// folders it is about, and for an agent change what it became. Local only; Forget in Settings › Missions erases
+    /// it. No mission foreign key: a note outlives the mission it came from (closing a mission keeps the person's taste).
+    static func createMissionTaste(_ db: Database) throws {
+        try db.create(table: "mission_taste") { t in
+            t.autoIncrementedPrimaryKey("id")
+            t.column("project_id", .text).notNull()
+            t.column("kind", .text).notNull()
+            t.column("folders", .text).notNull()
+            t.column("detail", .text)
+            t.column("mission_id", .text)
+            t.column("created", .double).notNull()
+        }
+        try db.create(index: "mission_taste_project", on: "mission_taste", columns: ["project_id"])
     }
 
     /// MS3.4: one row per mission, the version before its newest (M1.3 keeps the last two): its steps' plan (keys,

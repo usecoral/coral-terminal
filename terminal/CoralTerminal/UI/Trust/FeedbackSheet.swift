@@ -57,6 +57,7 @@ final class FeedbackAsk {
         switch error as? FeedbackSender.Failure {
         case .invalid(.textTooLong): "That's more than \(Feedback.maxText) characters. Shorten it a little."
         case .invalid(.invalidEmail): "That email doesn't look right."
+        case .invalid(.invalidHandle): "That X handle doesn't look right."
         case .invalid: "Couldn't send that. Check the text."
         case .rateLimited: "Too many at once. Try again in a minute, or email us."
         default: "Couldn't send. Try again, or email us."

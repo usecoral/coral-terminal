@@ -12,6 +12,12 @@ struct MissionsPage: View {
     nonisolated static let landRow = "missions.always.land"
     nonisolated static let vendorRow = "missions.always.secondVendor"
     nonisolated static let destructiveRow = "missions.always.destructive"
+    nonisolated static let learnedRow = "missions.learned"
+
+    /// What Coral learned (MS3.8, Figma M6.1): the splits the person undid twice, each with Forget.
+    @State private var rules: [MissionTaste.Rule] = []
+    @State private var projectNames: [String: String] = [:]
+    private var stored: StoredReading { settings }
 
     /// The row id of one On its own choice.
     nonisolated static func modeRow(_ mode: MissionMode) -> String { "\(TerminalSettings.Key.missionMode).\(mode.rawValue)" }
@@ -26,11 +32,47 @@ struct MissionsPage: View {
                 SettingsSection("On its own") { modes }
                 SettingsSection("Limits") { limits }
                 SettingsSection("Always asks you") { alwaysAsks }
+                SettingsSection("What Coral learned") { learned }
             }
             .disabled(!settings.missions)
             .opacity(settings.missions ? 1 : 0.45)
             .animation(reduceMotion ? nil : Motion.standard, value: settings.missions)
         }
+        .onAppear(perform: loadRules)
+    }
+
+    // MARK: What Coral learned
+
+    private var learned: some View {
+        VStack(spacing: 0) {
+            if rules.isEmpty {
+                SettingsRow(id: Self.learnedRow, label: "Nothing yet",
+                            detail: "Undo a split twice and Coral stops making it.") { EmptyView() }
+                    .accessibilityElement(children: .combine)
+            }
+            ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
+                if index > 0 { SettingsDivider() }
+                SettingsRow(id: index == 0 ? Self.learnedRow : "\(Self.learnedRow).\(index)",
+                            label: "\(projectNames[rule.project] ?? "A project") · \(rule.words)",
+                            detail: "Undone \(rule.times == 2 ? "twice" : "\(rule.times) times") · one agent at a time") {
+                    CTButton("Forget") { forget(rule) }
+                        .accessibilityHint("Coral may split \(rule.words) again. Two more undos and it stops.")
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : Motion.standard, value: rules)
+    }
+
+    private func loadRules() {
+        let found = stored.missionTasteRules()
+        rules = found.map(\.rule)
+        projectNames = Dictionary(found.compactMap { item in item.name.map { (item.rule.project, $0) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    private func forget(_ rule: MissionTaste.Rule) {
+        PrivacyActions.forgetMissionTaste(rule, settings)
+        loadRules()
     }
 
     // MARK: On its own
@@ -97,6 +139,20 @@ struct MissionsPage: View {
             SettingsMenuRow(id: TerminalSettings.Key.missionSpend,
                             selection: settingsAnimated($settings.missionSpend, reduceMotion: reduceMotion)) {
                 ForEach(MissionLimits.spendChoices, id: \.self) { Text("\($0)% of your week").tag($0) }
+            }
+            // The limit holds only while Coral reads usage (the person's pick, 2026-12-17): say so, never imply it.
+            if !MissionLiveCard.usageAccess {
+                HStack(spacing: 6) {
+                    Circle().fill(AskStyle.amber).frame(width: 6, height: 6)
+                    Text("Needs usage access: allow it with the Usage button in the top bar")
+                        .font(TypeScale.rowSubtitle)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+                .accessibilityElement(children: .combine)
+                .transition(.opacity)
             }
             SettingsDivider()
             SettingsMenuRow(id: TerminalSettings.Key.missionAgents,

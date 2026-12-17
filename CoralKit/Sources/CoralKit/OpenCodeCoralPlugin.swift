@@ -67,7 +67,7 @@ let listening = null
 const listen = () =>
   (listening ??= (async () => {
     try {
-      await mkdir(TRANSCRIPTS, { recursive: true })
+      await mkdir(TRANSCRIPTS, { recursive: true, mode: 0o700 })
       const path = join(TRANSCRIPTS, `oc-${process.pid}.sock`)
       await rm(path, { force: true })
       const server = createServer((conn) => {
@@ -141,9 +141,15 @@ const send = (payload, waitMs, cwd) =>
   })
 
 /** One line of the session's Coral transcript (Peek, done cards, briefs). */
-const record = (sid, line) =>
-  mkdir(TRANSCRIPTS, { recursive: true })
-    .then(() => appendFile(transcript(sid), JSON.stringify({ oc: 1, ts: Date.now(), ...line }) + "\n"))
+const record = (sid, line, cwd) =>
+  mkdir(TRANSCRIPTS, { recursive: true, mode: 0o700 })
+    .then(() =>
+      appendFile(
+        transcript(sid),
+        JSON.stringify({ oc: 1, ts: Date.now(), ...(typeof cwd === "string" && cwd ? { cwd } : {}), ...line }) + "\n",
+        { mode: 0o600 },
+      ),
+    )
     .catch(() => {})
 
 const context = (reply) => reply?.hookSpecificOutput?.additionalContext
@@ -323,9 +329,9 @@ export const CoralPlugin = async ({ client, directory }) => {
               const res = await client.session.messages({ path: { id: sid } })
               const msg = (res.data ?? []).filter((m) => m.info?.role === "assistant").pop()
               last = (msg?.parts ?? []).filter((x) => x.type === "text" && !x.synthetic).map((x) => x.text).join("\n").trim()
-              if (last) await record(sid, { type: "assistant", text: last.slice(0, 20000), cost: msg.info?.cost })
+              if (last) await record(sid, { type: "assistant", text: last.slice(0, 20000), cost: msg.info?.cost }, directory)
             } catch {}
-            await record(sid, { type: "stop" })
+            await record(sid, { type: "stop" }, directory)
             const reply = await hook({ hook_event_name: "Stop", session_id: sid, last_assistant_message: last }, 3000)
             if (reply?.decision === "block" && reply.reason) await prompt(sid, reply.reason, true)
             break
@@ -341,7 +347,7 @@ export const CoralPlugin = async ({ client, directory }) => {
         await sessionStart(sid, "resume")
         const text = (output.parts ?? []).filter((x) => x.type === "text" && !x.synthetic).map((x) => x.text).join("\n")
         if (injected.delete(sid + "\u0000" + text)) return
-        await record(sid, { type: "user", text: text.slice(0, 20000) })
+        await record(sid, { type: "user", text: text.slice(0, 20000) }, directory)
         const extra = context(await hook({ hook_event_name: "UserPromptSubmit", session_id: sid, prompt: text }, 3000))
         const first = output.parts?.find((x) => x.type === "text")
         if (extra && first) {
@@ -374,7 +380,7 @@ export const CoralPlugin = async ({ client, directory }) => {
         calls.delete(input.callID)
         const files = output?.metadata?.files?.map?.((f) => f.filePath ?? f.file ?? f).filter((f) => typeof f === "string")
           ?? (["edit", "write"].includes(input.tool) && args.filePath ? [args.filePath] : [])
-        await record(sid, { type: "tool", tool: input.tool, title: output?.title ?? "", files })
+        await record(sid, { type: "tool", tool: input.tool, title: output?.title ?? "", files }, directory)
         if (input.tool === "question") return
         const reply = await hook({
           hook_event_name: "PostToolUse",
@@ -486,7 +492,7 @@ async function setup(ctx) {
       await sessionStart(sid, "resume")
       const text = e.prompt?.text ?? ""
       if (injected.delete(sid + "\u0000" + text)) return
-      await record(sid, { type: "user", text: text.slice(0, 20000) })
+      await record(sid, { type: "user", text: text.slice(0, 20000) }, here)
       const extra = context(await hook({ hook_event_name: "UserPromptSubmit", session_id: sid, prompt: text }, 3000))
       if (extra) hidden.set(e.messageID, `<system-reminder>\n${extra}\n</system-reminder>`)
     } catch {}
@@ -524,7 +530,7 @@ async function setup(ctx) {
         ? [...(e.result?.metadata?.files ?? []).map((f) => abs(f?.file ?? f)), abs(e.result?.output?.target)].filter(Boolean)
         : []
       const title = input.command ?? input.path ?? input.pattern ?? input.url ?? input.description ?? ""
-      await record(sid, { type: "tool", tool: e.tool, title: String(title).slice(0, 300), files: [...new Set(files)] })
+      await record(sid, { type: "tool", tool: e.tool, title: String(title).slice(0, 300), files: [...new Set(files)] }, here)
       if (e.tool === "question") return
       const t = coralTool(e.tool, input)
       const reply = await hook({
@@ -603,9 +609,9 @@ async function setup(ctx) {
       const messages = await ctx.session.context({ sessionID: sid })
       const msg = [...(messages ?? [])].reverse().find((m) => m.type === "assistant")
       last = (msg?.content ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n").trim()
-      if (last) await record(sid, { type: "assistant", text: last.slice(0, 20000), cost: msg.cost })
+      if (last) await record(sid, { type: "assistant", text: last.slice(0, 20000), cost: msg.cost }, here)
     } catch {}
-    await record(sid, { type: "stop" })
+    await record(sid, { type: "stop" }, here)
     const reply = await hook({ hook_event_name: "Stop", session_id: sid, last_assistant_message: last }, 3000)
     if (reply?.decision === "block" && reply.reason) await prompt(sid, reply.reason, true)
   }
@@ -655,13 +661,27 @@ async function setup(ctx) {
             break
           case "session.execution.failed":
             if (!mine.has(sid) || parentOf.has(sid)) break
-            await record(sid, { type: "stop" })
+            await record(sid, { type: "stop" }, here)
             hook({ hook_event_name: "StopFailure", session_id: sid, error: d.error?.type ?? "unknown",
                    error_details: d.error?.message ?? "" }, 3000)
             break
           case "session.execution.interrupted":
             if (mine.has(sid) && !parentOf.has(sid) && d.reason === "user") {
               hook({ hook_event_name: "Interrupt", session_id: sid }, 3000)
+            }
+            break
+          case "session.compaction.started":
+          case "session.compact":
+            if (mine.has(sid) && !parentOf.has(sid)) {
+              hook({ hook_event_name: "PreCompact", session_id: sid }, 3000)
+            }
+            break
+          case "session.compaction.ended":
+            if (mine.has(sid) && !parentOf.has(sid)) {
+              hook({ hook_event_name: "SessionStart", session_id: sid, source: "compact" }, 3000).then((reply) => {
+                const text = context(reply)
+                if (text) memory.set(sid, text)
+              })
             }
             break
         }

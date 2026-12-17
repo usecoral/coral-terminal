@@ -516,6 +516,21 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             starter?.handoffs?.tabClosed(tab)
             ui?.chats.sends.tabClosed(tab)
             ui?.chats.prompts.clear(tab)
+            #if CORAL_MEMORY
+            if let agySession = AntigravityPromptWatch.shared.takeSession(forTab: tab) {
+                let fallbackFolder = self?.model.launches[tab]?.workingFolder
+                    ?? self?.model.tabs.first(where: { $0.id == tab }).flatMap { t in
+                        self?.model.projects.first(where: { $0.id == t.projectID })?.folder
+                    }
+                MemoryExtension.flushAntigravitySessionEnd(
+                    conversationID: agySession.id,
+                    cwd: agySession.folder ?? fallbackFolder,
+                    tab: tab
+                )
+            }
+            #else
+            AntigravityPromptWatch.shared.forget(tab: tab)
+            #endif
         }
         ui.sendMessage = { [weak self] tab in self?.sendMessage(tab) }
         ui.sendQueuedNow = { [weak self] tab, item in
@@ -1434,6 +1449,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             nonisolated(unsafe) let event = event
             let used = MainActor.assumeIsolated {
                 guard let self, event.window === self.window, self.window.isKeyWindow else { return false }
+                // A key typed into a terminal: the "Updated to" card goes a while after the typing starts.
+                if self.window.firstResponder is SurfaceView { self.ratingNoticesTyping() }
                 // A key typed into an agent's terminal: a mod's send isn't typed over it (I3).
                 if let surface = self.window.firstResponder as? SurfaceView,
                    let tab = self.store.tab(forSession: surface.session) {
@@ -1559,6 +1576,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             if !inSidebar, !ui.stripFrame.contains(point) {
                 ui.releaseListKeys()
             }
+            ratingClick(at: point)
             if changesOnCanvas() != nil, ui.changesPaneFrame.contains(point) { ChangesClicks.release(window, for: event) }
             return false
         }
@@ -1650,6 +1668,10 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         let typing = window.firstResponder is NSText || PreviewFocus.holds(window.firstResponder)
         let selected = model.selectedTabID
         ui.tips.dismissForInput()
+
+        // The "Rate Coral Terminal" card, once clicked into, has the keys until a click elsewhere (Figma RV1 to RV4).
+        // Never under a trust card, which holds them first.
+        if !trustSheetIsUp, ratingTakes(event, mods: mods) { return true }
 
         // Esc while a tab or group is dragged in the sidebar puts it back (U.5), before anything else sees it.
         if keyCode == 53, ui.sidebarDrag.isActive || ui.sidebarDrag.frozen {
@@ -2941,7 +2963,16 @@ extension WorkspaceWindowController: AgentLinkListener {
             actions.setHostState(e.state, of: tab, since: since)
             AgentActs.shared.heard(e.state, of: tab)
             if e.state == .gone {
+                #if CORAL_MEMORY
+                if let agySession = AntigravityPromptWatch.shared.takeSession(forTab: tab) {
+                    let projectFolder = agySession.folder
+                        ?? model.launches[tab]?.workingFolder
+                        ?? item.flatMap { t in model.projects.first { $0.id == t.projectID }?.folder }
+                    MemoryExtension.flushAntigravitySessionEnd(conversationID: agySession.id, cwd: projectFolder, tab: tab)
+                }
+                #else
                 AntigravityPromptWatch.shared.forget(tab: tab)
+                #endif
                 starter.handoffs?.agentGone(tab)
                 ui.chats.sends.agentGone(tab)
             } else {
@@ -2990,7 +3021,11 @@ extension WorkspaceWindowController: AgentLinkListener {
             typedAgents.agentSessionReported(e, tab: tab)
             // agy's own permission prompt reaches no hook: its log says when this tab's conversation asks.
             if e.agent == .antigravity {
-                AntigravityPromptWatch.shared.register(conversation: e.id, tab: tab) { [weak self] tab, change in
+                let agyFolder = model.launches[tab]?.workingFolder
+                    ?? model.tabs.first(where: { $0.id == tab }).flatMap { t in
+                        model.projects.first(where: { $0.id == t.projectID })?.folder
+                    }
+                AntigravityPromptWatch.shared.register(conversation: e.id, tab: tab, folder: agyFolder) { [weak self] tab, change in
                     self?.antigravityPrompt(change, tab: tab)
                 }
             } else {
@@ -3850,6 +3885,7 @@ extension WorkspaceWindowController: CoralActionWindow {
         case .appZoomOut: return changeTextSize(.smaller)
         case .appZoomReset: return changeTextSize(.actual)
         case .appFeedback: return openFeedback()
+        case .appRate: return openRating(at: .stars)
         case .terminalSearch(let text):
             // The Terminal face's own (the Chat face's find is a later lane).
             // Never behind a sheet: the bar would take the keys from it (code review).
@@ -4127,9 +4163,10 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     }
 
     @objc func performCoralAction(_ sender: NSMenuItem) {
-        // The person's own menu click runs what no script may (View › Take a Screenshot…, not by name).
+        // The person's own menu click runs what no script may (View › Take a Screenshot…, Help › Rate Coral Terminal…,
+        // not by name).
         if let name = sender.representedObject as? String, let known = CoralAction.Name(rawValue: name), Self.menuOnly.contains(known) {
-            actions.perform(.screenshotTake)
+            actions.perform(known == .appRate ? .appRate : .screenshotTake)
             return
         }
         do {
@@ -4145,7 +4182,7 @@ extension WorkspaceWindowController: NSMenuItemValidation {
     }
 
     /// Menu items whose action can't run by name: only the person's own click runs them.
-    static let menuOnly: Set<CoralAction.Name> = [.screenshotTake]
+    static let menuOnly: Set<CoralAction.Name> = [.screenshotTake, .appRate]
 
     /// File › New Terminal: a plain Terminal where ⌘T puts one (Figma C6), on a click. It has no key equivalent:
     /// ⌘T is the window's (and can be remapped or set to open an agent), and a menu key would fire whenever the
@@ -4212,7 +4249,7 @@ extension WorkspaceWindowController: NSMenuItemValidation {
             let typing = window.firstResponder is NSText && !(window.firstResponder is ComposerTextView)
             return name != .terminalSearch || (ui.face(for: tab) == .terminal && !typing)
         }
-        if name == .appFeedback { return canOpenTerminal }
+        if name == .appFeedback || name == .appRate { return canOpenTerminal }
         // View › Layout (L9): only where Parts run, never behind a sheet; "Choose a Layout…" keyed as set.
         if [.layoutChoose, .layoutClone, .layoutAdd, .modsBring, .layoutReset, .yoursAsk].contains(name) {
             if let command = name.shortcuts.first {

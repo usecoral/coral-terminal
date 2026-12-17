@@ -39,17 +39,20 @@ enum MissionSpend {
             self.resetsAt = resetsAt
         }
 
-        /// A new read. The week reset when its reset time passed or moved on, or when less is used than before:
-        /// what was counted so far is carried and the new week counts from zero.
+        /// A new read. The week reset when its reset time passed or moved on, or when it reads less than half of the
+        /// last read: what was counted so far is carried and the new week counts from zero. A smaller dip (a recompute,
+        /// rounding) is no reset: the meter keeps its highest read, so it never counts a dip twice (the MS3 review).
         func reading(used: Int, resetsAt newReset: Date?, at now: Date) -> Meter {
             var next = self
             let passed = resetsAt.map { $0 <= now } ?? false
             let moved = resetsAt != nil && newReset != nil && newReset! > resetsAt!.addingTimeInterval(3600)
-            if passed || moved || used < last {
+            if passed || moved || used < last / 2 {
                 next.carried = spent
                 next.baseline = 0
+                next.last = used
+            } else {
+                next.last = max(used, last)
             }
-            next.last = used
             next.resetsAt = newReset
             return next
         }

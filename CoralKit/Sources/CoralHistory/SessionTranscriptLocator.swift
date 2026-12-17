@@ -1,4 +1,5 @@
 import CoralKit
+import Darwin
 import Foundation
 
 /// Coding agents supported across Coral's transcript readers and memory engine, including `pi`.
@@ -93,13 +94,25 @@ public struct DiscoveredTranscript: Equatable, Sendable {
 /// OpenCode, Antigravity, Grok, and pi.
 public struct SessionTranscriptLocator: Sendable {
     public var home: URL
+    public var claudeConfigRoot: URL
     public var claudeProjectsRoot: URL
+    public var codexHomeRoot: URL
     public var codexSessionsRoot: URL
     public var copilotRoot: URL
     public var antigravityRoot: URL
+    public var piAgentRoot: URL
     public var piSessionsRoot: URL
     public var openCodeRoots: [URL]
     public var environment: [String: String]
+
+    /// Native OpenCode SQLite database (`XDG_DATA_HOME/opencode/opencode.db` or `~/.local/share/opencode/opencode.db`).
+    public var openCodeDatabaseURL: URL {
+        if let xdg = Self.cleanPath(environment["XDG_DATA_HOME"], home: home), xdg.hasPrefix("/") {
+            return URL(fileURLWithPath: xdg, isDirectory: true)
+                .appendingPathComponent("opencode/opencode.db", isDirectory: false)
+        }
+        return home.appendingPathComponent(".local/share/opencode/opencode.db", isDirectory: false)
+    }
 
     public init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -110,40 +123,62 @@ public struct SessionTranscriptLocator: Sendable {
         self.environment = environment
 
         if let claudeDir = Self.cleanPath(environment["CLAUDE_CONFIG_DIR"], home: home), claudeDir.hasPrefix("/") {
-            claudeProjectsRoot = URL(fileURLWithPath: claudeDir, isDirectory: true)
-                .appendingPathComponent("projects", isDirectory: true)
+            claudeConfigRoot = URL(fileURLWithPath: claudeDir, isDirectory: true)
         } else {
-            claudeProjectsRoot = home.appendingPathComponent(".claude/projects", isDirectory: true)
+            claudeConfigRoot = home.appendingPathComponent(".claude", isDirectory: true)
         }
+        claudeProjectsRoot = claudeConfigRoot.appendingPathComponent("projects", isDirectory: true)
 
         if let codexDir = Self.cleanPath(environment["CODEX_HOME"], home: home), codexDir.hasPrefix("/") {
-            codexSessionsRoot = URL(fileURLWithPath: codexDir, isDirectory: true)
-                .appendingPathComponent("sessions", isDirectory: true)
+            codexHomeRoot = URL(fileURLWithPath: codexDir, isDirectory: true)
         } else {
-            codexSessionsRoot = home.appendingPathComponent(".codex/sessions", isDirectory: true)
+            codexHomeRoot = home.appendingPathComponent(".codex", isDirectory: true)
         }
+        codexSessionsRoot = codexHomeRoot.appendingPathComponent("sessions", isDirectory: true)
 
-        copilotRoot = home.appendingPathComponent(".copilot/session-state", isDirectory: true)
+        if let cpDir = Self.cleanPath(environment["COPILOT_HOME"], home: home), cpDir.hasPrefix("/") {
+            copilotRoot = URL(fileURLWithPath: cpDir, isDirectory: true)
+                .appendingPathComponent("session-state", isDirectory: true)
+        } else {
+            copilotRoot = home.appendingPathComponent(".copilot/session-state", isDirectory: true)
+        }
         antigravityRoot = home.appendingPathComponent(".gemini/antigravity-cli/brain", isDirectory: true)
 
-        let piAgentDir = Self.piAgentDirectory(environment: environment, home: home)
-        piSessionsRoot = piAgentDir.appendingPathComponent("sessions", isDirectory: true)
+        piAgentRoot = Self.piAgentDirectory(environment: environment, home: home)
+        piSessionsRoot = piAgentRoot.appendingPathComponent("sessions", isDirectory: true)
 
         if let openCodeRoots {
             self.openCodeRoots = openCodeRoots
         } else {
             let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
-            self.openCodeRoots = [
-                support.appendingPathComponent("Coral Terminal/guard/opencode", isDirectory: true),
-                support.appendingPathComponent("Coral Terminal/opencode", isDirectory: true),
-                support.appendingPathComponent("Coral/opencode", isDirectory: true),
-            ]
+            if let tag = environment["CORAL_DEV_TAG"], Self.isValidDevTag(tag) {
+                let devRoot = support
+                    .appendingPathComponent("Coral Terminal Dev", isDirectory: true)
+                    .appendingPathComponent(tag, isDirectory: true)
+                self.openCodeRoots = [
+                    devRoot.appendingPathComponent("guard/opencode", isDirectory: true),
+                    devRoot.appendingPathComponent("opencode", isDirectory: true),
+                ]
+            } else {
+                self.openCodeRoots = [
+                    support.appendingPathComponent("Coral Terminal/guard/opencode", isDirectory: true),
+                    support.appendingPathComponent("Coral Terminal/opencode", isDirectory: true),
+                    support.appendingPathComponent("Coral/opencode", isDirectory: true),
+                ]
+            }
         }
+    }
+
+    /// Validates `CORAL_DEV_TAG` (`1...24` chars of `[a-z0-9-]`, starting with `[a-z0-9]`).
+    public static func isValidDevTag(_ tag: String) -> Bool {
+        guard let first = tag.unicodeScalars.first, tag.unicodeScalars.count <= 24 else { return false }
+        func allowed(_ c: Unicode.Scalar) -> Bool { ("a"..."z").contains(c) || ("0"..."9").contains(c) }
+        return allowed(first) && tag.unicodeScalars.allSatisfy { allowed($0) || $0 == "-" }
     }
 
     // MARK: - Single Session Lookup
 
-    /// Safe session identifier check: prevents path traversal or hidden-dot lookups.
+    /// Safe session identifier check: prevents path traversal, control chars, or hidden-dot lookups.
     public static func isValidSessionID(_ id: String) -> Bool {
         guard !id.isEmpty, id.count <= 128, id != ".", id != ".." else { return false }
         return id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
@@ -174,10 +209,12 @@ public struct SessionTranscriptLocator: Sendable {
         let fm = FileManager.default
         guard let projects = try? fm.contentsOfDirectory(
             at: claudeProjectsRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: [.skipsHiddenFiles]
         ) else { return nil }
-        for project in projects where (try? project.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+        for project in projects {
+            let values = try? project.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values?.isSymbolicLink != true, values?.isDirectory == true else { continue }
             let candidate = project.appendingPathComponent("\(id).jsonl", isDirectory: false)
             if Self.isRegularFile(candidate) { return candidate }
         }
@@ -241,7 +278,7 @@ public struct SessionTranscriptLocator: Sendable {
             return Self.isRegularFile(candidate) ? candidate : nil
         }
 
-        let roots = piSessionRoots(folder: folder)
+        let roots = piSessionRoots()
         for root in roots {
             if root.flat {
                 if let found = find(in: root.url) { return found }
@@ -272,8 +309,10 @@ public struct SessionTranscriptLocator: Sendable {
     ) -> [DiscoveredTranscript] {
         var found: [DiscoveredTranscript] = []
         if agents.contains(.claudeCode) {
+            let rootStd = claudeProjectsRoot.standardizedFileURL
             found += enumerateJSONL(under: claudeProjectsRoot, agent: .claudeCode, cutoff: cutoff) { url in
                 !url.path.contains("/subagents/")
+                    && url.deletingLastPathComponent().standardizedFileURL != rootStd
             }
         }
         if agents.contains(.codex) {
@@ -301,7 +340,7 @@ public struct SessionTranscriptLocator: Sendable {
         }
         if agents.contains(.pi) {
             var seenPaths = Set<String>()
-            for root in piSessionRoots(folder: nil) {
+            for root in piSessionRoots() {
                 for item in enumerateJSONL(under: root.url, agent: .pi, cutoff: cutoff) {
                     if seenPaths.insert(item.url.standardizedFileURL.path).inserted {
                         found.append(item)
@@ -335,9 +374,11 @@ public struct SessionTranscriptLocator: Sendable {
         let flat: Bool
     }
 
-    private static func cleanPath(_ raw: String?, home: URL) -> String? {
-        guard var raw, !raw.isEmpty, !raw.contains(where: \.isNewline) else { return nil }
-        if raw == "~" || raw.hasPrefix("~/") {
+    public static func cleanPath(_ raw: String?, home: URL) -> String? {
+        guard var raw, !raw.isEmpty, !raw.contains(where: { $0.isNewline || $0 == "\0" }) else { return nil }
+        if raw == "~" {
+            raw = home.path
+        } else if raw.hasPrefix("~/") {
             raw = home.path + raw.dropFirst()
         }
         return raw
@@ -350,7 +391,8 @@ public struct SessionTranscriptLocator: Sendable {
         return home.appendingPathComponent(".pi/agent", isDirectory: true)
     }
 
-    private func piSessionRoots(folder: String?) -> [PiRoot] {
+    /// Resolves trusted user-level `pi` session directories only (never untrusted repo `.pi/settings.json`).
+    private func piSessionRoots() -> [PiRoot] {
         var roots: [PiRoot] = []
         func add(_ url: URL, flat: Bool) {
             let std = url.standardizedFileURL
@@ -361,31 +403,39 @@ public struct SessionTranscriptLocator: Sendable {
         if let dir = Self.cleanPath(environment["PI_CODING_AGENT_SESSION_DIR"], home: home), dir.hasPrefix("/") {
             add(URL(fileURLWithPath: dir, isDirectory: true), flat: true)
         }
-        let agentDir = Self.piAgentDirectory(environment: environment, home: home)
-        let settingsFiles = [
-            folder.map { URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(".pi/settings.json") },
-            agentDir.appendingPathComponent("settings.json"),
-        ].compactMap { $0 }
-        for settingsFile in settingsFiles {
-            guard let dir = Self.cleanPath(Self.piSessionDir(in: settingsFile), home: home) else { continue }
-            if dir.hasPrefix("/") {
-                add(URL(fileURLWithPath: dir, isDirectory: true), flat: true)
-            } else if let folder, folder.hasPrefix("/") {
-                add(URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(dir, isDirectory: true), flat: true)
-            }
+        let userSettings = piAgentRoot.appendingPathComponent("settings.json")
+        if let dir = Self.cleanPath(Self.piSessionDir(in: userSettings, trustedBase: piAgentRoot), home: home),
+           dir.hasPrefix("/") {
+            add(URL(fileURLWithPath: dir, isDirectory: true), flat: true)
         }
         add(piSessionsRoot, flat: false)
         add(home.appendingPathComponent(".pi/agent/sessions", isDirectory: true), flat: false)
         return roots
     }
 
-    /// Reads `sessionDir` only from a small regular file (never follows symlinks).
-    private static func piSessionDir(in file: URL) -> String? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
-              attrs[.type] as? FileAttributeType == .typeRegular,
-              (attrs[.size] as? Int ?? .max) <= 64 * 1024,
-              let data = FileManager.default.contents(atPath: file.path),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+    /// Reads `sessionDir` only from a small regular file owned by the current user, without following symlinks.
+    private static func piSessionDir(in file: URL, trustedBase: URL) -> String? {
+        // Ensure `trustedBase` itself is not a symlink.
+        var baseSt = stat()
+        guard lstat(trustedBase.path, &baseSt) == 0, (baseSt.st_mode & S_IFMT) == S_IFDIR else { return nil }
+
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              st.st_uid == getuid() || st.st_uid == 0,
+              st.st_size >= 0,
+              st.st_size <= 64 * 1024 else {
+            return nil
+        }
+        let count = Int(st.st_size)
+        guard count > 0 else { return nil }
+        var buf = [UInt8](repeating: 0, count: count)
+        let n = buf.withUnsafeMutableBytes { read(fd, $0.baseAddress, count) }
+        guard n > 0,
+              let obj = (try? JSONSerialization.jsonObject(with: Data(buf.prefix(n)))) as? [String: Any] else {
             return nil
         }
         return obj["sessionDir"] as? String
@@ -406,16 +456,22 @@ public struct SessionTranscriptLocator: Sendable {
             options: [.skipsPackageDescendants]
         ) else { return [] }
         var out: [DiscoveredTranscript] = []
-        for case let url as URL in walk where url.pathExtension == "jsonl" && accept(url) {
-            guard Self.isRegularFile(url),
-                  let values = try? url.resourceValues(forKeys: Set(keys)),
-                  let mtime = values.contentModificationDate,
+        for case let url as URL in walk {
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            if values?.isSymbolicLink == true {
+                walk.skipDescendants()
+                continue
+            }
+            guard url.pathExtension == "jsonl",
+                  accept(url),
+                  Self.isRegularFile(url),
+                  let mtime = values?.contentModificationDate,
                   cutoff.map({ mtime >= $0 }) ?? true else { continue }
             out.append(DiscoveredTranscript(
                 url: url,
                 agent: agent,
                 modifiedAt: mtime,
-                size: Int64(values.fileSize ?? 0)
+                size: Int64(values?.fileSize ?? 0)
             ))
         }
         return out
@@ -427,9 +483,10 @@ public struct SessionTranscriptLocator: Sendable {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
         var out: [DiscoveredTranscript] = []
         for id in dirs where Self.isValidSessionID(id) {
-            let file = antigravityRoot
-                .appendingPathComponent(id, isDirectory: true)
-                .appendingPathComponent(".system_generated/logs/transcript_full.jsonl", isDirectory: false)
+            let convDir = antigravityRoot.appendingPathComponent(id, isDirectory: true)
+            var dirSt = stat()
+            guard lstat(convDir.path, &dirSt) == 0, (dirSt.st_mode & S_IFMT) == S_IFDIR else { continue }
+            let file = convDir.appendingPathComponent(".system_generated/logs/transcript_full.jsonl", isDirectory: false)
             guard Self.isRegularFile(file),
                   let values = try? file.resourceValues(forKeys: keys),
                   let mtime = values.contentModificationDate,
@@ -444,8 +501,67 @@ public struct SessionTranscriptLocator: Sendable {
         return out
     }
 
-    private static func isRegularFile(_ url: URL) -> Bool {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeRegular
+    /// Trusted user-home transcript root directories for `agent` (never repo-local folders).
+    public func trustedRoots(for agent: TranscriptAgent) -> [URL] {
+        switch agent {
+        case .claudeCode: return [claudeProjectsRoot]
+        case .codex: return [codexSessionsRoot]
+        case .copilot: return [copilotRoot]
+        case .openCode: return openCodeRoots
+        case .antigravity: return [antigravityRoot]
+        case .pi: return piSessionRoots().map(\.url)
+        case .grok: return []
+        }
+    }
+
+    /// Verifies `path` is a `.jsonl` transcript inside `trustedRoots(for: agent)` with no NUL/control bytes or symlink leaf.
+    public func isTrustedTranscriptPath(_ path: String, for agent: TranscriptAgent) -> Bool {
+        guard !path.isEmpty,
+              path.hasPrefix("/"),
+              path.hasSuffix(".jsonl"),
+              !path.utf8.contains(where: { $0 < 0x20 || $0 == 0x7F }) else {
+            return false
+        }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.contains("..") else { return false }
+
+        var st = stat()
+        if lstat(path, &st) == 0 {
+            guard (st.st_mode & S_IFMT) == S_IFREG,
+                  st.st_uid == getuid() || st.st_uid == 0 else {
+                return false
+            }
+        } else if errno != ENOENT {
+            return false
+        }
+
+        let fileURL = URL(fileURLWithPath: path, isDirectory: false)
+        let parentCanon = fileURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        let candidateCanon = (parentCanon as NSString).appendingPathComponent(fileURL.lastPathComponent)
+
+        for root in trustedRoots(for: agent) {
+            var rootSt = stat()
+            if lstat(root.path, &rootSt) == 0, (rootSt.st_mode & S_IFMT) == S_IFLNK {
+                continue
+            }
+            let rootCanon = root.resolvingSymlinksInPath().standardizedFileURL.path
+            let prefix = rootCanon.hasSuffix("/") ? rootCanon : rootCanon + "/"
+            if candidateCanon.hasPrefix(prefix) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// True only when `url` is a regular file (never a symlink, FIFO, socket, or device) owned by the current user or root.
+    public static func isRegularFile(_ url: URL) -> Bool {
+        var st = stat()
+        guard lstat(url.path, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              st.st_uid == getuid() || st.st_uid == 0 else {
+            return false
+        }
+        return true
     }
 
     private static func numericChildren(_ url: URL, digits: Int) -> [URL] {

@@ -137,11 +137,13 @@ func findGrok() -> (pid: pid_t, path: String, tty: String?)? {
 }
 
 /// The nearest ancestor running an `agy` binary (Antigravity CLI runs hooks as its own children), with its TTY.
+/// agy updates itself while it runs: it renames the running binary to `agy.<n>.old` and puts the new one at `agy`,
+/// so a long-running agy's path no longer ends in `agy`. Its `comm` keeps the name it started with.
 func findAntigravity() -> (pid: pid_t, tty: String?)? {
     var pid = getppid()
     for _ in 0..<8 {
         guard pid > 1, let facts = processFacts(pid) else { break }
-        if let path = exePath(pid), baseName(path) == "agy" { return (pid, facts.tty) }
+        if facts.comm == "agy" || exePath(pid).map({ baseName($0) == "agy" }) == true { return (pid, facts.tty) }
         pid = facts.ppid
     }
     return nil

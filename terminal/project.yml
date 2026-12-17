@@ -22,9 +22,11 @@ settings:
   # every configuration. Taking MAKE_IT_YOURS out of Release turns them all off again; the samples stay Debug-only.
   # Missions (missions-plan.md MS0.3): built in Debug only until MS12 adds MISSIONS to Release. TerminalKit's
   # Package.swift defines it for debug builds the same way, and tools/release.sh checks a release has none of it.
+  # Memory (docs/44-memory-in-terminal.md MEM3.1): separable extension seam built in Debug only until MEM6 adds
+  # CORAL_MEMORY to Release; scripts/memory-check.sh and tools/release.sh check a release carries none of it.
   configs:
     Debug:
-      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG MAKE_IT_YOURS MISSIONS"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG MAKE_IT_YOURS MISSIONS CORAL_MEMORY"
     Release:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MAKE_IT_YOURS"
 packages:
@@ -314,6 +316,7 @@ targets:
         basedOnDependencyAnalysis: false
       - name: Embed helpers
         script: |
+          set -e
           helpers="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
           mkdir -p "$helpers"
           # A new file renamed over the old one, never a copy into it: the kernel kills a running host (and fails the
@@ -323,6 +326,16 @@ targets:
           embed coral-pty-host
           rm -f "$helpers/coral-attach"
           embed coral-terminal
+          if [ "${CONFIGURATION}" = "Debug" ] && [ -f "${SRCROOT}/../memory/Package.swift" ]; then
+            scratch="${PROJECT_TEMP_DIR}/spm-coral-memory"
+            xcrun swift build --package-path "${SRCROOT}/../memory" --scratch-path "$scratch" -c debug --product coral-memory
+            bin="$(xcrun swift build --package-path "${SRCROOT}/../memory" --scratch-path "$scratch" -c debug --show-bin-path)/coral-memory"
+            cp -f "$bin" "$helpers/.coral-memory.new"
+            codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --options runtime "$helpers/.coral-memory.new"
+            mv -f "$helpers/.coral-memory.new" "$helpers/coral-memory"
+          else
+            rm -f "$helpers/coral-memory"
+          fi
         basedOnDependencyAnalysis: false
       # P2.2: the sandboxed Parts runner (docs/36 §8.1), in every build since Make it yours shipped (V1.6, 2026-12-04).
       # Signed here with its entitlements file and nothing else; tools/release.sh signs it again with the Developer ID

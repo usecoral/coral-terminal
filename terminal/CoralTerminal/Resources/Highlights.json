@@ -1,0 +1,31 @@
+{
+  "0.2.16": [
+    "Your app, live beside the agent.",
+    "Mark it, draw on it, send it.",
+    "Agents can click through it too."
+  ],
+  "0.2.12": [
+    "189 themes, from Catppuccin to Nord, built in.",
+    "Search them, or let the dice pick one.",
+    "A live preview shows your pick as you change it."
+  ],
+  "0.2.5": [
+    "Agents start agents",
+    "One group, only what differs",
+    "Off until you allow it"
+  ],
+  "0.2.4": [
+    "Antigravity in Usage",
+    "Antigravity tabs get their name"
+  ],
+  "0.2.3": [
+    "Chat for Antigravity",
+    "⌘E switches screen and chat",
+    "Antigravity's own logo"
+  ],
+  "0.2.1": [
+    "⇧⌘R runs a saved command",
+    "Aliases per project or everywhere",
+    "Save a line you ran with a right-click"
+  ]
+}

@@ -16,6 +16,10 @@ protocol StoredReading: AnyObject {
     func agentStartGrants() -> [(project: String, name: String?, granted: Date)]
     /// LP13: the projects that let their agents use the preview, the same way.
     func previewGrants() -> [(project: String, name: String?, granted: Date)]
+    #if MISSIONS
+    /// MS3.8: the splits the person undid twice (Settings › Missions › What Coral learned), each with its project's name.
+    func missionTasteRules() -> [(rule: MissionTaste.Rule, name: String?)]
+    #endif
 }
 
 extension TerminalSettings: StoredReading {
@@ -36,6 +40,14 @@ extension TerminalSettings: StoredReading {
         return database.grants().filter { $0.power == AgentActs.previewPower }
             .map { (project: $0.project, name: names[$0.project], granted: $0.granted) }
     }
+
+    #if MISSIONS
+    func missionTasteRules() -> [(rule: MissionTaste.Rule, name: String?)] {
+        guard let database else { return [] }
+        let names = Dictionary(((try? database.projects()) ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return ((try? database.tasteRules()) ?? []).map { (rule: $0, name: names[$0.project]) }
+    }
+    #endif
 
     func newestSnapshot() -> Date? {
         let file = PrivacyActions.appFile

@@ -36,9 +36,13 @@ struct IntegrationsPage: View {
         .onAppear {
             // The page is open: here gh may be asked (`gh auth status` reaches github.com).
             setup.refreshLogin(network: true)
-            SettingsWindowController.shared.state.goBack = { guard detail else { return false }; go(false); return true }
+            SettingsWindowController.shared.state.setGoBack(for: .integrations) {
+                guard detail else { return false }
+                go(false)
+                return true
+            }
         }
-        .onDisappear { SettingsWindowController.shared.state.goBack = nil }
+        .onDisappear { SettingsWindowController.shared.state.clearGoBack(for: .integrations) }
         .onChange(of: pulse.generation) { if pulse.ids.contains("integrations.github") { go(false) } }
     }
 
@@ -56,10 +60,58 @@ struct IntegrationsPage: View {
         SettingsPageView(page: .integrations) {
             SettingsSection("Made by Coral") {
                 GitHubIntegrationRow(setup: setup) { go(true) }
+                #if CORAL_MEMORY
+                SettingsDivider()
+                MemoryIntegrationRow()
+                #endif
             }
         }
     }
 }
+
+#if CORAL_MEMORY
+/// Optional Extensions/Integrations card linking to `Settings -> Memory` (`MEM4.1`).
+private struct MemoryIntegrationRow: View {
+    @State private var hovering = false
+    @State private var memoryOn = MemoryExtension.readState().enabled
+
+    var body: some View {
+        Button {
+            SettingsWindowController.shared.state.select(.memory)
+        } label: {
+            SettingsRow(
+                id: "integrations.memory",
+                label: "Coral Memory",
+                detail: "Notes and decisions carried across agent sessions\n"
+                    + (memoryOn ? "\u{25CF} Enabled" : "\u{25CB} Off until you turn it on")
+            ) {
+                Icon(.brain, size: 16)
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.overlay(0.08), in: .rect(cornerRadius: 7))
+            } trailing: {
+                HStack(spacing: 10) {
+                    TrailingWord(memoryOn ? "On" : "Off")
+                    Icon(.arrowRight, size: 12)
+                        .foregroundStyle(Theme.textTertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .background(Theme.overlay(hovering ? 0.03 : 0))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { over in withAnimation(Motion.hover) { hovering = over } }
+        .onAppear { memoryOn = MemoryExtension.readState().enabled }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryExtension.changed)) { _ in
+            memoryOn = MemoryExtension.readState().enabled
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens Memory settings")
+    }
+}
+#endif
 
 /// GitHub's row: its mark, what it does and gh's state, the switch, and the way to its page.
 private struct GitHubIntegrationRow: View {

@@ -64,6 +64,12 @@ final class AgentActs {
     var missionsMetering: @MainActor (Bool) -> Void = { _ in }
     /// Leads whose propose is reading the repo's files before its write (MS3.1).
     var proposing: Set<String> = []
+    #if CORAL_MEMORY
+    /// MEM5.1: Memory root and binary override for recording `projects/<slug>/missions/<id>.md` on Land, Stop, or Close.
+    var memoryRoot: URL = MemoryExtension.defaultRootURL()
+    var memoryBinary: URL?
+    private var missionMemoryTask: Task<Void, Never>?
+    #endif
     #endif
 
     // MARK: State
@@ -131,6 +137,9 @@ final class AgentActs {
             return usage.tools
         }
         #endif
+        #if CORAL_MEMORY
+        MemoryExtension.syncAtLaunch()
+        #endif
         let asks = AgentStartAsks.shared
         asks.isKeyWindow = { id in WorkspaceWindowController.all.first { AnyHashable(ObjectIdentifier($0.ui)) == id }?.window.isKeyWindow ?? false }
         asks.announce = { words, id in WorkspaceWindowController.all.first { AnyHashable(ObjectIdentifier($0.ui)) == id }?.ui.announce(words) }
@@ -177,7 +186,13 @@ final class AgentActs {
         guard let (controller, caller) = find(relay.caller) else { return act.answer(.notFromTab, [Self.notFromTab]) }
         act.caller = caller
         switch relay.verb {
-        case .start: start(act, controller: controller, caller: caller)
+        case .start:
+            #if MISSIONS
+            // A lead or a step's agent starts agents only as steps (the MS3 audit): a plain start would skip Ask first,
+            // the budget, agents at once and the person's Stop.
+            if let refusal = missionStartRefusal(caller) { return act.answer(refusal.code, [refusal.words]) }
+            #endif
+            start(act, controller: controller, caller: caller)
         case .send: send(act, controller: controller, caller: caller)
         case .read: read(act, controller: controller, caller: caller)
         case .stop: stop(act, controller: controller, caller: caller)
@@ -878,6 +893,8 @@ extension AgentActs {
                     await self.revise(act, mission: mission, steps: steps, body: body, database: database)
                 }
             case .start(let mission, let step, let key):
+                // A new version being saved may drop this step (the MS3 audit): its start waits for the write.
+                guard !proposing.contains(caller.id) else { return act.answer(.no, ["A plan from this tab is being saved"]) }
                 // MS3.7: a fresh read first, so a start never goes past the mission's limit by more than a read.
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -931,7 +948,9 @@ extension AgentActs {
         case .create(_, let s, _), .replace(_, _, let s, _): s
         default: []
         }
-        let shape = MissionShaper.shape(MissionTools.shaperSteps(steps), files: repoFiles, maxAgents: maxAgents)
+        // MS3.8: the splits the person undid in this project.
+        let held = ((try? database.tasteRules()) ?? []).filter { $0.project == caller.projectID }
+        let shape = MissionShaper.shape(MissionTools.shaperSteps(steps), files: repoFiles, maxAgents: maxAgents, held: held)
         var id = UUID().uuidString
         if case .replace(let mission, _, _, _) = effect { id = mission }
         // The secret pass on the plan too (the MS2 audit): it is shown to the person and read back by agents.
@@ -962,19 +981,23 @@ extension AgentActs {
     /// The guard follows the store: the lead of every mission not landed, stopped or interrupted leads (MS2.3), and each
     /// step at work in such a mission has its brief (MS2.4); no one else has either. With Missions off, no one does.
     func syncGuard(_ database: TerminalDatabase) {
-        guard missionsOn(), let state = try? database.missionToolState() else {
+        guard missionsOn() else {
             try? setLeads([])
             try? setBriefs([:])
             MissionCards.shared.clear()
+            missionsMetering(false)
             return
         }
+        // A failed read keeps the guard as it is (fail closed): clearing it would free every lead to write files.
+        guard let state = try? database.missionToolState() else { return }
         let previous = (try? database.previousVersions(state.missions.map(\.id))) ?? [:]
         MissionCards.shared.update(missions: state.missions, steps: state.steps, previous: previous,
                                    meters: (try? database.spendMeters()) ?? [:])
         let led = state.missions.filter { MissionState.led.contains($0.state) }
         // MS3.7: usage reads keep the card's pace while a mission's spend is metered.
         missionsMetering(state.missions.contains { [.running, .reviewing].contains($0.state) })
-        try? setLeads(Set(led.compactMap(\.record.leadTab).flatMap(guardIDs)))
+        // A tab whose plan is being saved leads already (the propose set its guard before the git scan).
+        try? setLeads(Set((led.compactMap(\.record.leadTab) + proposing).flatMap(guardIDs)))
         var briefs: [String: String] = [:]
         for step in state.steps where MissionTools.busy.contains(step.state) {
             guard let tab = step.record.tabID,
@@ -995,8 +1018,87 @@ extension AgentActs {
         for controller in windows() { controller.ui.chats.sends.cancelAgentSends(tabs: Set(stopped.tabs)) }
         syncGuard(database)
         stopAgents(stopped.tabs)
+        #if CORAL_MEMORY
+        scheduleMissionWorkstreamRecord(id, outcome: .stopped, database: database)
+        #endif
         return stopped.tabs
     }
+
+    /// Closes a mission's private `plan.md` and `briefs/`, recording a redacted `projects/<slug>/missions/<id>.md`
+    /// summary first when Coral Memory is enabled (`MEM5.1`).
+    @discardableResult
+    func closeMission(_ id: String) throws -> MissionFiles.Closed {
+        #if CORAL_MEMORY
+        if let database = database() {
+            scheduleMissionWorkstreamRecord(id, outcome: .closed, database: database)
+        }
+        #endif
+        return try missionFiles.close(id)
+    }
+
+    #if CORAL_MEMORY
+    private var shouldRecordMissionMemory: Bool {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            return true
+        }
+        return memoryRoot.standardizedFileURL.path != MemoryExtension.defaultRootURL().standardizedFileURL.path
+    }
+
+    func flushMissionMemoryTasks() async {
+        await missionMemoryTask?.value
+    }
+
+    func scheduleMissionWorkstreamRecord(
+        _ id: String,
+        outcome: MissionMemoryRecorder.Outcome,
+        database: TerminalDatabase
+    ) {
+        guard shouldRecordMissionMemory,
+              let snap = MissionMemoryRecorder.snapshot(
+                  missionID: id,
+                  outcome: outcome,
+                  database: database,
+                  files: missionFiles,
+                  at: now()
+              ) else {
+            return
+        }
+        if outcome == .closed,
+           snap.mission.state == .landed,
+           snap.planMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return
+        }
+        let previous = missionMemoryTask
+        let root = memoryRoot
+        let binary = memoryBinary
+        missionMemoryTask = Task {
+            await previous?.value
+            _ = await MissionMemoryRecorder.record(snap, root: root, binary: binary)
+        }
+    }
+
+    /// Records a Mission workstream summary (`projects/<slug>/missions/<id>.md`) and returns `true` when written.
+    @discardableResult
+    func recordMissionWorkstream(
+        _ id: String,
+        outcome: MissionMemoryRecorder.Outcome,
+        database explicitDB: TerminalDatabase? = nil
+    ) async -> Bool {
+        guard shouldRecordMissionMemory,
+              let db = explicitDB ?? database(),
+              let snap = MissionMemoryRecorder.snapshot(
+                  missionID: id,
+                  outcome: outcome,
+                  database: db,
+                  files: missionFiles,
+                  at: now()
+              ) else {
+            return false
+        }
+        await missionMemoryTask?.value
+        return await MissionMemoryRecorder.record(snap, root: memoryRoot, binary: memoryBinary)
+    }
+    #endif
 
     /// Stop pressed on the card: a failure is said in a toast in the lead's window, never thrown at the view.
     func stopMissionFromCard(_ id: String) {
@@ -1075,11 +1177,16 @@ extension AgentActs {
         guard let running = try? database.missionToolState(),
               let resumed = running.missions.first(where: { $0.id == id }) else { return "Coral couldn't read the mission" }
         let finish = MissionSpend.finishDraft(mission: resumed, steps: running.steps, pausing: pausing, to: room)
-        switch await applyMissionEdit(finish.draft, answers: finish.answers) {
-        case .applied: return nil
-        case .asks: return "Coral couldn't move the steps"
-        case .failed(let words): return words
+        // Coral's move, not the person's routing taste (the MS3 review).
+        let outcome = await applyMissionEdit(finish.draft, answers: finish.answers, keepsTaste: false)
+        guard outcome == .applied else {
+            // Nothing moved: it stays paused at its limit, as it was.
+            try? database.repauseForBudget(id, at: now())
+            syncGuard(database)
+            if case .failed(let words) = outcome { return words }
+            return "Coral couldn't move the steps"
         }
+        return nil
     }
 
     func budgetFromCard(_ id: String, _ pick: MissionBudgetPick) {
@@ -1197,7 +1304,7 @@ extension AgentActs {
         }
         let steps = try? database.missionToolState().steps
         var task = briefText(mission: mission, step: step, steps: steps ?? [step])
-        if let note = restart?.note { task = note + "\n\n" + task }
+        if let note = restart?.note { task = MissionTools.withoutSecrets(note) + "\n\n" + task }
         var args = ["kind": step.record.agent ?? "default", "task": task,
                     "worktree": MissionTools.branch(mission: mission.id, key: key), "name": AgentSendText.name(step.record.title, limit: 60)]
         if let model = step.record.model { args["model"] = model }
@@ -1211,10 +1318,12 @@ extension AgentActs {
             if answer.code == .ok, let self, let tab = holder.act?.targets.first {
                 let launch = self.find(caller: tab)?.model.launches[tab]
                 // The branch git made ("-2" when the name was taken), or the kept one when it started in its worktree.
-                try? self.database()?.writeStepStarted(mission: mission.id, step: step.id, tab: tab,
-                                                       branch: launch?.worktree?.branch ?? branch,
-                                                       worktree: launch?.workingFolder, agent: step.record.agent ?? "default",
-                                                       model: step.record.model, at: self.now())
+                let kept = try? self.database()?.writeStepStarted(mission: mission.id, step: step.id, tab: tab,
+                                                                  branch: launch?.worktree?.branch ?? branch,
+                                                                  worktree: launch?.workingFolder, agent: step.record.agent ?? "default",
+                                                                  model: step.record.model, at: self.now())
+                // Stopped, paused or waiting for Start while it opened (the MS3 audit): the agent doesn't run.
+                if kept == false { self.stopAgents([tab]) }
                 // Its brief is there for the next time its session starts (restart, resume, compaction).
                 if let database = self.database() { self.syncGuard(database) }
             }
@@ -1240,8 +1349,10 @@ extension AgentActs {
     /// stop and restart (unchanged ones keep going), and the lead hears what the person changed.
     /// `by` (MS3.4): the person's Edit, the lead's new version (`words`: its briefs and plan, written once it applies),
     /// or the person's Undo changes. The lead hears the person's changes as a message; its own come back as its answer.
+    /// `note`: what a restarted agent hears before its brief, in place of the edit's own note (Undo split, MS3.8).
     func applyMissionEdit(_ draft: MissionEdit.Draft, answers: [String: MissionEdit.Keep], by: MissionChange.By = .person,
-                          words: (steps: [FaceMissionStep], body: String?)? = nil) async -> EditOutcome {
+                          words: (steps: [FaceMissionStep], body: String?)? = nil, note custom: String? = nil,
+                          leadNote customLead: String? = nil, keepsTaste: Bool = true) async -> EditOutcome {
         guard missionsOn(), let database = database() else { return .failed(MissionTools.offWords) }
         guard let before = try? database.missionToolState(),
               let mission = before.missions.first(where: { $0.id == draft.missionID }) else {
@@ -1256,11 +1367,17 @@ extension AgentActs {
         }
         // Read again after git: the plan and the check in the write are made from the same steps.
         guard let state = try? database.missionToolState() else { return .failed("Coral couldn't read the mission") }
+        // A changed step that got its agent during the git reads wasn't probed: unknown counts as work (the MS3 review).
+        for step in state.steps where step.record.missionID == mission.id && changes[step.id] == .changed
+            && step.record.tabID != nil && answers[step.id] == nil
+            && before.steps.first(where: { $0.id == step.id })?.record.tabID != step.record.tabID {
+            hasWork.insert(step.id)
+        }
         let plan = MissionEdit.plan(original: state.steps, draft: draft, hasWork: hasWork, answers: answers)
         if !plan.asks.isEmpty { return .asks(plan.asks) }
         let ids: [String: String]
         do {
-            ids = try database.writeMissionEdit(draft, plan: plan, seen: MissionEdit.seen(state.steps, mission: mission.id),
+            ids = try database.writeMissionEdit(draft, plan: plan, seen: draft.seen ?? MissionEdit.seen(state.steps, mission: mission.id),
                                                 by: by, at: now())
         } catch let error as MissionEditError {
             return .failed(Self.words(error))
@@ -1268,6 +1385,11 @@ extension AgentActs {
             return .failed("Coral couldn't save the edit")
         }
         if let words { writeRevisedWords(words.steps, body: words.body, mission: mission.id, database: database) }
+        // MS3.8: what the person's own Edit shows of their taste (a merge counts like an Undo split).
+        if by == .person, keepsTaste {
+            try? database.keepTaste(MissionTaste.notes(fromEdit: draft, original: state.steps, project: mission.record.projectID),
+                                    mission: mission.id, at: now())
+        }
         let tabs = plan.acts.map { act -> String in
             switch act {
             case .brief(_, let tab), .newAgent(_, let tab, _), .fresh(_, let tab), .stop(_, let tab): tab
@@ -1289,8 +1411,10 @@ extension AgentActs {
             case .stop: continue
             case .brief(let id, let tab):
                 guard let step = after.steps.first(where: { $0.id == id }), let was = old[id], let new = drafts[id] else { continue }
-                let note = MissionChange.restartNote(by: by, old: was, new: new, keptWork: hasWork.contains(id))
-                tell(tab, note + "\n\n" + briefText(mission: edited, step: step, steps: after.steps))
+                let note = custom ?? MissionChange.restartNote(by: by, old: was, new: new, keptWork: hasWork.contains(id))
+                // The lead's version is Coral's news, never framed as the person's edit (the MS3 audit).
+                tell(tab, note + "\n\n" + briefText(mission: edited, step: step, steps: after.steps),
+                     as: by == .lead ? .coral : .personEdit)
                 // Its tab follows the new title in the sidebar (the live test: it kept the old one).
                 if let controller = find(caller: tab), let current = controller.model.tabs.first(where: { $0.id == tab }),
                    let title = MissionEdit.tabTitle(current: current.title, old: was.record.title, new: step.record.title) {
@@ -1304,7 +1428,7 @@ extension AgentActs {
                     continue
                 }
                 let kept: String? = if case .newAgent(_, _, let folder) = act { folder } else { nil }
-                let note = MissionChange.restartNote(by: by, old: was, new: new, keptWork: kept != nil && hasWork.contains(id))
+                let note = custom ?? MissionChange.restartNote(by: by, old: was, new: new, keptWork: kept != nil && hasWork.contains(id))
                 let relay = FaceActRelay(id: UUID(), verb: .mission, args: [:],
                                          caller: controller.store.session(of: lead) ?? UUID(), targets: [])
                 let title = AgentSendText.name(step.record.title, limit: 40)
@@ -1318,6 +1442,10 @@ extension AgentActs {
             }
         }
         if let lead = edited.record.leadTab, by != .lead {
+            if let customLead {
+                tell(lead, customLead)
+                return .applied
+            }
             let note = MissionEdit.leadNote(changes: changes, draft: draft, restarted: restarted)
             tell(lead, by == .undo ? note.replacingOccurrences(of: "The person edited the plan in Coral",
                                                                 with: "The person undid the last change to the plan in Coral") : note)
@@ -1388,6 +1516,95 @@ extension AgentActs {
         return await settle(draft, by: .undo, answers: [:])
     }
 
+    /// A plain start from a mission's lead or one of its steps: refused while the mission isn't over.
+    private func missionStartRefusal(_ caller: TabItem) -> MissionTools.Refusal? {
+        guard missionsOn(), let database = database(), let state = try? database.missionToolState() else { return nil }
+        switch MissionTools.role(of: caller.id, missions: state.missions, steps: state.steps) {
+        case .none: return nil
+        case .lead(let mission), .worker(let mission, _):
+            guard ![.stopped, .landed].contains(mission.state) else { return nil }
+            return MissionTools.Refusal(code: .no, words: "In a mission, agents start as its steps: propose_plan and start_step, "
+                                        + "so Coral keeps the plan's limits and the person's Stop")
+        }
+    }
+
+    // MARK: Undo split (MS3.8)
+
+    /// The card's Undo split: the other steps stop, the first step's agent restarts with the whole plan and gathers their
+    /// work from their branches; Coral changes no git state. Kept as the person's taste for the shaper.
+    func undoSplit(_ missionID: String) async -> EditOutcome {
+        guard missionsOn(), let database = database() else { return .failed(MissionTools.offWords) }
+        guard let state = try? database.missionToolState(),
+              let mission = state.missions.first(where: { $0.id == missionID }) else { return .failed("Coral couldn't read the mission") }
+        let draft: MissionEdit.Draft
+        switch MissionUndoSplit.draft(mission, steps: state.steps) {
+        case .success(let d): draft = d
+        case .failure(let refusal): return .failed(refusal.words)
+        }
+        guard let keeper = MissionUndoSplit.keeper(mission, steps: state.steps) else { return .failed("Nothing to undo") }
+        let others = state.steps.filter { $0.record.missionID == missionID && $0.id != keeper.id }
+            .sorted { $0.record.position < $1.record.position }
+        let files = missionFiles
+        // The keeper's brief names the others' branches and worktrees (read before Apply drops their rows).
+        let own = (try? files.readBrief(mission: missionID, step: keeper.id)) ?? nil
+        let words = MissionUndoSplit.briefWords(own: own.flatMap(MissionUndoSplit.ownWords),
+                                                others: others.map { ($0, (try? files.readBrief(mission: missionID, step: $0.id)) ?? nil) })
+        do { _ = try files.writeBrief(MissionTools.withoutSecrets(words), mission: missionID, step: keeper.id) } catch {
+            return .failed("Coral couldn't write the brief")
+        }
+        let key = MissionTools.key(of: keeper, mission: missionID)
+        let outcome = await applyMissionEdit(draft, answers: [keeper.id: .work], by: .undoSplit,
+                                             note: MissionUndoSplit.restartNote(others: others.count),
+                                             leadNote: MissionUndoSplit.leadNote(keeper: key, started: keeper.record.tabID != nil))
+        guard case .applied = outcome else {
+            // Nothing applied: the keeper's words go back to its own.
+            _ = try? files.writeBrief(own ?? "", mission: missionID, step: keeper.id)
+            return outcome
+        }
+        try? database.reshape(missionID, reason: MissionUndoSplit.reason, atOnce: 1, at: now())
+        try? database.keepTaste([MissionUndoSplit.note(mission, steps: state.steps)], mission: missionID, at: now())
+        syncGuard(database)
+        return outcome
+    }
+
+    func undoSplitFromCard(_ id: String) {
+        Task { @MainActor in
+            if case .failed(let words) = await undoSplit(id) {
+                WorkspaceWindowController.current?.ui.showToast(Toast(text: words, dot: true))
+            }
+        }
+    }
+
+    /// Before Undo changes brings an undone split back: the keeper's words lose Coral's part about the others (its
+    /// restart reads them). Returns the words as they were, to put back if the version doesn't apply.
+    private func beforeSplitComesBack(_ draft: MissionEdit.Draft, database: TerminalDatabase) -> [String: String] {
+        guard let state = try? database.missionToolState(),
+              let mission = state.missions.first(where: { $0.id == draft.missionID }),
+              mission.record.shapeReason == MissionUndoSplit.reason, draft.steps.count > 1 else { return [:] }
+        var was: [String: String] = [:]
+        for step in state.steps where step.record.missionID == draft.missionID {
+            guard let words = (try? missionFiles.readBrief(mission: draft.missionID, step: step.id)) ?? nil,
+                  words.contains(MissionUndoSplit.othersMarker) else { continue }
+            was[step.id] = words
+            _ = try? missionFiles.writeBrief(MissionUndoSplit.ownWords(words) ?? "", mission: draft.missionID, step: step.id)
+        }
+        return was
+    }
+
+    /// After Undo changes brought an undone split back: it splits again, and that undo no longer counts as taste.
+    private func afterSplitCameBack(_ missionID: String, database: TerminalDatabase) {
+        guard let state = try? database.missionToolState(),
+              let mission = state.missions.first(where: { $0.id == missionID }),
+              mission.record.shapeReason == MissionUndoSplit.reason else { return }
+        let steps = state.steps.filter { $0.record.missionID == missionID }
+        guard steps.count > 1 else { return }
+        let shaper = steps.map { MissionShaper.Step(key: $0.id, scope: $0.record.scope, waitsFor: $0.waitsFor) }
+        try? database.reshape(missionID, reason: nil, atOnce: MissionUndoSplit.atOnce(shaper, maxAgents: mission.record.maxAgents),
+                              at: now())
+        try? database.unkeepUndoSplit(mission: missionID)
+        syncGuard(database)
+    }
+
     /// Apply a held version (Undo, or the lead's waiting for the person) once the person answered keep or clean.
     func answerPending(_ mission: String, step: String, keep: MissionEdit.Keep) async -> EditOutcome {
         guard var pending = MissionCards.shared.pending[mission] else { return .failed("Nothing waits") }
@@ -1401,7 +1618,14 @@ extension AgentActs {
     /// its own version once it applies.
     private func settle(_ draft: MissionEdit.Draft, by: MissionChange.By, answers: [String: MissionEdit.Keep],
                         words: (steps: [FaceMissionStep], body: String?)? = nil) async -> EditOutcome {
+        let store = database()
+        let cut = by == .undo && store != nil ? beforeSplitComesBack(draft, database: store!) : [:]
         let outcome = await applyMissionEdit(draft, answers: answers, by: by, words: words)
+        if by == .undo, case .applied = outcome, let store { afterSplitCameBack(draft.missionID, database: store) }
+        // Not applied (held for keep or clean, or refused): the keeper keeps its whole-plan words (the MS3 review).
+        if outcome != .applied {
+            for (step, text) in cut { _ = try? missionFiles.writeBrief(text, mission: draft.missionID, step: step) }
+        }
         switch outcome {
         case .asks(let ids):
             MissionCards.shared.pending[draft.missionID] = MissionCards.Pending(draft: draft, by: by, asks: ids,
@@ -1424,7 +1648,8 @@ extension AgentActs {
     private func tell(_ tab: String, _ text: String, as relation: AgentSendText.LeadRelation = .personEdit) {
         guard let controller = find(caller: tab) else { return }
         let nonce = AgentSendText.nonce()
-        guard case .success(let send) = AgentSendText.make(sender: .missionEdit, tab: tab, body: .text(text),
+        // The secret pass on everything Coral types into an agent (the MS3 audit: step titles crossed unredacted).
+        guard case .success(let send) = AgentSendText.make(sender: .missionEdit, tab: tab, body: .text(MissionTools.withoutSecrets(text)),
                                                            key: "edit:" + nonce, lead: relation, nonce: nonce) else { return }
         _ = controller.ui.chats.sends.add(send, seen: true)
     }
@@ -1506,7 +1731,8 @@ extension AgentActs {
             return .failed("Coral couldn't find the project's folder")
         }
         do {
-            return .saved(try MissionFiles.saveToRepo(document.exported, title: document.title, project: folder))
+            return .saved(try MissionFiles.saveToRepo(MissionTools.withoutSecrets(document.exported), title: document.title,
+                                                      project: folder))
         } catch .notAFolder(let path) {
             return .failed("\(path) isn't a folder in the project: nothing was saved")
         } catch {

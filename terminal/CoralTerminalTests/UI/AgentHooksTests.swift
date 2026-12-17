@@ -409,7 +409,9 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertEqual(try launch("codex", ["exec", "x"], env: env), "[-c][hooks.Stop=[{a=\"b c\"}]][exec][x]occ=\nexit=0")
         // Not at a terminal (a script's pipe, another agent's tool): nothing added.
         XCTAssertEqual(try launch("claude", ["x"], env: env, terminal: false), "[x]occ=\nexit=0")
-        XCTAssertEqual(try launch("opencode", ["run"], env: env), "[run]occ={\"plugin\":[\"file:///p/\"]}\nexit=0")
+        XCTAssertEqual(try launch("opencode", ["run"], env: env), "[run][--standalone]occ={\"plugin\":[\"file:///p/\"]}\nexit=0")
+        XCTAssertEqual(try launch("opencode", [], env: env), "[--standalone]occ={\"plugin\":[\"file:///p/\"]}\nexit=0")
+        XCTAssertEqual(try launch("opencode", ["auth", "list"], env: env), "[auth][list]occ={\"plugin\":[\"file:///p/\"]}\nexit=0")
         // OpenCode config the person set stays theirs.
         XCTAssertEqual(try launch("opencode", ["run"], env: env.merging(["OPENCODE_CONFIG_CONTENT": "{}"]) { $1 }),
                        "[run]occ={}\nexit=0")

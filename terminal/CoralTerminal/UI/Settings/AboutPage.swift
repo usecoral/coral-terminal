@@ -133,8 +133,8 @@ struct AboutPage: View {
         }
         .clipped()
         // Esc goes back to About first; the window closes only from About.
-        .onAppear { SettingsWindowController.shared.state.goBack = backIfOpen }
-        .onDisappear { SettingsWindowController.shared.state.goBack = nil }
+        .onAppear { SettingsWindowController.shared.state.setGoBack(for: .about, backIfOpen) }
+        .onDisappear { SettingsWindowController.shared.state.clearGoBack(for: .about) }
         // A search result on About while the list shows: back to About, where its row pulses.
         .onChange(of: pulse.generation) {
             if pulse.ids.contains(where: { $0.hasPrefix("about.") }) { go(nil) }

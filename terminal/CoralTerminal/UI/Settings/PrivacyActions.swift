@@ -61,6 +61,13 @@ enum PrivacyActions {
         AgentActs.shared.revoked(project: project)
     }
 
+    #if MISSIONS
+    /// Forget on Settings › Missions › What Coral learned (MS3.8): the notes behind the rule are erased.
+    static func forgetMissionTaste(_ rule: MissionTaste.Rule, _ settings: TerminalSettings) {
+        try? settings.database?.forgetTaste(rule)
+    }
+    #endif
+
     /// LP13: the project's agents ask again before using the preview.
     static func revokePreview(project: String, _ settings: TerminalSettings) {
         settings.database?.revoke(project: project, power: AgentActs.previewPower)
@@ -153,22 +160,74 @@ enum PrivacyActions {
 
     // MARK: Erase
 
-    /// Asks, then deletes the app's folder contents, its start files and its UserDefaults, and restarts. When
-    /// some files stay, says so and offers the folder instead of restarting.
+    /// Asks, then deletes the app's folder contents, its start files and its UserDefaults (plus `Memory/` when chosen,
+    /// `MEM4.1`), and restarts. When some files stay, says so and offers the folder instead of restarting.
     static func erase(_ settings: TerminalSettings) async {
         guard !agentsWorking else { return }
-        guard await confirm("Erase all Coral Terminal data?",
-                            "Projects, groups, tabs, notes, pasted images, Recently closed, the commands kept for suggestions, snapshots, "
-                            + "settings, permission switches and the copies of your shell file are deleted from this Mac. Your worktrees stay. Coral Terminal "
-                            + "then starts fresh. This can't be undone.",
-                            action: "Erase") else { return }
+        let baseInfo = "Projects, groups, tabs, notes, pasted images, Recently closed, the commands kept for suggestions, snapshots, "
+            + "settings, permission switches and the copies of your shell file are deleted from this Mac. Your worktrees stay. Coral Terminal "
+            + "then starts fresh. This can't be undone."
+        #if CORAL_MEMORY
+        let memoryRoot = MemoryExtension.defaultRootURL()
+        var memStat = stat()
+        let hasMemoryOnDisk = lstat(memoryRoot.path, &memStat) == 0
+        var alsoEraseMemory = false
+        if hasMemoryOnDisk {
+            let alert = NSAlert()
+            alert.messageText = "Erase all Coral Terminal data?"
+            alert.informativeText = baseInfo + "\n\nYou also have saved notes in Coral Memory (\(MemoryVendorInfo.shownPath(for: memoryRoot)))."
+            alert.addButton(withTitle: "Erase Terminal & Memory")
+            alert.addButton(withTitle: "Erase Terminal Only")
+            alert.addButton(withTitle: "Cancel")
+            alert.buttons[0].hasDestructiveAction = true
+            alert.buttons[0].keyEquivalent = ""
+            alert.buttons[1].hasDestructiveAction = true
+            alert.buttons[1].keyEquivalent = ""
+            alert.buttons[2].keyEquivalent = "\r"
+            let choice = await TrustSheets.present(alert, on: settingsWindow, escapeButton: 2)
+            switch choice {
+            case .alertFirstButtonReturn:
+                alsoEraseMemory = true
+            case .alertSecondButtonReturn:
+                alsoEraseMemory = false
+            default:
+                return
+            }
+        } else {
+            guard await confirm("Erase all Coral Terminal data?", baseInfo, action: "Erase") else { return }
+        }
+        #else
+        guard await confirm("Erase all Coral Terminal data?", baseInfo, action: "Erase") else { return }
+        #endif
         guard !agentsWorking else { return }
         settings.closeDatabase()
+        #if CORAL_MEMORY
+        var memoryFailed: [URL] = []
+        if alsoEraseMemory {
+            memoryFailed = await EraseAll.eraseMemory(root: memoryRoot)
+        }
+        #endif
         // A minute's grace: a tab starting right now still needs its files, and deletes them itself once it runs.
         StartScript.sweep(home: FileManager.default.homeDirectoryForCurrentUser, olderThan: 60)
         let folder = AgentGuard.appSupportFolder
-        let failed = EraseAll.erase(folder: folder, defaults: .standard,
-                                    domain: Bundle.main.bundleIdentifier ?? "app.usecoral.Terminal")
+        #if CORAL_MEMORY
+        let excludedPaths: Set<String> = alsoEraseMemory
+            ? []
+            : [
+                memoryRoot.standardizedFileURL.path,
+                memoryRoot.resolvingSymlinksInPath().standardizedFileURL.path,
+            ]
+        #else
+        let excludedPaths: Set<String> = []
+        #endif
+        var failed = EraseAll.erase(folder: folder, defaults: .standard,
+                                    domain: Bundle.main.bundleIdentifier ?? "app.usecoral.Terminal",
+                                    excluding: excludedPaths)
+        #if CORAL_MEMORY
+        for item in memoryFailed where !failed.contains(item) {
+            failed.append(item)
+        }
+        #endif
         guard !failed.isEmpty else {
             EraseAll.relaunch(afterErase: true)
             return
@@ -179,7 +238,7 @@ enum PrivacyActions {
         alert.addButton(withTitle: "Show in Finder")
         alert.addButton(withTitle: "Restart")
         if await TrustSheets.present(alert, on: settingsWindow) == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(folder)
+            NSWorkspace.shared.activateFileViewerSelecting(failed)
         }
         // Restart either way: this run's stores still hold the old data and would write it back.
         EraseAll.relaunch(afterErase: true)

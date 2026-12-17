@@ -132,6 +132,9 @@ enum CoralAction: Hashable, Sendable {
     case appZoomIn, appZoomOut, appZoomReset
     /// Help › Send Feedback… (herdr's `app.feedback`, Figma FB2): Coral's own sheet, empty. Only the person's Send sends.
     case appFeedback
+    /// Help › Rate Coral Terminal… (Figma RV5): Coral's own card at the stars, whatever its schedule says. The person's
+    /// own menu or ⌘K only: no mod or script opens it.
+    case appRate
     /// The open tab's find bar (herdr's `terminal.search`, Figma FD1), with this text in it, or the text it had.
     case terminalSearch(String?)
     /// What floats over the window put away (herdr's `overlay.close`): Coral's peek (`overlayPeek`) as its Esc does,
@@ -325,6 +328,7 @@ enum CoralAction: Hashable, Sendable {
         case .appZoomOut: .appZoomOut
         case .appZoomReset: .appZoomReset
         case .appFeedback: .appFeedback
+        case .appRate: .appRate
         case .terminalSearch: .terminalSearch
         case .overlayClose: .overlayClose
         case .yoursOpen: .yoursOpen
@@ -438,6 +442,7 @@ enum CoralAction: Hashable, Sendable {
         case appZoomOut = "app.zoom_out"
         case appZoomReset = "app.zoom_reset"
         case appFeedback = "app.feedback"
+        case appRate = "app.rate"
         case terminalSearch = "terminal.search"
         case overlayClose = "overlay.close"
         case yoursOpen = "yours.open"
@@ -509,7 +514,7 @@ enum CoralAction: Hashable, Sendable {
             case .sqlOpen: []
             case .tabPeek: ["tab"]
             case .terminalScroll: ["to?", "pages?"]
-            case .appHide, .appHelp, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback: []
+            case .appHide, .appHelp, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .appRate: []
             case .terminalSearch: ["text?"]
             case .overlayClose: ["id?"]
             case .yoursOpen: ["view", "as"]
@@ -593,6 +598,8 @@ enum CoralAction: Hashable, Sendable {
             case .projectCommands: .never
             // The editor has the person's database behind it: only their own click or key opens it.
             case .sqlOpen: .never
+            // Asking the person for stars is Coral's own, from its menu or ⌘K: never a view's.
+            case .appRate: .never
             // The way home and the person's own clicks stay theirs (section 3.2): the clipboard by name, processes,
             // a hand-off, a recipe, the reset, a layout file from disk or a copy written as one. Reopening a closed
             // tab starts its agent again, which is agents.start's to decide (K10); a server's page is a link, which
@@ -627,6 +634,8 @@ enum CoralAction: Hashable, Sendable {
                  .tabSettle,
                  // K3+++: the sheet and the find bar take the keys.
                  .appFeedback, .terminalSearch,
+                 // The rating card opens at the window's top right.
+                 .appRate,
                  // The overlay takes the pointer and the keys.
                  .screenshotTake: true
             case .tabPin, .tabMoveUp, .tabMoveDown, .tabFile, .serverStop, .serverStart, .groupNew, .groupToggle, .groupTint,
@@ -649,7 +658,8 @@ enum CoralAction: Hashable, Sendable {
         /// Stopping and starting processes stays with the person's own click: no Part or script signals or runs them.
         var byName: Bool {
             // A project's .env values are the person's: only their own click, key or menu opens them (EV4).
-            ![.clipboardWrite, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen, .screenshotTake].contains(self)
+            ![.clipboardWrite, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen, .screenshotTake,
+              .appRate].contains(self)
                 && (self != .recipeSave || Unfinished.shows(.recipe))
         }
     }
@@ -778,6 +788,8 @@ enum CoralAction: Hashable, Sendable {
         case .appZoomOut: self = .appZoomOut
         case .appZoomReset: self = .appZoomReset
         case .appFeedback: self = .appFeedback
+        // Not by name (`byName`): refused above.
+        case .appRate: throw ParseError.notByName(name)
         case .terminalSearch:
             // What the bar holds: one line, at most 200 bytes, nothing hidden in it.
             if let text = arguments.first {
@@ -1116,7 +1128,7 @@ final class CoralActions {
             // The window says where it went, with Undo; with none (tests) the move alone.
             if let window { return window.run(action) }
             return model.moveProject(id, toPlace: index)
-        case .tabNew, .tabNewIn, .projectAddFolder, .agentsOrder, .projectRemove, .projectEnv, .projectCommands, .sqlOpen, .tabPeek, .terminalScroll, .appHide, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .terminalSearch, .overlayClose, .yoursOpen, .layoutSet, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
+        case .tabNew, .tabNewIn, .projectAddFolder, .agentsOrder, .projectRemove, .projectEnv, .projectCommands, .sqlOpen, .tabPeek, .terminalScroll, .appHide, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .appRate, .terminalSearch, .overlayClose, .yoursOpen, .layoutSet, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
              .settingsOpen, .lookAppearance, .lookTheme, .tabMoveUp, .tabMoveDown, .tabCloseOthers, .tabCloseAfter, .tabHandOff, .tabReopen, .serverStop, .serverStart, .serverOpen, .serverPreview, .splitNew, .projectAdd, .agentNew, .agentFace,
              .agentFocus, .agentNext, .agentPrevious, .terminalNew, .terminalHome,
              .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .screenshotTake, .focusToggle, .yoursPick, .yoursAsk,

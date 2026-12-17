@@ -61,6 +61,9 @@ island() {
 
 hooks=${CORAL_TERMINAL_HOOKS-}
 file=$hooks/launch/$name
+if island; then
+  file=$hooks/launch/$name.island
+fi
 # pi: only pi.dev's agent takes Coral's extension: a node or bun script (npm, Homebrew, bun), or a launcher that names
 # its package (pnpm and npm shims). A version manager's own shim (volta, mise, asdf) is asked which pi it runs, and
 # that file is checked the same way; the shim itself still runs. Another program named pi (cln's digits of pi) gets
@@ -90,13 +93,54 @@ if [ "$name" = pi ] && [ -t 0 ] && [ -n "${CORAL_TERMINAL_HOOKS-}" ] && [ -e "$C
 fi
 # Only for an agent started at a terminal (stdin is one): a script's or another agent's tool run without one gets
 # none, so a held ask can't stop it.
-if [ -t 0 ] && [ -n "$hooks" ] && [ -e "$hooks/hooks-on" ] && [ -f "$file" ] && [ ! -h "$file" ] && [ -O "$file" ] \
-  && ! island
+if [ -t 0 ] && [ -n "$hooks" ] && [ -e "$hooks/hooks-on" ] && [ -f "$file" ] && [ ! -h "$file" ] && [ -O "$file" ]
 then
   if [ "$name" = opencode ]; then
     if [ -z "${OPENCODE_CONFIG_CONTENT-}" ]; then
       OPENCODE_CONFIG_CONTENT=$(cat "$file")
       export OPENCODE_CONFIG_CONTENT
+      oc_standalone=1
+      oc_first=
+      oc_skip=
+      for oc_arg in "$@"; do
+        if [ -n "$oc_skip" ]; then
+          oc_skip=
+          continue
+        fi
+        case $oc_arg in
+          --)
+            break ;;
+          --standalone | --server | --server=* | --help | -h | --version | -v | --completions=*)
+            oc_standalone= ;;
+          --completions)
+            oc_standalone=
+            oc_skip=1 ;;
+          --log-level)
+            oc_skip=1 ;;
+          -*)
+            ;;
+          *)
+            [ -n "$oc_first" ] || oc_first=$oc_arg ;;
+        esac
+      done
+      case $oc_first in
+        upgrade | update | uninstall | acp | api | debug | auth | mcp | plugin | models | stats | session | service | reload | pair | serve)
+          oc_standalone= ;;
+        run | mini)
+          if [ -n "$oc_standalone" ]; then
+            if [ "${1-}" = "$oc_first" ]; then
+              oc_sub=$1
+              shift
+              set -- "$oc_sub" --standalone "$@"
+            else
+              set -- --standalone "$@"
+            fi
+          fi ;;
+        *)
+          if [ -n "$oc_standalone" ]; then
+            set -- --standalone "$@"
+          fi ;;
+      esac
     fi
   else
     count=$#
@@ -105,6 +149,7 @@ then
     prev=
     here=
     mcp=
+    add_mcp=
     while IFS= read -r line || [ -n "$line" ]; do
       case $line in
         "@? "*)
@@ -137,8 +182,8 @@ then
             ;;
         esac
       fi
-      # Coral's MCP config (AS1) goes only while it is there as this user's own plain file: turning the setting off
-      # removes it, and a --mcp-config naming a missing file stops Claude from starting.
+      # Coral's MCP config (AS1 / MEM3) goes only while it is there as this user's own plain file: turning the setting
+      # off removes it, and a missing config file stops Claude or Copilot from starting.
       if [ -n "$mcp" ]; then
         mcp=
         if [ -f "$line" ] && [ ! -h "$line" ] && [ -O "$line" ]; then
@@ -149,6 +194,19 @@ then
       fi
       if [ "$line" = --mcp-config ]; then
         mcp=1
+        continue
+      fi
+      if [ -n "$add_mcp" ]; then
+        add_mcp=
+        cp_file=${line#@}
+        if [ -n "$cp_file" ] && [ "$cp_file" != "$line" ] && [ -f "$cp_file" ] && [ ! -h "$cp_file" ] && [ -O "$cp_file" ]; then
+          set -- "$@" --additional-mcp-config "$line"
+        fi
+        prev=$line
+        continue
+      fi
+      if [ "$line" = --additional-mcp-config ]; then
+        add_mcp=1
         continue
       fi
       if [ -n "$alt" ] && [ "$prev" = --settings ]; then

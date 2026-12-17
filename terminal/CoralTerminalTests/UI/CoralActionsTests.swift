@@ -211,9 +211,9 @@ final class CoralActionsTests: XCTestCase {
         }
         // Pick What to Change (P3.3), Hide Floating Panels (P4.1) and the six of View › Layout (L9, P8.8) are on the View
         // menu only in a build that runs Parts.
-        XCTAssertEqual(named, PartsRunnerClient.isAvailable ? 28 : 20,
+        XCTAssertEqual(named, PartsRunnerClient.isAvailable ? 29 : 21,
                        "File › New Terminal, New Terminal in Home, Reopen Closed Tab, Edit › Find…, the View items, History's Back, "
-                       + "Forward and search, and Help's Keyboard Shortcuts, What's New and Send Feedback…")
+                       + "Forward and search, and Help's Keyboard Shortcuts, What's New, Send Feedback… and Rate Coral Terminal…")
     }
 
     func testViewMenuTitlesFollowTheWindow() {

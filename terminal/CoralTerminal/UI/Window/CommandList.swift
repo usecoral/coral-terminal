@@ -148,6 +148,7 @@ enum CommandList {
         case .appZoomReset: return item("Actual size", "Window")
         case .terminalSearch: return item("Find in the terminal", "Tabs")
         case .appFeedback: return item("Send feedback", "Window")
+        case .appRate: return item("Rate Coral Terminal", "Window")
         case .windowMinimize: return item("Minimize window", "Window")
         case .windowZoom: return item("Zoom window", "Window")
         case .windowFullscreen: return item("Enter or exit full screen", "Window")
@@ -450,6 +451,7 @@ enum CommandList {
         case .appZoomReset: return .appZoomReset
         case .terminalSearch: return .terminalSearch(nil)
         case .appFeedback: return .appFeedback
+        case .appRate: return .appRate
         case .yoursPick: return .yoursPick
         case .yoursAsk: return .yoursAsk
         case .yoursFloating: return .yoursFloating

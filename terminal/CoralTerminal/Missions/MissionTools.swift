@@ -400,6 +400,12 @@ extension TerminalDatabase {
                 title = t
                 steps = s
                 guard var record = try MissionRecord.fetchOne(db, key: id) else { throw MissionError.notFound(id) }
+                // Checked again in the write (the MS3 audit): `decide` saw a plan nothing of which ran, before an await.
+                let rows = try MissionStepRecord.filter(Column("mission_id") == id).fetchAll(db)
+                guard record.state == MissionState.shaping.rawValue,
+                      rows.allSatisfy({ $0.state == StepState.queued.rawValue && $0.tabID == nil }) else {
+                    throw MissionError.illegalMove(from: record.state, to: "a new plan: a step started meanwhile")
+                }
                 // MS3.4: the version before, for the card's marks (nothing of it ran, so nothing restarted).
                 let before = MissionChange.steps(try Self.stepsWithLinks(db, mission: id), mission: id)
                 try Self.writePrevious(db, mission: id, MissionChange.Previous(number: record.planVersion, steps: before,
@@ -474,6 +480,8 @@ extension TerminalDatabase {
     func reserveStep(mission: String, step: String, maxAgents: Int, at time: Date) throws -> MissionTools.Refusal? {
         try writer.write { db in
             guard var record = try MissionStepRecord.fetchOne(db, key: step) else { throw MissionError.notFound(step) }
+            // The person's Stop, a pause or Ask first is the last word (the MS3 audit): checked in the same write.
+            if let refusal = try Self.startRefusal(db, mission: mission) { return refusal }
             let state = try MissionStep(record).state
             guard state == .queued || state == .failed else {
                 return MissionTools.Refusal(code: .no, words: "This step is \(state.rawValue)")
@@ -502,10 +510,33 @@ extension TerminalDatabase {
         }
     }
 
-    /// A step's agent opened: the step runs in that tab, branch and worktree; the mission runs.
+    /// Why no step of `mission` may start now: it isn't shaping, running or in review, or it waits for the person's
+    /// Start. Nil when one may.
+    static func startRefusal(_ db: Database, mission: String) throws -> MissionTools.Refusal? {
+        guard let record = try MissionRecord.fetchOne(db, key: mission) else { throw MissionError.notFound(mission) }
+        let m = try Mission(record)
+        guard MissionEdit.editable.contains(m.state) else {
+            return MissionTools.Refusal(code: .no, words: "The mission is \(m.state.rawValue): nothing starts")
+        }
+        if m.waitsForStart { return MissionTools.Refusal(code: .no, words: MissionTools.waitForStart) }
+        return nil
+    }
+
+    /// A step's agent opened: the step runs in that tab, branch and worktree; the mission runs. False (nothing
+    /// written, the step given back) when the mission stopped, paused or waits meanwhile: the caller stops the agent.
+    @discardableResult
     func writeStepStarted(mission: String, step: String, tab: String, branch: String?, worktree: String?,
-                          agent: String, model: String?, at time: Date) throws {
+                          agent: String, model: String?, at time: Date) throws -> Bool {
         try writer.write { db in
+            if try Self.startRefusal(db, mission: mission) != nil {
+                if var record = try MissionStepRecord.fetchOne(db, key: step), record.state == StepState.running.rawValue,
+                   record.tabID == nil {
+                    record.state = StepState.queued.rawValue
+                    record.updated = time
+                    try record.update(db)
+                }
+                return false
+            }
             guard var record = try MissionStepRecord.fetchOne(db, key: step) else { throw MissionError.notFound(step) }
             // Reserved by `reserveStep` before its start: running already.
             let current = try MissionStep(record).state
@@ -526,6 +557,7 @@ extension TerminalDatabase {
             }
             try Self.writeAct(db, .stepStart(step: step, agent: agent, model: model, tab: tab), mission: mission, at: time,
                               eventID: "step-start:\(step):\(time.timeIntervalSince1970)")
+            return true
         }
     }
 }

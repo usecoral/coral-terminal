@@ -65,6 +65,8 @@ struct MissionLiveContent: Equatable, Sendable, Identifiable {
         var waits: String?
         /// What changed since the version before (M1.3): was Opus, New, waits changed.
         var marks: [MissionChange.Mark] = []
+        /// A step Undo split stopped (M1.6): folded and dimmed, its branch kept.
+        var stopped = false
     }
 
     enum Status: String, Equatable, Sendable {
@@ -103,6 +105,12 @@ struct MissionLiveContent: Equatable, Sendable, Identifiable {
     var canEdit: Bool { MissionEdit.editable.contains(state) }
     /// Resume on the card: an Interrupted mission goes back to where it was.
     var canResume: Bool { state == .interrupted }
+    /// Undo split ⌥⌘Z (MS3.8): a split that runs and isn't waiting for Start.
+    var canUndoSplit = false
+    /// The spend limit's fact, which the card shows as `needsUsage` while Coral may not read usage (the person's pick,
+    /// 2026-12-17: without usage reads the limit can't hold, so the card says so).
+    var limitFact: String?
+    static let needsUsage = "Spend limit needs usage access"
 
     init(mission: Mission, steps all: [MissionStep], previous: MissionChange.Previous? = nil,
          meters: [MissionSpend.Meter] = [], timeZone: TimeZone = .current) {
@@ -161,12 +169,33 @@ struct MissionLiveContent: Equatable, Sendable, Identifiable {
                            model: waits == nil ? step.model : nil, waits: waits.map { "waits for \($0)" })
             }
         }
+        // M1.6: right after Undo split, one agent now; the stopped steps fold under it.
+        if let change, change.by == .undoSplit, let keeper = steps.first {
+            header = "Undid the split"
+            shape = "One agent now"
+            let who = AgentTrees.kind(keeper.record.agent ?? "", defaultKind: nil)?.displayName ?? "Step 1"
+            reason = MissionUndoSplit.cardLine(keeper: who, others: change.removed)
+            self.change?.outcome = "Coral will remember this"
+            let old = Dictionary(previous?.steps.enumerated().map { ($0.element.title, ($0.offset + 1, $0.element.scope)) } ?? [],
+                                 uniquingKeysWith: { a, _ in a })
+            let stopped = change.removed.enumerated().map { i, title in
+                Row(id: "\(mission.id)-stopped-\(i)", number: old[title]?.0 ?? steps.count + i + 1, title: title,
+                    note: Self.folders(old[title]?.1 ?? []), noteIsFolder: true, stopped: true)
+            }
+            for i in rows.indices { rows[i].marks = [] }  // the line above says what changed
+            rows.insert(contentsOf: stopped, at: max(0, rows.count - 1))
+            rows[rows.count - 1].number = (stopped.map(\.number) + [steps.count]).max()! + 1
+        }
+        canUndoSplit = MissionUndoSplit.can(mission, steps: steps)
         self.rows = rows
         var facts: [String] = []
         if mission.record.shapeReason == nil, steps.count > 1 {
             facts.append("\(mission.atOnce) at once (max \(mission.record.maxAgents))")
         }
-        if let limit = mission.record.spendLimit { facts.append("Within your limit: \(limit)% per mission") }
+        if let limit = mission.record.spendLimit {
+            limitFact = "Within your limit: \(limit)% per mission"
+            facts.append(limitFact!)
+        }
         // MS3.7 (M5): paused at the limit, the card says what was spent and what counted, and asks.
         if mission.state == .paused, let limit = mission.record.spendLimit,
            case let pausing = MissionSpend.pausing(meters, limit: limit, mission: mission, steps: steps), !pausing.isEmpty {

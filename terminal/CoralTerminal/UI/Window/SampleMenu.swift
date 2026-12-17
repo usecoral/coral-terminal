@@ -113,13 +113,15 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         // `-SampleMissionCard 1` opens the mission live card (MS3.1, Figma M1) in a Dark and a Light window.
         // `2` its edit form (M1.2), `3` the card after a change in words (M1.3), `4` that card with version 1 shown and
         // a version waiting for keep or clean.
-        // `5` the plan's reading pane (M1.4), `6` an Ask first plan waiting for Start (M1.5), `7` paused at its limit (M5).
-        if let n = LaunchArgument.integer("SampleMissionCard"), (1...7).contains(n) {
+        // `5` the plan's reading pane (M1.4), `6` an Ask first plan waiting for Start (M1.5), `7` paused at its limit (M5),
+        // `8` right after Undo split (M1.6).
+        if let n = LaunchArgument.integer("SampleMissionCard"), (1...8).contains(n) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 MainActor.assumeIsolated {
                     if n == 5 { MissionCardSample.openPlan() }
                     else if n == 6 { MissionCardSample.open(waiting: true) }
                     else if n == 7 { MissionCardSample.open(paused: true) }
+                    else if n == 8 { MissionCardSample.open(undone: true) }
                     else { MissionCardSample.open(edit: n == 2, changed: n >= 3, expanded: n == 4) }
                 }
             }

@@ -36,12 +36,27 @@ final class MissionStoreTests: XCTestCase {
             """, arguments: [id, mission, position, state])
     }
 
+    /// The MS3 review: a mission from before the shaper keeps running as many at once as its limit allowed.
+    func testMissionsFromBeforeTheShaperKeepTheirAgentsAtOnce() throws {
+        let queue = try DatabaseQueue()
+        try TerminalDatabase.migrator.migrate(queue, upTo: "mission_resume")
+        try queue.write { db in
+            try ProjectRecord(id: "P", folder: "/work/P", name: "P", color: 0, pinned: false, position: 0, created: t0).insert(db)
+            try insertMission(db, id: "M")
+            try db.execute(sql: "UPDATE mission SET max_agents = 3 WHERE id = 'M'")
+        }
+        _ = try TerminalDatabase(writer: queue)
+        try queue.read { db in
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT at_once FROM mission WHERE id = 'M'"), 3)
+        }
+    }
+
     func testTheMigrationRunsOnThePreviousSchemaAndKeepsItsData() throws {
         let queue = try previousSchema()
         let db = try TerminalDatabase(writer: queue)
         XCTAssertEqual(try db.tabs(project: "P").first?.title, "Old tab")
         try queue.read { db in
-            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "mission_spend")
+            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "mission_taste")
             for table in ["mission", "mission_step", "mission_link", "mission_decision", "mission_lock",
                           "mission_source", "mission_card"] {
                 XCTAssertTrue(try db.tableExists(table), table)

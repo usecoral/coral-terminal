@@ -7,6 +7,10 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     /// MS3.6 (Figma M6): Missions' switch, how much Coral does on its own, its limits and what always asks.
     case missions
     #endif
+    #if CORAL_MEMORY
+    /// MEM4.1: Coral Memory separable extension page.
+    case memory
+    #endif
     case notifications, keyboardShortcuts, savedPrompts, savedCommands, connections, terminalSettings, coralAndiPhone,
          privacy, about
 
@@ -21,6 +25,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .agents: "Agents"
         #if MISSIONS
         case .missions: "Missions"
+        #endif
+        #if CORAL_MEMORY
+        case .memory: "Memory"
         #endif
         case .notifications: "Notifications"
         case .keyboardShortcuts: "Keyboard shortcuts"
@@ -56,6 +63,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         #if MISSIONS
         case .missions: .users
         #endif
+        #if CORAL_MEMORY
+        case .memory: .brain
+        #endif
         case .notifications: .notification
         case .keyboardShortcuts: .keyboard
         case .savedPrompts: .bookmark
@@ -79,6 +89,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .agents: "The agents Coral found on this Mac."
         #if MISSIONS
         case .missions: "How much Coral does on its own."
+        #endif
+        #if CORAL_MEMORY
+        case .memory: "Notes and decisions your agents carry into future sessions. Off until you turn it on."
         #endif
         case .notifications: "When Coral Terminal lets you know."
         case .keyboardShortcuts: "Click a shortcut, then press the new keys."
@@ -172,9 +185,55 @@ enum SettingsIndex {
         .init(MissionsPage.destructiveRow, .missions, "Destructive commands",
               detail: "Deleting data, force pushes, dropping tables.",
               extra: ["always asks", "rm -rf", "force push", "drop table", "delete"]),
+        .init(MissionsPage.learnedRow, .missions, "What Coral learned",
+              detail: "Splits you undid twice. Forget one and Coral may split it again.",
+              extra: ["what coral learned", "taste", "learned", "undo split", "forget", "preferences"]),
     ]
     #else
     private static let missionsRows: [SettingsRowInfo] = []
+    #endif
+
+    #if CORAL_MEMORY
+    private static let memoryRows: [SettingsRowInfo] = [
+        .init(MemoryPage.enabledRow, .memory, "Coral Memory",
+              detail: "Carries your preferences and project decisions across agent sessions. Off attaches nothing.",
+              extra: ["extension", "remember", "recall", "context", "notes", "decisions", "USER.md", "INDEX.md"]),
+        .init(MemoryPage.learnRow, .memory, "Learn from sessions",
+              detail: "Distills durable work preferences and decisions in the background with Claude Code.",
+              extra: ["haiku", "consolidate", "distill", "background", "claude"]),
+        .init(MemoryPage.injectRow, .memory, "Inject notes and read tools",
+              detail: "Gives picked agents USER.md, INDEX.md and coral-memory search tools at session start.",
+              extra: ["mcp", "memory_search", "memory_read", "session_search", "context", "compaction"]),
+        .init(MemoryPage.retentionRow, .memory, "Keep session index for",
+              detail: "Older session index entries prune automatically.",
+              extra: ["retention", "days", "30", "90", "180", "365", "prune"]),
+        .init(MemoryPage.agentsRow, .memory, "Agents using Memory",
+              detail: "Pick which coding agents receive notes and search tools.",
+              extra: ["claude", "codex", "copilot", "opencode", "antigravity", "pi", "vendors"]),
+        .init(MemoryPage.antigravityGlobalRow, .memory, "Include Antigravity outside Coral Terminal",
+              detail: "Off: Memory runs only inside Coral Terminal tabs.",
+              extra: ["agy", "gemini", "global", "outside"]),
+        .init(MemoryPage.firstRunRow, .memory, "Learn from past sessions",
+              detail: "Scans recent transcripts on this Mac with a hard $2.00 cost cap.",
+              extra: ["past", "import", "estimate", "first run", "cap", "transcripts"]),
+        .init(MemoryPage.browserRow, .memory, "Files in Memory",
+              detail: "Browse, search, edit and forget lines in USER.md, INDEX.md, decisions.md and archive.md.",
+              extra: ["USER.md", "archive.md", "decisions.md", "forget", "edit", "search", "fts"]),
+        .init(MemoryPage.neverSaveRow, .memory, "Never save",
+              detail: "Topics or phrases Coral will never learn again.",
+              extra: ["block", "do not save", "never learn", "filter"]),
+        .init(MemoryPage.projectsRow, .memory, "Per-project Memory",
+              detail: "Opt a repository out of Memory, or forget everything learned for a project.",
+              extra: ["opt out", "exclude", "forget project", "repository"]),
+        .init(MemoryPage.deleteAllRow, .memory, "Delete all Memory data",
+              detail: "Deletes every note, archive, git history and session index, and turns Coral Memory off.",
+              extra: ["delete everything", "clear memory", "purge"]),
+        .init("integrations.memory", .integrations, "Coral Memory",
+              detail: "Notes and decisions carried across agent sessions",
+              extra: ["memory", "extension", "notes", "decisions"]),
+    ]
+    #else
+    private static let memoryRows: [SettingsRowInfo] = []
     #endif
 
     static let rows: [SettingsRowInfo] = [
@@ -210,6 +269,8 @@ enum SettingsIndex {
               extra: ["close", "tab", "command w", "confirm", "warn", "running", "sure"]),
         .init(K.checkForUpdates, .general, "Check for updates on its own",
               extra: ["update", "automatic", "auto update", "sparkle"]),
+        .init(K.whatsNewAfterUpdates, .general, "Show what's new after updates",
+              extra: ["whats new", "what's new", "changelog", "release notes", "update", "highlights", "card", "rate", "rating"]),
         .init("general.version", .general, "Version", extra: ["check now", "update", "build", "release"]),
         .init(K.suggestAsYouType, .general, "Suggest as you type",
               detail: "Grey text from your history, this project first.",
@@ -317,7 +378,7 @@ enum SettingsIndex {
               detail: "Coral Terminal never writes to them.",
               extra: ["hooks", "hook", "settings.json", "config"]),
         .init("agents.refresh", .agents, "Look for agents again", extra: ["refresh", "rescan", "find", "detect"]),
-        ] + skillRows + missionsRows + [
+        ] + skillRows + missionsRows + memoryRows + [
         // ↗ pages
         .init("connections.open", .connections, "Connections",
               extra: ["mcp", "servers", "tools", "plugins", "skills"]),

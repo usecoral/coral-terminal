@@ -362,7 +362,7 @@ struct MissionPlanPane: View {
         panel.canCreateDirectories = true
         guard await TrustSheets.run(panel, on: NSApp.keyWindow) == .OK, let url = panel.url else { return }
         do {
-            try Data(document.exported.utf8).write(to: url, options: .atomic)
+            try Data(MissionTools.withoutSecrets(document.exported).utf8).write(to: url, options: .atomic)
             saved = "Exported \(url.lastPathComponent)"
         } catch {
             problem = "Coral couldn't write \(url.lastPathComponent)"

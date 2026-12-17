@@ -318,5 +318,15 @@ final class MissionEditTests: XCTestCase {
         XCTAssertThrowsError(try apply(db, draft())) { XCTAssertEqual($0 as? MissionEditError, .notEditable("stopped")) }
         XCTAssertEqual(try db.missionToolState().missions.first?.record.planVersion, 1, "nothing written")
     }
+
+    /// The MS3 audit: a failed step the plan changes starts again through start_step (agents at once, budget), not as
+    /// a restart.
+    func testAChangedFailedStepIsNotRestarted() {
+        let all = [step("checkout", .failed, 0, ["web"], tab: "W1", worktree: "/wt/checkout"),
+                   step("webhooks", .running, 1, ["api/"], agent: "codex", tab: "W2", worktree: "/wt/webhooks")]
+        var d = MissionEdit.draft(mission: mission, steps: all)
+        d.steps[0].title = "Checkout again"
+        XCTAssertEqual(MissionEdit.plan(original: all, draft: d, hasWork: [], answers: [:]), MissionEdit.Plan())
+    }
 }
 #endif

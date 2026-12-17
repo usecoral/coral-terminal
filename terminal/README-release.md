@@ -41,6 +41,8 @@ The archived app must carry the crash report relay (T8.3, `CoralCrashURL` and `C
 
 `site/lib/log.ts` is the one source, as for Coral. Coral Terminal's entries carry `product: "terminal"`: they count their versions on their own, /log shows them as "Coral Terminal 0.1.0" at `#terminal-0.1.0`, and the iPhone's What's new never shows them. The script runs `site/scripts/release-notes.mjs <version> --html --product terminal`. Ask the user what to write first.
 
+The entry's `highlights` (at most 3 short lines) are what the "Updated to" card shows in the app after the update. The app reads them from `CoralTerminal/Resources/Highlights.json`, never from the network. Make it with `node site/scripts/release-notes.mjs --highlights > terminal/CoralTerminal/Resources/Highlights.json` and commit it with the entry; the script stops when the file is out of date (and rewrites it for you to commit). With no `highlights`, the card shows the title and See all only.
+
 ## Publishing
 
 To the release store, the same one as Coral's, never over an existing file:
