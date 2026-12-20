@@ -42,6 +42,10 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     private static let sendLog = Logger(subsystem: "app.usecoral.Terminal", category: "agent-sends")
     /// Checks the files of agent tabs no hook reached (`watchUnhookedTurns`).
     private var turnTimer: Timer?
+    /// AS9: the auto put away rules, at launch and every hour.
+    private var autoAwayTask: Task<Void, Never>?
+    /// AS9: the launch delay is over, so a mark turning merged may put its tab away.
+    private var autoAwayReady = false
     /// T0.15: when each started agent tab was first seen with no hook from its agent.
     private var unhookedSince: [String: Date] = [:]
     /// An agent with no hook by this long after its start has none: Copilot sends `sessionStart` at once.
@@ -734,6 +738,15 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
                 MainActor.assumeIsolated { self?.applyLook(animated: false) }
             }
         })
+        // AS9: a snooze whose time came while the Mac slept comes back as it wakes.
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.actions.wakeDueSnoozes()
+                self?.runAutoAway()
+            }
+        })
+        startAutoAway()
         // A file linked in one of this window's terminals (T5.4): it shows on the right of its tab.
         observers.append(NotificationCenter.default.addObserver(
             forName: .surfaceOpensFile, object: nil, queue: .main) { [weak self] note in
@@ -948,6 +961,8 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     // MARK: NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
+        autoAwayTask?.cancel()
+        autoAwayTask = nil
         StopTree.askers[ui.serial] = nil
         turnTimer?.invalidate()
         turnTimer = nil
@@ -2072,6 +2087,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         // Hand off (T5.14) on the open tab, when nothing text-like or the terminal holds the keys: ⇧H asks for the note;
         // while it is written Esc cancels; on the card ↵ starts, E edits the note, Esc puts it away.
         if handoffTakes(keyCode: keyCode, mods: mods, key: key, typing: typing) { return true }
+        if limitCardTakes(keyCode: keyCode, mods: mods, typing: typing) { return true }
 
         // ⌘T: right after the open tab, from anywhere (the home too), unless a sheet is up. A plain Terminal unless
         // Settings' "+ and ⌘T open" asks for an agent.
@@ -2489,6 +2505,14 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             if let next = model.selectedTabID { ui.focusOpened(next, model: model) }
             return true
         }
+        // ⌥⌘. snoozes the open tab until tomorrow at 9:00 (AS9), with Put away's rules.
+        if mods == [.command, .option], key == ".", !ui.homeShown, !ui.connectionsShown, let selected,
+           !typing || window.firstResponder is ComposerTextView {
+            ui.hideCard()
+            actions.perform(.tabSnooze(selected, until: nil))
+            if let next = model.selectedTabID { ui.focusOpened(next, model: model) }
+            return true
+        }
         // ⌘Z undoes the last move of a tab or group (U.5) or the last change to the window (P3.7), whichever is newer,
         // unless a text field has its own typing to undo. Only a move made in the project on screen, so ⌘Z never
         // moves tabs out of sight. A change to the window is taken back right after it, while its toast shows, or
@@ -2533,7 +2557,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             actions.perform(.tabRename(selected))
             return true
         }
-        if mods == .command, key == "m", let toast = model.toast, toast.action != nil, let tab = toast.tabID {
+        if mods == .command, key == "m", let toast = model.toast, toast.action != nil, !toast.opensTab, let tab = toast.tabID {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.menus.popMoveMenu(for: tab) } }
             return true
         }
@@ -3935,7 +3959,10 @@ extension WorkspaceWindowController: CoralActionWindow {
         case .historyOpen:
             guard PartsManager.shared.isAvailable, ui.history?.isRunning == true, canOpenTerminal else { return false }
             ui.openHistory()
-        case .tabFocus, .tabNext, .tabPrevious, .tabBack, .tabForward, .tabRename, .tabPin, .tabSettle, .tabUnsettle, .tabFile, .groupNew, .groupRename, .groupToggle,
+        case .tabSnoozeCustom(let id):
+            guard window.attachedSheet == nil, let tab = model.tabs.first(where: { $0.id == id }) else { return false }
+            Task { await askSnoozeTime(for: tab) }
+        case .tabFocus, .tabNext, .tabPrevious, .tabBack, .tabForward, .tabRename, .tabPin, .tabSettle, .tabUnsettle, .tabSnooze, .tabWake, .tabKeep, .tabFile, .groupNew, .groupRename, .groupToggle,
              .groupTint, .groupUngroup, .groupBranch, .projectRename, .projectColor, .projectSwitch, .projectJump, .projectAll,
              .sidebarMode, .sidebarAll, .moveUndo, .clipboardWrite, .recipeSave, .tabRenameTo, .tabMove, .projectRenameTo,
              .splitWith, .splitSwap, .splitSeparate, .splitZoom, .splitFocusLeft, .splitFocusRight:
@@ -3947,6 +3974,92 @@ extension WorkspaceWindowController: CoralActionWindow {
 }
 
 extension WorkspaceWindowController {
+    // MARK: Auto put away and limits (AS9)
+
+    /// The rules as Settings › General › Tabs has them.
+    private var autoAwayRules: AutoAwayRules {
+        let settings = TerminalSettings.shared
+        return .init(idleDays: settings.putAwayIdle.days, whenPRMerges: settings.putAwayMerged, keepOpenPR: settings.keepOpenPR)
+    }
+
+    /// Runs every rule a moment after the window opens (its tabs and marks are in by then), then every hour and when
+    /// the Mac wakes. Between those only a PR mark turning merged puts a tab away.
+    private func startAutoAway() {
+        autoAwayTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            self?.autoAwayReady = true
+            while !Task.isCancelled {
+                self?.runAutoAway()
+                try? await Task.sleep(for: .seconds(3600), tolerance: .seconds(60))
+            }
+        }
+        watchMarks()
+    }
+
+    /// AP1, AP2: what the rules put away now, with one toast and one ⌘Z. `idle` false: the merged rule only.
+    func runAutoAway(idle: Bool = true) {
+        let marks = TabMarks.shared
+        // Nothing before the launch delay is over, not even the marks: what shows then may be stale, so what the first run
+        // sees is a first sighting.
+        guard autoAwayReady else { return }
+        actions.autoPutAway(rules: autoAwayRules, pr: { tab in
+            marks.mark(for: tab, mod: PRState.prMod).flatMap { placed in
+                PRMark.of(mod: placed.mod, bundled: placed.bundled, state: placed.mark.state, label: placed.mark.label)
+            }
+        }, idle: idle)
+    }
+
+    /// Hears the marks: a PR that merged puts its tab away. Never the idle rule, which keeps its own times.
+    private func watchMarks() {
+        withObservationTracking {
+            _ = TabMarks.shared.byTab
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.autoAwayTask != nil else { return }
+                if TerminalSettings.shared.putAwayMerged { self.runAutoAway(idle: false) }
+                self.watchMarks()
+            }
+        }
+    }
+
+    /// The limit card's keys (SZ4), when nothing text-like or the terminal holds them: ↵ snoozes, Esc puts it off.
+    private func limitCardTakes(keyCode: UInt16, mods: NSEvent.ModifierFlags, typing: Bool) -> Bool {
+        guard mods.isEmpty, keyCode == 36 || keyCode == 76 || keyCode == 53, !typing,
+              !(window.firstResponder is SurfaceView), window.attachedSheet == nil, !ui.homeShown, !ui.connectionsShown,
+              !ui.searchShown, ui.topMenu == nil, ui.listKeys == nil, let tab = model.selectedTab,
+              ui.askCard(for: tab, in: actions) == nil, starter.handoffs?.entry(for: tab.id) == nil,
+              let reset = LimitCardRule.shown(for: tab, asking: model.ask(for: tab.id) != nil, notNow: ui.limitNotNow)
+        else { return false }
+        if keyCode == 53 {
+            withAnimation(.easeOut(duration: 0.18)) { ui.limitNotNow[tab.id] = reset }
+        } else {
+            actions.perform(.tabSnooze(tab.id, until: reset))
+        }
+        return true
+    }
+
+    /// Snooze's Custom… (AS9, Figma SZ1): a date and a time on the window's sheet, at least a minute from now. Return
+    /// snoozes, Esc cancels.
+    private func askSnoozeTime(for tab: TabItem) async {
+        let now = Date()
+        let alert = NSAlert()
+        alert.messageText = "Snooze until…"
+        alert.informativeText = "\(tab.title) comes back then, or sooner if it needs you."
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = [.yearMonthDay, .hourMinute]
+        picker.minDate = now.addingTimeInterval(60)
+        picker.dateValue = SnoozePreset.tomorrow.date(now: now) ?? now.addingTimeInterval(3600)
+        picker.sizeToFit()
+        picker.setAccessibilityLabel("Snooze until")
+        alert.accessoryView = picker
+        alert.addButton(withTitle: "Snooze")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = picker
+        guard await TrustSheets.present(alert, on: window, escapeButton: 1) == .alertFirstButtonReturn else { return }
+        actions.perform(.tabSnooze(tab.id, until: max(picker.dateValue, Date().addingTimeInterval(60))))
+    }
+
     /// A group's Close tabs… (T2.5): asks once for all of them, naming the agents still at work, then closes them.
     /// Worktrees stay on disk.
     private func closeGroupAsking(_ id: String) {

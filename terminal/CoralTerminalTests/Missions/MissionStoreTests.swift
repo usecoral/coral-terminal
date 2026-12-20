@@ -56,7 +56,7 @@ final class MissionStoreTests: XCTestCase {
         let db = try TerminalDatabase(writer: queue)
         XCTAssertEqual(try db.tabs(project: "P").first?.title, "Old tab")
         try queue.read { db in
-            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "mission_taste")
+            XCTAssertEqual(try TerminalDatabase.migrator.completedMigrations(db).last, "tab_away_reason")
             for table in ["mission", "mission_step", "mission_link", "mission_decision", "mission_lock",
                           "mission_source", "mission_card"] {
                 XCTAssertTrue(try db.tableExists(table), table)

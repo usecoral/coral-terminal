@@ -604,8 +604,24 @@ struct Sidebar: View {
                 .transition(rowTransition)
             if open {
                 ForEach(tabs) { tab in
-                    row(tab, lead: names?[tab.projectID])
-                        .opacity(0.7)
+                    row(tab, lead: names?[tab.projectID], dimmed: true)
+                        .padding(.leading, 12)
+                }
+            }
+        }
+    }
+
+    /// Snoozed (Figma SZ6): All's own section for snoozed tabs, foldable, each row with its countdown.
+    @ViewBuilder
+    private func snoozedSection(_ tabs: [TabItem], names: [String: String]) -> some View {
+        if !tabs.isEmpty {
+            let open = model.isPutAwayFoldOpen(PutAwayFold.snoozed)
+            SnoozedSectionHeader(count: tabs.count, open: open) { actions.togglePutAwayFold(PutAwayFold.snoozed) }
+                .id("snoozed-section")
+                .transition(rowTransition)
+            if open {
+                ForEach(tabs) { tab in
+                    row(tab, lead: names[tab.projectID], dimmed: true)
                         .padding(.leading, 12)
                 }
             }
@@ -696,7 +712,10 @@ struct Sidebar: View {
                 return tabs.isEmpty ? nil : (status: section.status, tabs: tabs)
             }
             let names = projectNames
-            let away = model.putAwayEverywhere()
+            let all = model.putAwayEverywhere()
+            // Snoozed tabs leave the fold for a section of their own, last (Figma SZ6).
+            let away = all.filter { !model.isSnoozed($0.id) }
+            let snoozed = all.filter { model.isSnoozed($0.id) }
             ForEach(sections, id: \.status) { section in
                 stateHeader(section.status, count: section.tabs.count)
                 ForEach(section.tabs) { tab in
@@ -705,18 +724,22 @@ struct Sidebar: View {
                 }
             }
             putAwayFold(PutAwayFold.all, away, names: names)
-            if sections.isEmpty && away.isEmpty { allEmpty }
+            snoozedSection(snoozed, names: names)
+            if sections.isEmpty && all.isEmpty { allEmpty }
         case .list:
             let tabs = model.shown(model.allList())
             let names = projectNames
-            let away = model.putAwayEverywhere()
+            let all = model.putAwayEverywhere()
+            let away = all.filter { !model.isSnoozed($0.id) }
             ForEach(tabs) { tab in
                 draggableRow(tab, lead: StartedRows.from(tab, tabs: model.tabs) ?? names[tab.projectID],
                              enabled: model.renamingTabID != tab.id)
                 repoCard(after: tab)
             }
             putAwayFold(PutAwayFold.all, away, names: names)
-            if tabs.isEmpty && away.isEmpty { allEmpty }
+            // As by state: snoozed tabs fold on their own, under Put away.
+            snoozedSection(all.filter { model.isSnoozed($0.id) }, names: names)
+            if tabs.isEmpty && all.isEmpty { allEmpty }
         }
     }
 
@@ -736,11 +759,11 @@ struct Sidebar: View {
             .transition(.opacity)
     }
 
-    private func row(_ tab: TabItem, lead: String? = nil, shape: RowShape = RowShape()) -> some View {
+    private func row(_ tab: TabItem, lead: String? = nil, shape: RowShape = RowShape(), dimmed: Bool = false) -> some View {
         TabRow(tab: tab, selected: !homeSelected && ui.yoursTab == nil && model.selectedTabID == tab.id, actions: actions, ui: ui,
                selection: selection, marks: marks, morph: !reduceMotion, lead: lead,
                menu: { [menus] frame in menus.popTabMenu(for: tab.id, under: frame) },
-               line: shape.line, underLead: shape.underLead, leadsTree: shape.leadsTree, tabs: model.tabs)
+               line: shape.line, underLead: shape.underLead, leadsTree: shape.leadsTree, tabs: model.tabs, dimmed: dimmed)
             .background { pairBox(tab) }
             .matchedGeometryEffect(id: tab.id, in: rows)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {

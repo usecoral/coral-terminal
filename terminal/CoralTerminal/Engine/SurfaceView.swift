@@ -462,6 +462,8 @@ final class SurfaceView: NSView, @preconcurrency NSTextInputClient, CoolableSurf
     }
 
     override func resetCursorRects() {
+        // Faded out under a pane (a file, Changes, a preview at full width): the pane's own cursor wins.
+        guard !isFadedOut else { return }
         addCursorRect(bounds, cursor: cursor)
         // A link under the pointer (`SurfaceView+Links`) takes the hand.
         if let link = hoveredLinkRect { addCursorRect(link, cursor: .pointingHand) }
@@ -586,8 +588,29 @@ final class SurfaceView: NSView, @preconcurrency NSTextInputClient, CoolableSurf
         _ = sendButton(GHOSTTY_MOUSE_RELEASE, GhosttyInput.mouseButton(event.buttonNumber), event)
     }
 
+    /// Drawn at no opacity: a pane covers the tab (`ChangesSplit` fades the chat out at full width). Tracking areas
+    /// and cursor rects don't care what's on top, so the terminal would still take the pointer under the pane: its
+    /// hover and I-beam fought a video's controls there and hid them.
+    private var isFadedOut: Bool {
+        var view: NSView? = self
+        while let current = view {
+            if current.isHidden || current.alphaValue < 0.01 { return true }
+            view = current.superview
+        }
+        return false
+    }
+    private var wasFadedOut = false
+
     override func mouseMoved(with event: NSEvent) {
         guard let surface else { return }
+        let faded = isFadedOut
+        if faded != wasFadedOut {
+            wasFadedOut = faded
+            window?.invalidateCursorRects(for: self)
+            // Gone under the pane: as if the pointer left.
+            if faded { ghostty_surface_mouse_pos(surface, -1, -1, GhosttyInput.mods(event.modifierFlags)); pointerLeft() }
+        }
+        if faded, NSEvent.pressedMouseButtons == 0 { return }
         // AppKit's origin is bottom-left; Ghostty's is top-left.
         let pos = convert(event.locationInWindow, from: nil)
         ghostty_surface_mouse_pos(surface, pos.x, bounds.height - pos.y, GhosttyInput.mods(event.modifierFlags))

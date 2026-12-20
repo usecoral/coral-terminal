@@ -97,6 +97,13 @@ struct TabRecord: StoreRecord {
     var putAwayAt: Date? = nil
     /// The agent run a started tab began with (`TabItem.startedRun`).
     var startedRun: String? = nil
+    /// AS9: when a snoozed tab comes back (`Date.distantFuture`: when woken), Keep in the list, and when something last
+    /// happened on the tab, for the idle rule.
+    var snoozedUntil: Date? = nil
+    var keepInList = false
+    var lastActive: Date? = nil
+    /// Why it put itself away (`AutoAwayReason.saved`), while it is away by itself.
+    var putAwayReason: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, position, title, kind, cwd, branch, worktree, pinned, created, model, state
@@ -105,6 +112,10 @@ struct TabRecord: StoreRecord {
         case continuedFrom = "continued_from"
         case putAwayAt = "put_away_at"
         case startedRun = "started_run"
+        case snoozedUntil = "snoozed_until"
+        case keepInList = "keep_in_list"
+        case lastActive = "last_active"
+        case putAwayReason = "put_away_reason"
         case projectID = "project_id"
         case groupID = "group_id"
         case agentKind = "agent_kind"
@@ -303,8 +314,12 @@ extension TabRecord {
         var copy = self
         copy.state = other.state
         copy.stateSince = other.stateSince
-        // Putting a tab away isn't seeing it either.
+        // Putting a tab away isn't seeing it either, nor snoozing it, keeping it in the list or its activity.
         copy.putAwayAt = other.putAwayAt
+        copy.snoozedUntil = other.snoozedUntil
+        copy.keepInList = other.keepInList
+        copy.lastActive = other.lastActive
+        copy.putAwayReason = other.putAwayReason
         return copy
     }
 }

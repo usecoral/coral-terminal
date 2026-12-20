@@ -54,6 +54,15 @@ final class AgentActs {
     /// MS2.3: whether the guard ran lately for an agent known by this id (a typed agent: its terminal session).
     var guardRan: @MainActor (String) -> Bool = { AgentGuard.default.ranRecently($0) }
     var missionFiles: MissionFiles = .app
+    /// 4.0: a role's rules for a project as an agent gets them (`MissionRoles.handed`), from the role cache. Tests
+    /// set their own.
+    var roleRules: @MainActor (MissionRole, _ projectFolder: String?) -> String = {
+        MissionRoleCache.shared.handed($0, folder: $1)
+    }
+    /// 4.0: whether a project's role files haven't been read since launch (the cache lives in memory only).
+    var rolesNeedRead: @MainActor (_ projectFolder: String) -> Bool = { MissionRoleCache.shared.needsRead($0) }
+    /// 4.0: reads a project's role files again (the repo's from its commit) before a lead's rules or a brief use them.
+    var refreshRoles: @MainActor (_ projectFolder: String) async -> Void = { await MissionRoleCache.shared.refresh($0) }
     /// Missions' runtime setting (`Missions.isOn`): off, the guard holds no lead and no brief.
     var missionsOn: @MainActor () -> Bool = { Missions.isOn }
     /// What a new mission starts with, from Settings › Missions (MS3.6). Tests set their own.
@@ -539,6 +548,8 @@ final class AgentActs {
         watch(queue)
         guard queue.add(send, seen: true) == .held else { return act.answer(.no, ["That tab takes no text now"]) }
         limits.sent(to: tab.id, at: now())
+        // A snoozed tab wakes for a message (AS9): its agent is about to work on it.
+        controller.actions.wakeEarly(tab.id, because: .message)
         database()?.recordFaceMessage(id: nonce, from: caller.id, to: tab.id, session: controller.sendIdentity(tab.id).session,
                                       typed: nil, state: "held")
         let limit = Self.heldLimit
@@ -868,6 +879,7 @@ extension AgentActs {
                     var files: [String]?
                     if let folder { files = await GitChanges.projectFiles(folder) }
                     guard let self else { return }
+                    if let folder { await self.refreshRoles(folder) }
                     defer {
                         self.proposing.remove(caller.id)
                         self.syncGuard(database)
@@ -924,13 +936,17 @@ extension AgentActs {
                 act.answer(.ok, MissionTools.statusLines(mission, steps: steps))
             case .usage(let mission):
                 let usage = TerminalUsage.app
+                let folder = projectFolder(caller.projectID)
                 Task { @MainActor in
                     await usage.readForAgent()
+                    // 4.0: the lead reads usage before it proposes (its guide says so), so its rules come with it.
+                    if let folder { await self.refreshRoles(folder) }
+                    let rules = self.roleRules(.lead, folder)
                     switch MissionUsage.lines(usage.tools, consented: usage.consented && !usage.isSample,
                                               maxAgents: mission?.record.maxAgents,
                                               spendLimit: mission?.record.spendLimit, now: self.now()) {
-                    case .success(let lines): act.answer(.ok, lines)
-                    case .failure(let refusal): act.answer(refusal.code, [refusal.words])
+                    case .success(let lines): act.answer(.ok, rules.isEmpty ? lines : lines + ["", rules])
+                    case .failure(let refusal): act.answer(refusal.code, [refusal.words] + (rules.isEmpty ? [] : ["", rules]))
                     }
                 }
             }
@@ -998,6 +1014,17 @@ extension AgentActs {
         missionsMetering(state.missions.contains { [.running, .reviewing].contains($0.state) })
         // A tab whose plan is being saved leads already (the propose set its guard before the git scan).
         try? setLeads(Set((led.compactMap(\.record.leadTab) + proposing).flatMap(guardIDs)))
+        // 4.0: after a launch the role cache is empty; read the led projects' files once, then build the briefs again
+        // with their rules (a brief is re-handed at every session start, so it must carry them).
+        let unread = Set(led.compactMap { projectFolder($0.record.projectID) }.filter(rolesNeedRead))
+        if !unread.isEmpty {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for folder in unread { await self.refreshRoles(folder) }
+                // Only once they read: a read that left one unread must not loop.
+                if !unread.contains(where: self.rolesNeedRead) { self.syncGuard(database) }
+            }
+        }
         var briefs: [String: String] = [:]
         for step in state.steps where MissionTools.busy.contains(step.state) {
             guard let tab = step.record.tabID,
@@ -1274,7 +1301,13 @@ extension AgentActs {
     func briefText(mission: Mission, step: MissionStep, steps: [MissionStep]) -> String {
         let words = try? missionFiles.readBrief(mission: mission.id, step: step.id)
         return MissionTools.brief(mission: mission, step: step, key: MissionTools.key(of: step, mission: mission.id),
-                                  steps: steps, leadWords: words ?? nil)
+                                  steps: steps, leadWords: words ?? nil,
+                                  roleRules: roleRules(.worker, projectFolder(mission.record.projectID)))
+    }
+
+    /// 4.0: the project's folder, for its role files.
+    func projectFolder(_ projectID: String) -> String? {
+        ((try? database()?.projects().first { $0.id == projectID }?.folder) ?? nil)
     }
 
     private func writeLeadWords(_ steps: [FaceMissionStep], mission: String, files: MissionFiles) throws {

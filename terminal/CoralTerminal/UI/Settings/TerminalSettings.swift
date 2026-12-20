@@ -21,6 +21,23 @@ final class TerminalSettings {
     enum GreyTextFrom: String, Codable, CaseIterable, Sendable { case theirs, coral }
     /// docs/42 item 1: whether a new worktree gets the repo's `.env` files (`WorktreeEnvFiles`).
     enum WorktreeEnvFiles: String, Codable, CaseIterable, Sendable { case copy, ask, off }
+    /// AP1: when quiet tabs put themselves away.
+    enum IdleAway: String, Codable, CaseIterable, Sendable {
+        case never, after3, after7, after14
+
+        var days: Int? {
+            switch self {
+            case .never: nil
+            case .after3: 3
+            case .after7: 7
+            case .after14: 14
+            }
+        }
+
+        var title: String { days.map { "After \($0) days" } ?? "Never" }
+    }
+    /// SZ4: what happens when the open tab's agent is out of its plan's limit: the card, or nothing.
+    enum AtLimit: String, Codable, CaseIterable, Sendable { case ask, nothing }
 
     /// The keys in the `setting` table, one per property.
     enum Key {
@@ -67,6 +84,10 @@ final class TerminalSettings {
         static let suggestGreyFrom = "suggestions.greyFrom"
         static let suggestAcceptKey = "suggestions.acceptKey"
         static let editorInPane = "editing.editorInPane"
+        static let putAwayIdle = "tabs.putAwayIdle"
+        static let putAwayMerged = "tabs.putAwayMerged"
+        static let keepOpenPR = "tabs.keepOpenPR"
+        static let atLimit = "snooze.atLimit"
         static let shortcuts = "shortcuts.overrides"
         #if MISSIONS
         /// Also the word tools/release.sh looks for: a release build without MISSIONS must not contain it.
@@ -87,6 +108,7 @@ final class TerminalSettings {
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
         Key.suggestAsYouType, Key.suggestChoicesOnTab, Key.suggestGreyFrom, Key.suggestAcceptKey,
         Key.editorInPane, Key.previewReplay, Key.previewOpensLinks, Key.previewStartSize,
+        Key.putAwayIdle, Key.putAwayMerged, Key.keepOpenPR, Key.atLimit,
     ] + missionsKeys
 
     #if MISSIONS
@@ -407,6 +429,22 @@ final class TerminalSettings {
     var editorInPane: Bool = true {
         didSet { if editorInPane != oldValue { save(editorInPane, Key.editorInPane) } }
     }
+    /// AP1: quiet tabs put themselves away after this long.
+    var putAwayIdle: IdleAway = .after7 {
+        didSet { if putAwayIdle != oldValue { save(putAwayIdle, Key.putAwayIdle) } }
+    }
+    /// AP1: a tab whose PR mark turns merged puts itself away.
+    var putAwayMerged: Bool = true {
+        didSet { if putAwayMerged != oldValue { save(putAwayMerged, Key.putAwayMerged) } }
+    }
+    /// AP1: a tab with an open PR mark never puts itself away.
+    var keepOpenPR: Bool = true {
+        didSet { if keepOpenPR != oldValue { save(keepOpenPR, Key.keepOpenPR) } }
+    }
+    /// SZ4: Ask (the card) or Do nothing when the open tab's agent hits its limit.
+    var atLimit: AtLimit = .ask {
+        didSet { if atLimit != oldValue { save(atLimit, Key.atLimit) } }
+    }
     /// T1.9: Tab at a zsh prompt shows zsh's choices in Coral's list.
     var suggestChoicesOnTab: Bool = true {
         didSet { if suggestChoicesOnTab != oldValue { save(suggestChoicesOnTab, Key.suggestChoicesOnTab) } }
@@ -645,6 +683,10 @@ final class TerminalSettings {
         suggestAsYouType = true
         suggestChoicesOnTab = true
         editorInPane = true
+        putAwayIdle = .after7
+        putAwayMerged = true
+        keepOpenPR = true
+        atLimit = .ask
         suggestGreyFrom = .theirs
         suggestAcceptKey = SuggestionKeys.defaultAccept
         shortcuts = [:]
@@ -716,6 +758,10 @@ final class TerminalSettings {
         if let v = read(Key.suggestAsYouType, Bool.self) { suggestAsYouType = v }
         if let v = read(Key.suggestChoicesOnTab, Bool.self) { suggestChoicesOnTab = v }
         if let v = read(Key.editorInPane, Bool.self) { editorInPane = v }
+        if let v = read(Key.putAwayIdle, IdleAway.self) { putAwayIdle = v }
+        if let v = read(Key.putAwayMerged, Bool.self) { putAwayMerged = v }
+        if let v = read(Key.keepOpenPR, Bool.self) { keepOpenPR = v }
+        if let v = read(Key.atLimit, AtLimit.self) { atLimit = v }
         if let v = read(Key.suggestGreyFrom, GreyTextFrom.self) { suggestGreyFrom = v }
         if let v = read(Key.suggestAcceptKey, KeyCombo.self), SuggestionKeys.canAccept(v) { suggestAcceptKey = v }
         if let stored = read(Key.shortcuts, [String: KeyCombo].self) {

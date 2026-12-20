@@ -29,6 +29,7 @@ final class CoralActionsTests: XCTestCase {
             case "folder?": "/tmp"
             case "section?": SettingsPage.appearance.rawValue
             case "appearance": "dark"
+            case "until?": "indefinitely"
             default: "x"
             }
         }

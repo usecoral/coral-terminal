@@ -640,8 +640,21 @@ struct MainPane: View {
         // Rules the agent was blocked from (AL1): in the Terminal face a pill here, under the terminal so it never
         // covers the agent's prompt; Chat shows the card in the reply.
         let allow = face == .terminal && card == nil && handoff == nil ? ui.allowAsks.current(in: tab.id) : nil
-        if bar || card != nil || handoff != nil || allow != nil {
+        // SZ4: its agent is out until its limit resets.
+        let now = Date()
+        let limit = card == nil && handoff == nil
+            ? LimitCardRule.shown(for: tab, asking: model.ask(for: tab.id) != nil, notNow: ui.limitNotNow, now: now) : nil
+        if bar || card != nil || handoff != nil || allow != nil || limit != nil {
             VStack(spacing: 10) {
+                if let limit {
+                    LimitCard(tab: tab, reset: limit, now: now,
+                              snooze: { actions.perform(.tabSnooze(tab.id, until: limit)) },
+                              notNow: { withAnimation(.easeOut(duration: 0.18)) { ui.limitNotNow[tab.id] = limit } })
+                        .id("limit-\(tab.id)")
+                        .frame(maxWidth: AskStyle.maxWidth)
+                        .zIndex(0)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                }
                 if let allow {
                     AllowPill(ask: allow, asks: ui.allowAsks, agent: tab.agentName)
                         .id("allow-\(allow.id)")
@@ -694,6 +707,7 @@ struct MainPane: View {
             .padding(.bottom, 14)
             .frame(maxWidth: .infinity)
             .background(face == .terminal ? Theme.canvas : .clear)
+            .animation(.easeOut(duration: 0.18), value: limit)
         }
     }
 
@@ -899,6 +913,9 @@ struct MainPane: View {
                     // Put away first: what the action says in a toast of its own (Undid, or why it couldn't) stays.
                     actions.dismissToast()
                     run()
+                } else if toast.opensTab, let tab = toast.tabID {
+                    actions.dismissToast()
+                    actions.perform(.tabFocus(tab))
                 } else if let tab = toast.tabID {
                     menus.popMoveMenu(for: tab)
                 }

@@ -33,6 +33,15 @@ enum CoralAction: Hashable, Sendable {
     case tabSettle(String?)
     /// Back in the list (herdr's `tab.unsettle`): the tab named; nil, every put-away tab of the list on screen (⌘K).
     case tabUnsettle(String?)
+    /// Snooze (AS9): the tab named, else the open one, put away until a time (`.distantFuture`: until woken); nil is
+    /// tomorrow at 9:00, as ⌥⌘. snoozes.
+    case tabSnooze(String?, until: Date?)
+    /// The tab menu's and ⌘K's Custom…: the window asks for the time.
+    case tabSnoozeCustom(String)
+    /// Back from its snooze now: the tab named; nil, every snoozed tab of the list on screen (⌘K).
+    case tabWake(String?)
+    /// The tab menu's Keep in the list (AP1): the automatic rules leave the tab alone, or may again.
+    case tabKeep(String)
     /// One place up or down the list: the tab named (the tab menu's Move up and Move down, T2.12), else the open one
     /// (⌥⌘↑ / ⌥⌘↓).
     case tabMoveUp(String?)
@@ -284,6 +293,9 @@ enum CoralAction: Hashable, Sendable {
         case .tabPin: .tabPin
         case .tabSettle: .tabSettle
         case .tabUnsettle: .tabUnsettle
+        case .tabSnooze, .tabSnoozeCustom: .tabSnooze
+        case .tabWake: .tabWake
+        case .tabKeep: .tabKeep
         case .tabMoveUp: .tabMoveUp
         case .tabMoveDown: .tabMoveDown
         case .tabCloseOthers: .tabCloseOthers
@@ -394,6 +406,9 @@ enum CoralAction: Hashable, Sendable {
         case tabPin = "tab.pin"
         case tabSettle = "tab.settle"
         case tabUnsettle = "tab.unsettle"
+        case tabSnooze = "tab.snooze"
+        case tabWake = "tab.wake"
+        case tabKeep = "tab.keep"
         case tabMove = "tab.move"
         case tabMoveUp = "tab.move.up"
         case tabMoveDown = "tab.move.down"
@@ -504,6 +519,9 @@ enum CoralAction: Hashable, Sendable {
             // herdr's own: settle with no tab is the open one's; unsettle names its tab (⌘K's "every one" is the window's).
             case .tabSettle: ["tab?"]
             case .tabUnsettle: ["tab"]
+            // AS9: `until` is an ISO 8601 time or "indefinitely"; none is tomorrow at 9:00.
+            case .tabSnooze: ["tab?", "until?"]
+            case .tabWake, .tabKeep: ["tab"]
             case .tabMove: ["tab", "index"]
             case .tabNew: ["project?", "kind?"]
             case .projectAdd: ["folder?"]
@@ -570,7 +588,7 @@ enum CoralAction: Hashable, Sendable {
                  .tabPin, .tabMoveUp, .tabMoveDown, .tabFile, .moveUndo, .groupNew, .groupRename, .groupToggle, .groupTint,
                  .groupUngroup, .groupBranch, .projectRename, .projectColor, .tabMove, .projectMove: .free
             // Put away and back (herdr's settle): nothing stops or closes, and ⌘Z brings it back.
-            case .tabSettle, .tabUnsettle: .free
+            case .tabSettle, .tabUnsettle, .tabSnooze, .tabWake: .free
             // K3+: a look at another tab, the open tab's scroll, hiding the app, a view opened where the person's
             // layout can hold it, the person's own layout set whole (held to every layout rule, with Undo).
             case .tabPeek, .terminalScroll, .appHide, .yoursOpen, .layoutSet: .free
@@ -608,6 +626,8 @@ enum CoralAction: Hashable, Sendable {
                  .tabBarBack, .layoutClone, .layoutAdd, .modsBring: .never
             // V1.2: what was kept of the person's Coral and its way back are theirs to open.
             case .historyOpen: .never
+            // AP1: which tabs the rules leave alone is the person's own tick.
+            case .tabKeep: .never
             // Closing many tabs at once stays the person's own click on the tab menu (T2.12).
             case .tabCloseOthers, .tabCloseAfter: .never
             }
@@ -630,8 +650,8 @@ enum CoralAction: Hashable, Sendable {
                  .projectMove, .terminalScroll, .tabCloseOthers, .tabCloseAfter,
                  // K3++: Settings and the browser take the person's focus.
                  .appHelp, .appWhatsNew,
-                 // Putting the open tab away opens its neighbor.
-                 .tabSettle,
+                 // Putting the open tab away opens its neighbor; snoozing it too.
+                 .tabSettle, .tabSnooze,
                  // K3+++: the sheet and the find bar take the keys.
                  .appFeedback, .terminalSearch,
                  // The rating card opens at the window's top right.
@@ -645,7 +665,7 @@ enum CoralAction: Hashable, Sendable {
                  // K3++: closing what floats moves nothing and opens nothing: a view may close itself on its own Esc.
                  .overlayClose,
                  // A tab back in the list stays where it was: nothing opens.
-                 .tabUnsettle,
+                 .tabUnsettle, .tabWake, .tabKeep,
                  // K3+++: the text's size moves nothing and opens nothing.
                  .appZoomIn, .appZoomOut, .appZoomReset: false
             }
@@ -658,7 +678,7 @@ enum CoralAction: Hashable, Sendable {
         /// Stopping and starting processes stays with the person's own click: no Part or script signals or runs them.
         var byName: Bool {
             // A project's .env values are the person's: only their own click, key or menu opens them (EV4).
-            ![.clipboardWrite, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen, .screenshotTake,
+            ![.clipboardWrite, .tabKeep, .serverStop, .serverStart, .tabCloseOthers, .tabCloseAfter, .projectEnv, .sqlOpen, .screenshotTake,
               .appRate].contains(self)
                 && (self != .recipeSave || Unfinished.shows(.recipe))
         }
@@ -711,6 +731,20 @@ enum CoralAction: Hashable, Sendable {
         case .tabPin: self = .tabPin(first)
         case .tabSettle: self = .tabSettle(arguments.first)
         case .tabUnsettle: self = .tabUnsettle(first)
+        case .tabSnooze:
+            var until: Date?
+            if let word = arguments.dropFirst().first, !word.isEmpty {
+                if word == "indefinitely" {
+                    until = .distantFuture
+                } else {
+                    guard let date = SnoozeText.isoDate(word) else { throw bad }
+                    until = date
+                }
+            }
+            self = .tabSnooze(first.isEmpty ? nil : first, until: until)
+        case .tabWake: self = .tabWake(first)
+        // Not by name (`byName`): refused above.
+        case .tabKeep: throw ParseError.notByName(name)
         case .tabMoveUp: self = .tabMoveUp(arguments.first)
         case .tabMoveDown: self = .tabMoveDown(arguments.first)
         // Not by name (`byName`): refused above.
@@ -941,6 +975,7 @@ extension ShortcutCommand {
         case .newTerminalInHome: .terminalHome
         case .closeTab: .tabClose
         case .putAwayTab: .tabSettle
+        case .snoozeTab: .tabSnooze
         case .renameTab: .tabRename
         case .moveTabUp: .tabMoveUp
         case .moveTabDown: .tabMoveDown
@@ -1057,6 +1092,16 @@ final class CoralActions {
         case .tabUnsettle(let id):
             guard let id else { return model.bringAllBack() }
             return model.bringBack(id)
+        case .tabSnooze(let id, let until):
+            guard let id = id ?? model.selectedTabID,
+                  let until = until ?? SnoozePreset.tomorrow.date(now: model.clock()) else { return false }
+            return model.snooze(id, until: until, announce: .canvas)
+        case .tabWake(let id):
+            guard let id else { return model.wakeAll() }
+            return model.wake(id)
+        case .tabKeep(let id):
+            guard tab(id) else { return false }
+            model.toggleKeepInList(id)
         case .tabFile(let id, let group, let announce): return model.moveTab(id, toGroup: group, announce: announce)
         case .splitWith(let id, let other): return model.pair(id, with: other)
         case .splitSwap(let id): return model.swapSides(id)
@@ -1130,7 +1175,7 @@ final class CoralActions {
             return model.moveProject(id, toPlace: index)
         case .tabNew, .tabNewIn, .projectAddFolder, .agentsOrder, .projectRemove, .projectEnv, .projectCommands, .sqlOpen, .tabPeek, .terminalScroll, .appHide, .appWhatsNew, .appZoomIn, .appZoomOut, .appZoomReset, .appFeedback, .appRate, .terminalSearch, .overlayClose, .yoursOpen, .layoutSet, .windowMinimize, .windowZoom, .windowFullscreen, .windowClose,
              .settingsOpen, .lookAppearance, .lookTheme, .tabMoveUp, .tabMoveDown, .tabCloseOthers, .tabCloseAfter, .tabHandOff, .tabReopen, .serverStop, .serverStart, .serverOpen, .serverPreview, .splitNew, .projectAdd, .agentNew, .agentFace,
-             .agentFocus, .agentNext, .agentPrevious, .terminalNew, .terminalHome,
+             .agentFocus, .agentNext, .agentPrevious, .terminalNew, .terminalHome, .tabSnoozeCustom,
              .overview, .searchOpen, .searchFind, .commandRun, .sidebarToggle, .inspectorToggle, .imagesShow, .screenshotTake, .focusToggle, .yoursPick, .yoursAsk,
              .yoursShow, .yoursMove, .yoursFloating, .layoutNode, .layoutSelect, .layoutResize, .layoutReset, .tabBarBack, .layoutChoose,
              .layoutUse, .layoutClone, .layoutAdd, .herdrBring, .historyOpen:
@@ -1149,6 +1194,35 @@ final class CoralActions {
     func toggleSection(_ project: String) { model.toggleSection(project) }
     /// Opens or closes a list's "Put away" fold (PA3).
     func togglePutAwayFold(_ fold: String) { model.togglePutAwayFold(fold) }
+    /// AS9: a snoozed tab comes back before its time, and says why.
+    func wakeEarly(_ id: String, because reason: SnoozeWake) { model.wakeEarly(id, because: reason) }
+    /// AS9: the snoozes whose time came while the Mac slept.
+    func wakeDueSnoozes() { model.wakeDueSnoozes() }
+
+    #if DEBUG
+    /// `-SampleSnooze 1` (screenshots only): in core-api, Latency badge snoozed until tomorrow 9:00 (a countdown, its
+    /// ring quiet while it works), Bump SDK versions until woken, bench put away for 7 idle days, Fix flaky auth test
+    /// woke early for an ask, and the folds open. Changelog for 2.0 is opened, for the limit card with `-SampleUsage out`.
+    func sampleSnooze() {
+        let now = model.clock()
+        model.selectProject("core-api")
+        model.selectTab("claude-2")
+        if let tomorrow = SnoozePreset.tomorrow.date(now: now) { model.snooze("codex-1", until: tomorrow) }
+        model.snooze("codex-4", until: .distantFuture)
+        model.sampleSetActive("bench", at: now.addingTimeInterval(-7 * 86_400 - 60))
+        model.autoPutAway(rules: AutoAwayRules(idleDays: 7, whenPRMerges: false, keepOpenPR: true))
+        model.snooze("codex-2", until: .distantFuture)
+        model.setStatus(.needsYou, of: "codex-2")
+        for fold in ["core-api", PutAwayFold.all, PutAwayFold.snoozed] where !model.isPutAwayFoldOpen(fold) {
+            model.togglePutAwayFold(fold)
+        }
+    }
+    #endif
+    /// AP1, AP2: the automatic rules, at launch, every hour and when a PR mark turns merged.
+    @discardableResult
+    func autoPutAway(rules: AutoAwayRules, pr: (String) -> PRMark?, idle: Bool = true) -> [String] {
+        model.autoPutAway(rules: rules, pr: pr, idle: idle)
+    }
 
     /// Home's id, making it the first time (`WorkspaceModel.homeProject`).
     @discardableResult

@@ -511,7 +511,7 @@ enum ModWindowActions {
         case .action(let action):
             switch action {
             case .tabFocus(let id), .tabPin(let id), .tabClose(let id), .splitSwap(let id), .splitSeparate(let id), .agentFocus(let id),
-                 .tabMove(let id, _), .tabUnsettle(let id?):
+                 .tabMove(let id, _), .tabUnsettle(let id?), .tabWake(let id?):
                 return tab(id) == nil ? "\(action.name.rawValue): there is no tab \(PartFinding.plain(id, limit: 40))" : nil
             case .tabRename(let id), .tabRenameTo(let id, _):
                 guard let named = tab(id) else { return "\(action.name.rawValue): there is no tab \(PartFinding.plain(id, limit: 40))" }
@@ -540,6 +540,11 @@ enum ModWindowActions {
                 // It hides a row, so like a peek only a tab of the view's own project (security review).
                 guard let id = id ?? model.selectedTabID, let tab = tab(id) else { return "tab.settle: there is no such tab" }
                 guard let project, tab.projectID == project else { return "tab.settle puts away only a tab of the view's own project" }
+                return nil
+            case .tabSnooze(let id, _):
+                // Snooze is Put away with a time: the same rule.
+                guard let id = id ?? model.selectedTabID, let tab = tab(id) else { return "tab.snooze: there is no such tab" }
+                guard let project, tab.projectID == project else { return "tab.snooze snoozes only a tab of the view's own project" }
                 return nil
             case .tabPeek(let id):
                 // Coral draws the peek, the mod never sees it; still, a view peeks only its own project's tabs, and
@@ -588,7 +593,7 @@ enum ModWindowActions {
         case .action(let action):
             switch action {
             case .tabPin, .tabRenameTo, .projectRenameTo, .projectColor, .groupTint, .agentsOrder, .lookAppearance, .lookTheme,
-                 .overlayClose, .tabUnsettle: return false
+                 .overlayClose, .tabUnsettle, .tabWake: return false
             default: return true
             }
         }

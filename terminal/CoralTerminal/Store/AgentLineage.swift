@@ -130,6 +130,15 @@ extension TerminalDatabase {
         try db.create(index: "face_message_to_created", on: "face_message", columns: ["to_tab", "created"])
     }
 
+    /// AS9 (`tab_snooze`, after `mission_taste`).
+    static func createTabSnooze(_ db: Database) throws {
+        try db.alter(table: "tab") { t in
+            t.add(column: "snoozed_until", .double)
+            t.add(column: "keep_in_list", .integer).notNull().defaults(to: 0)
+            t.add(column: "last_active", .double)
+        }
+    }
+
     /// The run a started tab began with: the lead acts only on that run (`agent_started_run`, after `agent_lineage`).
     static func createAgentStartedRun(_ db: Database) throws {
         try db.alter(table: "tab") { t in t.add(column: "started_run", .text) }

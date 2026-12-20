@@ -61,6 +61,8 @@ struct PutAwayFoldHeader: View {
 /// doing something. A click lists them (`PutAwayMenu`).
 struct PutAwayChip: View {
     let tabs: [TabItem]
+    /// How many of them are snoozed (AS9): a clock and the count after the words.
+    var snoozed = 0
     let pressed: Bool
     let action: () -> Void
 
@@ -84,6 +86,16 @@ struct PutAwayChip: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.textPrimary)
                     .contentTransition(.numericText())
+                if snoozed > 0 {
+                    HStack(spacing: 2) {
+                        Icon(.alarm, size: 11, lineWidth: 1.6)
+                        Text("\(snoozed)")
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(Theme.textTertiary)
+                    .transition(.opacity)
+                }
                 Icon(.arrowDown, size: 12, lineWidth: 1.75)
                     .foregroundStyle(Theme.chromeTertiary)
             }
@@ -95,7 +107,7 @@ struct PutAwayChip: View {
         .buttonStyle(PressStyle())
         .onHover { over in withAnimation(Motion.hover) { hovering = over } }
         .tip("Put-away tabs. They keep running.")
-        .accessibilityLabel("\(tabs.count) put-away tabs")
+        .accessibilityLabel("\(tabs.count) put-away tabs" + (snoozed > 0 ? ", \(snoozed) snoozed" : ""))
     }
 }
 
@@ -117,16 +129,21 @@ struct PutAwayMenu: View {
                         TopBar.open(tab.id, in: .putAway, actions: actions, ui: ui)
                     } content: {
                         HStack(spacing: 10) {
-                            AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, size: 22)
+                            AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, quiet: model.isSnoozed(tab.id), size: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(tab.title)
                                     .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(Theme.textPrimary)
                                     .lineLimit(1)
-                                Text(tab.subtitle)
+                                Text(model.awayReason(tab.id)?.text ?? tab.subtitle)
                                     .font(TypeScale.small)
                                     .foregroundStyle(Theme.textTertiary)
                                     .lineLimit(1)
+                            }
+                            // AS9: a snoozed tab's clock and time left, as in the sidebar's fold.
+                            if let until = model.snoozeTime(tab.id) {
+                                Spacer(minLength: 8)
+                                SnoozeCountdown(until: until, now: model.clock)
                             }
                         }
                         .accessibilityElement(children: .combine)

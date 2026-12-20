@@ -306,7 +306,8 @@ enum MissionTools {
     /// clear, compaction): what to do, where, what the other steps own, how to finish, and how to pick up where it left
     /// off. The lead's words are the person's own agent's, so they go in as they are, but every text passes the secret
     /// pass first: a brief never carries a key or token. Pure.
-    static func brief(mission: Mission, step: MissionStep, key: String, steps all: [MissionStep], leadWords: String?) -> String {
+    static func brief(mission: Mission, step: MissionStep, key: String, steps all: [MissionStep], leadWords: String?,
+                      roleRules: String = "") -> String {
         let others = all.filter { $0.record.missionID == mission.id && $0.id != step.id }
             .sorted { $0.record.position < $1.record.position }
         var lines = [
@@ -325,6 +326,8 @@ enum MissionTools {
             "If this session started again (after a restart or a compaction), carry on from where you were: git status "
                 + "and git log in this worktree show what you did so far.",
         ]
+        // 4.0: the person's and the repo's rules for a worker, each with its id (already through the secret pass).
+        if !roleRules.isEmpty { lines += ["", roleRules] }
         return withoutSecrets(lines.joined(separator: "\n"))
     }
 

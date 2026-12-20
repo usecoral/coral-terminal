@@ -50,6 +50,10 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(s.suggestAsYouType, file: file, line: line)
         XCTAssertTrue(s.suggestChoicesOnTab, file: file, line: line)
         XCTAssertTrue(s.editorInPane, file: file, line: line)
+        XCTAssertEqual(s.putAwayIdle, .after7, file: file, line: line)
+        XCTAssertTrue(s.putAwayMerged, file: file, line: line)
+        XCTAssertTrue(s.keepOpenPR, file: file, line: line)
+        XCTAssertEqual(s.atLimit, .ask, file: file, line: line)
         XCTAssertEqual(s.suggestGreyFrom, .theirs, file: file, line: line)
         XCTAssertEqual(s.suggestAcceptKey, KeyCombo(key: "right"), file: file, line: line)
         XCTAssertEqual(s.shortcuts, [:], file: file, line: line)
@@ -99,6 +103,10 @@ final class SettingsModelTests: XCTestCase {
         s.suggestAsYouType = false
         s.suggestChoicesOnTab = false
         s.editorInPane = false
+        s.putAwayIdle = .after14
+        s.putAwayMerged = false
+        s.keepOpenPR = false
+        s.atLimit = .nothing
         s.suggestGreyFrom = .coral
         s.suggestAcceptKey = KeyCombo(key: "tab")
         s.worktreeEnvFiles = .ask
@@ -124,6 +132,10 @@ final class SettingsModelTests: XCTestCase {
 
         let s = TerminalSettings(database: db)
         XCTAssertFalse(s.previewReplay)
+        XCTAssertEqual(s.putAwayIdle, .after14)
+        XCTAssertFalse(s.putAwayMerged)
+        XCTAssertFalse(s.keepOpenPR)
+        XCTAssertEqual(s.atLimit, .nothing)
         XCTAssertTrue(s.previewOpensLinks)
         XCTAssertEqual(s.previewStartSize, "iPhone16Pro")
         XCTAssertEqual(s.onLaunch, .overview)
@@ -239,10 +251,10 @@ final class SettingsModelTests: XCTestCase {
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
         #if MISSIONS
-        XCTAssertEqual(TerminalSettings.allKeys.count, 48)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 52)
         XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
         #else
-        XCTAssertEqual(TerminalSettings.allKeys.count, 44)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 48)
         #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)

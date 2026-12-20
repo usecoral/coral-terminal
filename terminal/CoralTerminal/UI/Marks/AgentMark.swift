@@ -10,6 +10,9 @@ struct AgentMark: View {
     let status: AgentStatus
     /// What still runs after the turn ended (`TabItem.inBackground`); nil while it works on your prompt.
     var background: BackgroundWork? = nil
+    /// Snoozed (AS9, Figma SZ2): the quiet look. A faint ring, a slow orbit while it works, still when it rests.
+    /// Needs you keeps its amber and pulse.
+    var quiet = false
     let size: CGFloat
 
     var body: some View {
@@ -18,7 +21,8 @@ struct AgentMark: View {
             .frame(width: geometry.size, height: geometry.size)
             // Overlays may overflow: the header's ring and every needs-you pulse reach past the frame.
             .overlay {
-                AgentStatusRing(status: status, background: status == .working && background != nil, geometry: geometry)
+                AgentStatusRing(status: status, background: status == .working && (background != nil || quiet),
+                                quiet: quiet && status != .needsYou, geometry: geometry)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
@@ -99,6 +103,8 @@ private struct AgentStatusRing: View {
     let status: AgentStatus
     /// Working with the turn over: only background work runs.
     let background: Bool
+    /// Snoozed: a resting ring is faint too.
+    let quiet: Bool
     let geometry: AgentMarkGeometry
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,9 +126,10 @@ private struct AgentStatusRing: View {
     private static let pulsePeriod: TimeInterval = 1.8
     private static let settleTime: Duration = .seconds(1)
 
-    init(status: AgentStatus, background: Bool, geometry: AgentMarkGeometry) {
+    init(status: AgentStatus, background: Bool, quiet: Bool = false, geometry: AgentMarkGeometry) {
         self.status = status
         self.background = background
+        self.quiet = quiet
         self.geometry = geometry
         _previous = State(initialValue: status)
         _held = State(initialValue: status == .idle ? .done : status)
@@ -172,7 +179,7 @@ private struct AgentStatusRing: View {
                         .frame(width: diameter, height: diameter)
                         // The clock drives the angle frame by frame; never tween it with a state change.
                         .animation(nil) { $0.rotationEffect(.degrees(-90 + spin)) }
-                        .opacity(staticArc ? 0 : orbiting ? Self.backgroundRingOpacity : 1)
+                        .opacity(staticArc ? 0 : orbiting || quiet ? Self.backgroundRingOpacity : 1)
                     Circle()
                         .trim(from: 0, to: Self.workingSweep)
                         .stroke(style: stroke)
@@ -196,6 +203,7 @@ private struct AgentStatusRing: View {
         .scaleEffect(idle && !reduceMotion ? 0.85 : 1)
         .animation(ringAnimation, value: status)
         .animation(ringAnimation, value: background)
+        .animation(ringAnimation, value: quiet)
         .onChange(of: status) { old, new in
             if new != .idle { held = new }
             previous = new

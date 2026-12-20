@@ -180,7 +180,7 @@ final class BackupTests: XCTestCase {
         let info = try TerminalDatabase.checkBackup(at: url)
         XCTAssertEqual(info.projects, 2)
         XCTAssertEqual(info.tabs, 2)
-        XCTAssertEqual(info.migrations, ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created", "mission_v1", "mission_events", "mission_resume", "mission_shape", "mission_version", "mission_mode", "mission_spend", "mission_taste"])
+        XCTAssertEqual(info.migrations, ["v1", "saved_prompts", "tab_restore", "closed_place", "restore_state", "shell_command", "mod_powers", "mod_denied", "mod_store", "mod_picked", "mod_sends", "mod_reserved_ids", "mod_starts", "tab_text_size", "saved_commands", "agent_lineage", "agent_started_run", "face_message_created", "mission_v1", "mission_events", "mission_resume", "mission_shape", "mission_version", "mission_mode", "mission_spend", "mission_taste", "tab_snooze", "tab_away_reason"])
         let modified = try XCTUnwrap(url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         XCTAssertEqual(info.made, modified)
         // The check never writes beside the person's file.

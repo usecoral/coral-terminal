@@ -177,6 +177,8 @@ final class SearchPanelTests: XCTestCase {
         .appHelp, .appWhatsNew, .overlayClose,
         // T2.12: the tab menu's own, for the tab it opened on; never by name.
         .tabCloseOthers, .tabCloseAfter,
+        // AS9: Keep in the list is the tab menu's own tick.
+        .tabKeep,
     ]
 
     func testCommandKListsTheActionsRegistry() {

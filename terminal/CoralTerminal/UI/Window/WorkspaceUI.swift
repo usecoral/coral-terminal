@@ -16,6 +16,8 @@ enum ChangesPresentation: Sendable {
 @MainActor
 @Observable
 final class WorkspaceUI {
+    /// SZ4: the limit resets each tab's card was put off for with Not now (this launch).
+    var limitNotNow: [String: Date] = [:]
     /// Which window's state this is, counted from 1 as windows open. A layout's header runs a copy for each side of
     /// each window (L8) and names it by this.
     let serial: Int = WorkspaceUI.nextSerial()

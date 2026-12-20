@@ -360,6 +360,8 @@ extension SearchPanel {
         case .yoursPlace: return "Move to"
         case .appearance: return "Appearance"
         case .theme: return "Themes"
+        case .snoozeTime: return "Snooze"
+        case .snoozedTab: return "Snoozed"
         }
     }
 

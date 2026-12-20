@@ -21,6 +21,11 @@ enum WorkspaceStore {
         var folders: [String: String] = [:]
         /// Tabs that were put away when saved, with when. Never a tab that needs you.
         var putAway: [String: Date] = [:]
+        /// AS9: the snoozed ones among them, with when they come back; Keep in the list; last activity.
+        var snoozed: [String: Date] = [:]
+        var kept: Set<String> = []
+        var active: [String: Date] = [:]
+        var reasons: [String: AutoAwayReason] = [:]
     }
 
     /// The live state a save reads, by tab id where keyed.
@@ -38,6 +43,11 @@ enum WorkspaceStore {
         var agentSessions: [String: String] = [:]
         /// The tabs put away now, with when, so a relaunch keeps them in the fold.
         var putAway: [String: Date] = [:]
+        /// AS9: snoozes, Keep in the list and last activity, by tab.
+        var snoozed: [String: Date] = [:]
+        var kept: Set<String> = []
+        var active: [String: Date] = [:]
+        var reasons: [String: AutoAwayReason] = [:]
     }
 
     // MARK: The window
@@ -128,7 +138,7 @@ enum WorkspaceStore {
         let restored = restore(rows, alive: Set(alive.keys), offered: Set(offer?.tabs ?? []))
         let model = WorkspaceModel(source: Snapshot(restored.snapshot))
         for (tab, launch) in restored.launches { model.setLaunch(launch, for: tab) }
-        model.restorePutAway(restored.putAway)
+        apply(restored, to: model)
         // The sidebar opens as it was left: All or a project, All's sort and the order of its one list.
         let defaults = UserDefaults.standard
         model.restoreScope(all: defaults.bool(forKey: allShownKey),
@@ -242,6 +252,15 @@ enum WorkspaceStore {
 
     // MARK: Loading
 
+    /// The fold, snoozes, ticks and activity of `restored` onto a new window's model, in the order that keeps a snooze
+    /// that woke at launch counted as active now.
+    @MainActor
+    static func apply(_ restored: Restored, to model: WorkspaceModel) {
+        model.restorePutAway(restored.putAway)
+        model.restoreKept(restored.kept, active: restored.active, reasons: restored.reasons)
+        model.restoreSnoozed(restored.snoozed)
+    }
+
     /// The rows as the window shows them. A pane whose session is in `alive` reattaches; any other tab gets a new
     /// shell, and an agent tab whose session is gone comes back as a Terminal tab (its agent isn't running). An agent
     /// tab in `offered` (Restore agents?, T4.2) stays an agent tab, as it was when the Mac restarted, with a launch
@@ -287,7 +306,14 @@ enum WorkspaceStore {
             tab.startedRun = record.startedRun
             tab.continuedFromTab = record.continuedFrom
             // A tab that needs you is never in the fold, whatever the file says.
-            if let away = record.putAwayAt, status != .needsYou { restored.putAway[record.id] = away }
+            if let away = record.putAwayAt, status != .needsYou {
+                restored.putAway[record.id] = away
+                if let until = record.snoozedUntil { restored.snoozed[record.id] = until }
+                if let reason = record.putAwayReason.flatMap(AutoAwayReason.init(saved:)) { restored.reasons[record.id] = reason }
+            }
+            if record.keepInList { restored.kept.insert(record.id) }
+            // A row from before AS9 has none: it counts from this launch, so an update puts nothing away at once.
+            if let active = record.lastActive { restored.active[record.id] = active }
             restored.snapshot.tabs.append(tab)
             restored.folders[record.id] = record.cwd
             if live, let session { restored.sessions[record.id] = session }
@@ -381,7 +407,10 @@ enum WorkspaceStore {
                 state: agent ? tab.status.rawValue : nil, stateSince: agent ? tab.since : nil,
                 textStep: tab.textStep == 0 ? nil : tab.textStep, startedBy: tab.startedBy,
                 startedTask: tab.startedTask.map { String($0.prefix(TabItem.startedTaskLimit)) },
-                continuedFrom: tab.continuedFromTab, putAwayAt: live.putAway[tab.id], startedRun: tab.startedRun)
+                continuedFrom: tab.continuedFromTab, putAwayAt: live.putAway[tab.id], startedRun: tab.startedRun,
+                snoozedUntil: live.putAway[tab.id] == nil ? nil : live.snoozed[tab.id], keepInList: live.kept.contains(tab.id),
+                lastActive: live.active[tab.id] ?? old?.lastActive,
+                putAwayReason: live.putAway[tab.id] == nil ? nil : live.reasons[tab.id]?.saved)
             // A state change alone isn't the tab being seen: it is saved without moving lastSeen.
             if let old, record.withState(of: old) != old { record.lastSeen = now }
             rows.tabs.append(record)
@@ -525,6 +554,9 @@ final class WorkspaceSaver {
             _ = model.launches
             _ = model.removedForUndo
             _ = model.putAwayTabs
+            _ = model.snoozedUntil
+            _ = model.keptInList
+            _ = model.awayReasons
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observe()
@@ -556,7 +588,9 @@ final class WorkspaceSaver {
         let live = WorkspaceStore.Live(projects: model.projects + pending.map(\.project),
                                        groups: model.groups + pending.flatMap(\.groups), tabs: model.tabs,
                                        launches: model.launches, folders: folders, sessions: sessions,
-                                       agentSessions: agentSessions, putAway: model.putAwayTabs)
+                                       agentSessions: agentSessions, putAway: model.putAwayTabs,
+                                       snoozed: model.snoozedUntil, kept: model.keptInList, active: model.lastActive,
+                                       reasons: model.awayReasons)
         let rows = WorkspaceStore.rows(live, previous: saved)
         let change = WorkspaceStore.change(from: saved, to: rows)
         guard !change.isEmpty else { return }

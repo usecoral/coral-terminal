@@ -54,6 +54,10 @@ enum CommandPick: Hashable, Sendable {
     case scroll
     /// The themes (Figma TH3): "Theme". ↑ ↓ try each on the windows; ↵ keeps it, esc puts back the one picked.
     case theme
+    /// AS9: when the open tab comes back: "Snooze tab…".
+    case snoozeTime
+    /// AS9: a snoozed tab of the list on screen, or all of them: "Wake snoozed tabs".
+    case snoozedTab
 
     /// The field's placeholder while it lists.
     var prompt: String {
@@ -68,6 +72,8 @@ enum CommandPick: Hashable, Sendable {
         case .peekTab: "Which tab?"
         case .scroll: "Where to?"
         case .theme: "Which theme?"
+        case .snoozeTime: "Until when?"
+        case .snoozedTab: "Which tab?"
         }
     }
 
@@ -82,6 +88,8 @@ enum CommandPick: Hashable, Sendable {
         case .appearance, .theme: "use"
         case .peekTab: "peek"
         case .scroll: "scroll"
+        case .snoozeTime: "snooze"
+        case .snoozedTab: "wake"
         }
     }
 }
@@ -117,7 +125,7 @@ enum CommandList {
         // A server's row runs these.
         case .serverStop, .serverStart, .serverOpen, .serverPreview: return nil
         // The tab menu's own (T2.12): they name a tab you right-clicked, not the open one.
-        case .tabCloseOthers, .tabCloseAfter: return nil
+        case .tabCloseOthers, .tabCloseAfter, .tabKeep: return nil
         // A node's id is the layout file's own word, not a person's: a view's button, a key or the command line
         // runs these.
         case .layoutShow, .layoutHide, .layoutToggle, .layoutSelect, .layoutResize: return nil
@@ -168,6 +176,8 @@ enum CommandList {
         case .tabPin: return item("Pin or unpin tab", "Tabs", .tab)
         case .tabSettle: return item("Put away tab", "Tabs", .tab)
         case .tabUnsettle: return item("Bring back put-away tabs", "Tabs")
+        case .tabSnooze: return item("Snooze tab…", "Tabs", .pick(.snoozeTime))
+        case .tabWake: return item("Wake snoozed tabs", "Tabs", .pick(.snoozedTab))
         case .tabMoveUp: return item("Move tab up", "Tabs")
         case .tabMoveDown: return item("Move tab down", "Tabs")
         case .tabNext: return item("Next tab", "Tabs")
@@ -262,6 +272,9 @@ enum CommandList {
         case .agentFace, .tabHandOff: return tab?.isAgent == true
         case .tabClose, .tabRename, .tabPin, .groupNew, .splitNew, .tabSettle: return tab != nil
         case .tabUnsettle: return !(model.allShown ? model.putAwayEverywhere() : model.putAway(in: model.selectedProjectID)).isEmpty
+        // A tab that needs you is never put away, so never snoozed.
+        case .tabSnooze: return tab.map { $0.status != .needsYou && model.ask(for: $0.id) == nil } ?? false
+        case .tabWake: return !model.snoozedShown().isEmpty
         case .tabMoveUp: return tab != nil && canMove(-1, in: model)
         case .tabMoveDown: return tab != nil && canMove(1, in: model)
         case .tabNext, .tabPrevious: return model.visibleTabOrder().count > 1
@@ -401,6 +414,21 @@ enum CommandList {
                     CommandChoice(id: "system", title: "Match Mac", detail: nil)]
         case .theme:
             return themeChoices()
+        case .snoozeTime:
+            guard let tab else { return [] }
+            let now = model.clock()
+            return SnoozeMenu.choices(for: tab, now: now).map { preset, date in
+                CommandChoice(id: preset.rawValue, title: preset.title, detail: SnoozeMenu.shownTime(date, now: now))
+            }
+        case .snoozedTab:
+            let now = model.clock()
+            let snoozed = model.snoozedShown()
+            guard !snoozed.isEmpty else { return [] }
+            return [CommandChoice(id: "", title: "All snoozed tabs", detail: snoozed.count == 1 ? "1 tab" : "\(snoozed.count) tabs")]
+                + snoozed.map { tab in
+                    CommandChoice(id: tab.id, title: tab.title,
+                                  detail: model.snoozeTime(tab.id).map { SnoozeText.left(until: $0, now: now) + " left" })
+                }
         case .sidebarMode:
             return [CommandChoice(id: SidebarMode.groups.rawValue, title: "By group", detail: nil),
                     CommandChoice(id: SidebarMode.byState.rawValue, title: "By state", detail: nil)]
@@ -428,7 +456,7 @@ enum CommandList {
         case .tabMoveUp: return .tabMoveUp(nil)
         case .tabMoveDown: return .tabMoveDown(nil)
         // Not listed (`entry`): the tab menu runs them.
-        case .tabCloseOthers, .tabCloseAfter: return nil
+        case .tabCloseOthers, .tabCloseAfter, .tabKeep: return nil
         case .tabNext: return .tabNext
         case .tabPrevious: return .tabPrevious
         case .tabBack: return .tabBack
@@ -501,6 +529,16 @@ enum CommandList {
         case .tabPin: return tab.map { .tabPin($0) }
         case .tabSettle: return tab.map { .tabSettle($0) }
         case .tabUnsettle: return .tabUnsettle(nil)
+        case .tabSnooze:
+            guard let tab, let preset = choice.flatMap(SnoozePreset.init(rawValue:)) else { return nil }
+            if preset == .custom { return .tabSnoozeCustom(tab) }
+            guard let selected = model.selectedTab,
+                  let date = SnoozeMenu.choices(for: selected, now: model.clock()).first(where: { $0.preset == preset })?.date
+            else { return nil }
+            return .tabSnooze(tab, until: date)
+        case .tabWake:
+            guard let choice else { return nil }
+            return .tabWake(choice.isEmpty ? nil : choice)
         case .groupNew: return tab.map { .groupNew(tab: $0, announce: .canvas) }
         case .splitSwap: return tab.map { .splitSwap($0) }
         case .splitSeparate: return tab.map { .splitSeparate($0) }

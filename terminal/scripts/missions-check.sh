@@ -20,7 +20,7 @@ fi
 dirs=("$app/Contents/MacOS")
 [ -d "$app/Contents/Helpers" ] && dirs+=("$app/Contents/Helpers")
 found=()
-for word in missions.enabled missions.onItsOwn missions.spendPerMission missions.agentsAtOnce propose_plan start_step step_done offer_decision request_landing mission_status missions.learned undo_split; do
+for word in missions.enabled missions.onItsOwn missions.spendPerMission missions.agentsAtOnce propose_plan start_step step_done offer_decision request_landing mission_status missions.learned undo_split missions.roles .coral/roles; do
     if grep -rqa -- "$word" "${dirs[@]}"; then found+=("$word"); fi
 done
 if [ "$expect" = off ] && [ ${#found[@]} -gt 0 ]; then

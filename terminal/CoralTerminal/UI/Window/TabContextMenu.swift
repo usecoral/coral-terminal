@@ -171,13 +171,27 @@ final class TabMenus: NSObject, NSMenuDelegate {
         if Unfinished.shows(.recipe) { menu.addItem(item("Save as recipe", .recipeSave(id))) }
         menu.addItem(.separator())
         // PA1: the soft close, next to Close: off the list, still running. ⌘. puts the open tab away.
-        if model.isPutAway(id) {
-            menu.addItem(item("Bring back", .tabUnsettle(id)))
+        let open = id == model.selectedTabID
+        if model.isSnoozed(id) {
+            // AS9 (Figma SZ1): a snoozed tab's Bring back is Wake now.
+            menu.addItem(item("Wake now", .tabWake(id)))
         } else {
-            let open = id == model.selectedTabID
-            menu.addItem(item(model.split(of: id) == nil ? "Put away" : "Put away both sides", .tabSettle(id),
-                              key: open ? "." : "", mods: open ? [.command] : []))
+            if model.isPutAway(id) {
+                menu.addItem(item("Bring back", .tabUnsettle(id)))
+            } else {
+                menu.addItem(item(model.split(of: id) == nil ? "Put away" : "Put away both sides", .tabSettle(id),
+                                  key: open ? "." : "", mods: open ? [.command] : []))
+            }
+            // Put away with a time. ⌥⌘. snoozes the open tab until tomorrow.
+            let snooze = NSMenuItem(title: "Snooze", action: nil, keyEquivalent: "")
+            snooze.submenu = SnoozeMenu.submenu(for: tab, actions: actions)
+            snooze.isEnabled = tab.status != .needsYou && model.ask(for: id) == nil
+            menu.addItem(snooze)
         }
+        // AP1: the automatic rules leave a tab kept in the list alone.
+        let keep = item("Keep in the list", .tabKeep(id))
+        keep.state = model.isKeptInList(id) ? .on : .off
+        menu.addItem(keep)
         menu.addItem(item(model.split(of: id) == nil ? "Close tab" : "Close this side", .tabClose(id), key: "w",
                           mods: [.command]))
         let strip = ui.layout.hasTabStrip

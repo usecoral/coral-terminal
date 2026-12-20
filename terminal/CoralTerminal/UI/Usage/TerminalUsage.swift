@@ -16,7 +16,12 @@ final class TerminalUsage {
     /// The user said yes, or this is the sample (which reads nothing).
     private(set) var consented: Bool
     /// Each tool's plan and limits, in the order Claude Code, Codex, Copilot, Grok, Antigravity.
-    private(set) var tools: [ToolUsage] = []
+    private(set) var tools: [ToolUsage] = [] {
+        didSet { if oldValue != tools { toolsGeneration &+= 1 } }
+    }
+    /// Moves on with every read that sets `tools`, so what is worked out from them (`SnoozeMenu.usageReset`) is
+    /// worked out again once, and views reading it redraw.
+    private(set) var toolsGeneration = 0
     /// When any tool last answered.
     private(set) var updatedAt: Date?
     /// A read since the yes has come back, whatever it found, so an empty list means no tool was found.
@@ -213,6 +218,8 @@ enum SampleUsage: String {
     case critical
     /// The yes was given and no tool was found: the button hides.
     case empty
+    /// AS9 (Figma SZ4): Claude's session at 0%, back in about 2 hours: the limit card shows on an open Claude tab.
+    case out
 
     @MainActor func store(now: Date = Date()) -> UsageStore {
         let store = UsageStore(isDemo: true, defaults: UserDefaults(suiteName: "CoralTerminalSampleUsage") ?? .standard,
@@ -223,10 +230,11 @@ enum SampleUsage: String {
 
     private func claude(_ now: Date) -> UsageFetch {
         guard self != .empty else { return .absent }
-        let session = self == .critical ? 7 : 41
+        let session = self == .critical ? 7 : self == .out ? 0 : 41
+        let reset: TimeInterval = self == .critical ? 70 * 60 : self == .out ? 2 * 3600 : 2 * 3600 + 14 * 60
         return .usage(ToolUsage(kind: .claudeCode, plan: "Max", onCredits: false, limits: [
             UsageLimit(id: "claude.session", label: "Session", percentLeft: session,
-                       resetsAt: now.addingTimeInterval(self == .critical ? 70 * 60 : 2 * 3600 + 14 * 60), isWeekly: false),
+                       resetsAt: now.addingTimeInterval(reset), isWeekly: false),
             UsageLimit(id: "claude.weekly", label: "Week", percentLeft: self == .critical ? 58 : 72,
                        resetsAt: Self.next(weekday: 5, after: now), isWeekly: true),
         ], fetchedAt: now))

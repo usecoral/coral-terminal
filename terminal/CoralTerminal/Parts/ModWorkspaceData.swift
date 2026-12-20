@@ -400,6 +400,10 @@ final class ModWorkspaceData {
         // Who started it (a tab id) and the start of its task, scrubbed like the title.
         let startedBy: JSONValue = tab.startedBy.map(JSONValue.string) ?? .null
         let startedTask: JSONValue = tab.startedTask.map { JSONValue.string(Self.clip(SecretScrub.cached($0), 2_000)) } ?? .null
+        // AS9: a snooze's time; "indefinitely" until woken.
+        let snoozedUntil: JSONValue = model.snoozeTime(tab.id).map { .string($0 == .distantFuture ? "indefinitely" : ModData.iso($0)) } ?? .null
+        let settledAt: JSONValue = model.putAwayAt(tab.id).map { .string(ModData.iso($0)) } ?? .null
+        let pairValue: JSONValue = pair.map { .object(["with": .string($0.with), "side": .string($0.side), "zoomed": .bool($0.zoomed)]) } ?? .null
         return .object([
             "id": .string(tab.id), "project": .string(tab.projectID), "group": tab.groupID.map(JSONValue.string) ?? .null,
             "index": .number(Double(index)), "kind": .string(tab.isAgent ? "agent" : "terminal"), "agent": .string(tab.kind.rawValue),
@@ -410,11 +414,11 @@ final class ModWorkspaceData {
             "since": tab.since.map { .string(ModData.iso($0)) } ?? .null,
             "pinned": .bool(tab.pinned), "branch": .string(tab.branch), "worktree": worktree,
             // Put away on this window (herdr's `settled`, `settled_at`), still running.
-            "settled": .bool(model.isPutAway(tab.id)), "settledAt": model.putAwayAt(tab.id).map { .string(ModData.iso($0)) } ?? .null,
+            "settled": .bool(model.isPutAway(tab.id)), "settledAt": settledAt, "snoozedUntil": snoozedUntil,
             // Where Coral started it (its worktree or the project), never what a shell inside says of itself.
             "folder": launch.map { .string(Self.display($0.workingFolder)) } ?? .null,
             "open": .bool(tab.id == model.selectedTabID),
-            "pair": pair.map { .object(["with": .string($0.with), "side": .string($0.side), "zoomed": .bool($0.zoomed)]) } ?? .null,
+            "pair": pairValue,
             "ask": ask,
             "servers": .array(servers.compactMap { server in
                 Int(server.port.trimmingCharacters(in: CharacterSet(charactersIn: ":"))).map {

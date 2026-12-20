@@ -24,6 +24,7 @@ extension PartGuide {
         PartProp("since", "string | null", "ISO: when what its time counts began."), PartProp("pinned", "boolean"),
         PartProp("settled", "boolean", "Put away on this window: off the list, still running."),
         PartProp("settledAt", "string | null", "ISO: when it was put away."),
+        PartProp("snoozedUntil", "string | null", "ISO: when a snoozed tab comes back; \"indefinitely\" until woken."),
         PartProp("branch", "string", "\"\" outside git."),
         PartProp("worktree", "{ path: string; branch: string } | null", "A worktree Coral made for it."),
         PartProp("folder", "string | null", "\"~/…\" where Coral started it."),

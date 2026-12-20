@@ -28,6 +28,18 @@ protocol WorkspaceReading: AnyObject {
     /// Every put-away tab, in All by project's order.
     func putAwayEverywhere() -> [TabItem]
     func isPutAwayFoldOpen(_ fold: String) -> Bool
+    /// Snooze (AS9): put away until a time, `.distantFuture` until woken.
+    func isSnoozed(_ id: String) -> Bool
+    func snoozeTime(_ id: String) -> Date?
+    /// Why a tab came back from its snooze on its own, until it is opened.
+    func wokeReason(_ id: String) -> SnoozeWake?
+    /// The snoozed tabs of the list on screen.
+    func snoozedShown() -> [TabItem]
+    /// Auto put away (AP1, AP2): the tab menu's Keep in the list, and why a tab put itself away.
+    func isKeptInList(_ id: String) -> Bool
+    func awayReason(_ id: String) -> AutoAwayReason?
+    /// The time rows and countdowns count to.
+    var clock: () -> Date { get }
     func serverGroups() -> [ServerGroup]
     /// One tab's real servers (T6.4).
     func serverItems(for tab: String) -> [ServerItem]
@@ -136,4 +148,6 @@ extension WorkspaceReading {
 /// Put away's folds (PA2): a project's id names its own; this one is All by state's and All as one list's.
 enum PutAwayFold {
     static let all = "\u{0}all"
+    /// All by state's Snoozed section and All as one list's Snoozed fold (AS9, Figma SZ6).
+    static let snoozed = "\u{0}snoozed"
 }

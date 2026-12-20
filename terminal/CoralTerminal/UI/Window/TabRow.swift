@@ -35,6 +35,8 @@ struct TabRow: View {
     var leadsTree = false
     /// Every tab in the window, for VoiceOver's "started by Claude 4".
     var tabs: [TabItem] = []
+    /// A row in a Put away or Snoozed fold: its mark and words dim, its time (a snooze's countdown) stays readable.
+    var dimmed = false
 
     @State private var hovering = false
     @State private var frame: CGRect = .zero
@@ -43,6 +45,10 @@ struct TabRow: View {
     /// A tab an agent just started: a blue tint that fades over 1.5 s (Figma AS13).
     @State private var tint = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Whether the end of the row has a first line (a woke clock, the time): without either, nothing takes its room
+    /// above a mod's mark.
+    static func hasTimeLine(woke: SnoozeWake?, time: String?) -> Bool { woke != nil || time != nil }
 
     /// How far a row under its lead is set in.
     static let treeIndent: CGFloat = 18
@@ -58,17 +64,37 @@ struct TabRow: View {
         menu != nil && (hovering || ui.menuTabID == tab.id) && !renaming && !ui.sidebarDrag.isActive
     }
 
+    /// AS9: when a snoozed tab comes back; nil when it isn't snoozed.
+    private var snoozedUntil: Date? { model.snoozeTime(tab.id) }
+
+    /// What the second line says instead of its usual words: why the tab put itself away (AP2), the limit that stops
+    /// its agent (SZ4, amber), or a snoozed tab's agent and state (SZ2).
+    private var note: (text: String, amber: Bool)? {
+        if LimitCardRule.atRest(tab, asking: needsYou), let reset = SnoozeMenu.usageReset(for: tab, now: model.clock()) {
+            return ("limit · " + SnoozeText.when(reset, now: model.clock()), true)
+        }
+        if model.isPutAway(tab.id), let reason = model.awayReason(tab.id) { return (reason.text, false) }
+        // With the project after it (All), the state alone: the agent's name would cut it in the middle.
+        if snoozedUntil != nil, tab.isAgent {
+            return (lead == nil ? tab.subtitle : tab.subtitle.components(separatedBy: " · ").dropFirst().joined(separator: " · "), false)
+        }
+        return nil
+    }
+
     var body: some View {
         let suggested = actions.suggestedProject(for: tab.id)
+        let snoozedUntil = snoozedUntil
         HStack(spacing: 10) {
-            AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, size: 22)
+            // A snoozed agent's ring goes quiet (Figma SZ2): faint, a slow orbit while it works. Needs you stays amber.
+            AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, quiet: snoozedUntil != nil, size: 22)
                 .matched("mark-\(tab.id)", in: marks, enabled: morph)
                 .anchorPreference(key: TreeMarkKey.self, value: .bounds) { underLead || leadsTree ? [tab.id: $0] : [:] }
+                .opacity(dimmed ? 0.7 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 title
                 switch line {
                 case .plain:
-                    RowLineText(tab: tab, folder: RowLineText.folderName(of: tab, in: model), lead: lead)
+                    RowLineText(tab: tab, folder: RowLineText.folderName(of: tab, in: model), lead: lead, note: note)
                         .transition(.opacity)
                 case .one:
                     EmptyView()
@@ -78,6 +104,7 @@ struct TabRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(dimmed ? 0.7 : 1)
             // The pull request its agent opened (docs/41 §4): the title gives way first.
             if let pr, !showsControls {
                 PRPill(number: pr)
@@ -94,20 +121,38 @@ struct TabRow: View {
                     .transition(.scale(scale: 0.5).combined(with: .opacity))
             }
             if showsControls {
-                // The time and a mod's mark step aside: nothing sits under the buttons.
-                TabHoverButtons(more: menu, close: { actions.perform(.tabClose(tab.id)) }, side: 22,
-                                menuOpen: ui.menuTabID == tab.id)
-                    .transition(.opacity)
+                // The time and a mod's mark step aside: nothing sits under the buttons. A snoozed row's clock gives
+                // way to Wake now (Figma SZ2).
+                HStack(spacing: 2) {
+                    if snoozedUntil != nil {
+                        WakeNowButton { actions.perform(.tabWake(tab.id)) }
+                    }
+                    TabHoverButtons(more: menu, close: { actions.perform(.tabClose(tab.id)) }, side: 22,
+                                    menuOpen: ui.menuTabID == tab.id)
+                }
+                .transition(.opacity)
             } else {
                 // The time on the first line, a mod's mark (I3) at the end of the second.
                 VStack(alignment: .trailing, spacing: 3) {
-                    if let time = tab.time {
-                        Text(time)
-                            .font(TypeScale.small)
-                            .foregroundStyle(Theme.chromeTertiary)
-                            .contentTransition(.numericText())
+                    if let snoozedUntil {
+                        SnoozeCountdown(until: snoozedUntil, now: model.clock)
                             .transition(.opacity)
-                            .accessibilityLabel(tab.spokenTime ?? time)
+                    } else if Self.hasTimeLine(woke: model.wokeReason(tab.id), time: tab.time) {
+                        // A woke tab's clock sits left of its time, on the same line (Figma SZ3).
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            if let reason = model.wokeReason(tab.id) {
+                                WokeMark(reason: reason)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                            }
+                            if let time = tab.time {
+                                Text(time)
+                                    .font(TypeScale.small)
+                                    .foregroundStyle(Theme.chromeTertiary)
+                                    .contentTransition(.numericText())
+                                    .transition(.opacity)
+                                    .accessibilityLabel(tab.spokenTime ?? time)
+                            }
+                        }
                     }
                     TabMarkView(tab: tab.id)
                 }
@@ -192,11 +237,14 @@ struct TabRow: View {
         .accessibilityAction(named: "Rename") { actions.perform(.tabRename(tab.id)) }
         .accessibilityAction(named: "Close tab") { actions.perform(.tabClose(tab.id)) }
         .accessibilityActions {
+            if snoozedUntil != nil { Button("Wake now") { actions.perform(.tabWake(tab.id)) } }
             if let project = suggested { Button("Move to \(project.name)") { moveToSuggested(project) } }
             if tab.inBackground != nil { Button("Show background work") { ui.showCardFromKeys(tab.id) } }
         }
         .modifier(MenuAction(menu: menu, frame: frame))
         .animation(Motion.standard, value: suggested?.id)
+        .animation(Motion.standard, value: snoozedUntil)
+        .animation(Motion.status, value: model.wokeReason(tab.id))
     }
 
     /// The PR pill's number: from the tab's transcript, unless its mod mark already shows a pull request.
@@ -291,9 +339,11 @@ struct RowLineText: View {
     /// The tab's folder by its name (`folderName`).
     let folder: String?
     var lead: String? = nil
+    /// Words in place of the line's own (AS9), amber when they are a limit.
+    var note: (text: String, amber: Bool)? = nil
 
     var body: some View {
-        let line = tab.rowLine(folder: folder)
+        let line = note.map { TabItem.RowLine.words($0.text) } ?? tab.rowLine(folder: folder)
         HStack(spacing: 4) {
             switch line {
             case .branch: Icon(.gitBranch, size: 11).accessibilityHidden(true)
@@ -318,7 +368,7 @@ struct RowLineText: View {
             }
         }
         .animation(Motion.status, value: tab.inBackground?.tasks.count)
-        .foregroundStyle(tab.status == .needsYou ? AnyShapeStyle(Theme.needsText) : AnyShapeStyle(Theme.chromeTertiary))
+        .foregroundStyle(tab.status == .needsYou || note?.amber == true ? AnyShapeStyle(Theme.needsText) : AnyShapeStyle(Theme.chromeTertiary))
         .contentTransition(.opacity)
         .animation(Motion.status, value: line)
     }

@@ -50,6 +50,8 @@ struct Toast: Identifiable, Equatable, Sendable {
     var key: String?
     /// The tab the action applies to (Move: the tab that was just filed).
     var tabID: String?
+    /// Its pill opens `tabID` (Open, AS9's woke early).
+    var opensTab = false
     /// Raised by this tab's changes view (Undid, Sending): it shows at the bottom of the changes, or of their
     /// window, where the action was.
     var changesTab: String?
@@ -158,6 +160,25 @@ final class WorkspaceModel {
     private(set) var putAwayTabs: [String: Date] = [:]
     /// The open "Put away" folds: a project's id, or `PutAwayFold.all` for All by state and as one list.
     private(set) var openPutAwayFolds: Set<String> = []
+    /// Snooze (AS9): put-away tabs that come back on their own at a time; `.distantFuture` waits until woken. A tab
+    /// here is always in `putAwayTabs` too. Saved with the tab (`restoreSnoozed`).
+    private(set) var snoozedUntil: [String: Date] = [:] {
+        didSet { if oldValue != snoozedUntil { armSnoozeAlarm() } }
+    }
+    /// Tabs that came back from a snooze on their own, and why: the row's alarm clock until the tab is opened.
+    private(set) var woke: [String: SnoozeWake] = [:]
+    /// "Keep in the list" (AP1): the automatic rules never put these away. Saved with the tab.
+    private(set) var keptInList: Set<String> = []
+    /// Why each tab put itself away (AP2), while it is in the fold.
+    private(set) var awayReasons: [String: AutoAwayReason] = [:]
+    /// When something last happened on each tab: a state change, a new title, the tab opened. Idle tabs put themselves
+    /// away from it (AP1). Saved with the tab; not observed, so a busy tab never redraws the list for it.
+    @ObservationIgnored private(set) var lastActive: [String: Date] = [:]
+    /// Wakes for the earliest snooze (`wakeDueSnoozes`).
+    @ObservationIgnored private var snoozeAlarm: Task<Void, Never>?
+    /// Each tab's PR as the rules last saw it, this run: only a change from open to merged seen live puts a tab away.
+    /// A missing mark (the mod not loaded) leaves the last state as it was.
+    @ObservationIgnored private var lastPR: [String: PRMark] = [:]
 
     /// The home folder, absolute with links resolved: the folder of Home, the built-in project that holds the
     /// Terminals opened with no project (All's ⌘T). Home has no row in Projects; its tabs show in All.
@@ -341,6 +362,10 @@ final class WorkspaceModel {
             collapsedGroups = []
             putAwayTabs = [:]
             openPutAwayFolds = []
+            snoozedUntil = [:]
+            woke = [:]
+            keptInList = []
+            awayReasons = [:]
             allShown = allAvailable && isHome(selectedProjectID)
             allSort = .byProject
             collapsedSections = []
@@ -366,6 +391,8 @@ final class WorkspaceModel {
         sentAnswers = [:]
         hostStates = [:]
         turnStarts = [:]
+        lastActive = [:]
+        lastPR = [:]
         refreshTimes()
     }
 
@@ -451,9 +478,11 @@ final class WorkspaceModel {
         putAwayTabs.isEmpty ? list : list.filter { putAwayTabs[$0.id] == nil }
     }
 
-    /// A project's put-away tabs, in sidebar order: its fold's rows.
+    /// A project's put-away tabs: its fold's rows. Snoozed ones first (AS9), each part in sidebar order.
     func putAway(in project: String) -> [TabItem] {
-        putAwayTabs.isEmpty ? [] : sidebarOrder(project).filter { putAwayTabs[$0.id] != nil }
+        guard !putAwayTabs.isEmpty else { return [] }
+        let away = sidebarOrder(project).filter { putAwayTabs[$0.id] != nil }
+        return away.filter { snoozedUntil[$0.id] != nil } + away.filter { snoozedUntil[$0.id] == nil }
     }
 
     /// Every put-away tab, in All by project's order: the fold of All by state and All as one list.
@@ -475,7 +504,7 @@ final class WorkspaceModel {
     @discardableResult
     func putAway(_ id: String, announce: ToastPlace? = nil) -> Bool {
         guard let tab = tabs.first(where: { $0.id == id }), putAwayTabs[id] == nil else { return false }
-        let ids = split(of: id).map { [$0.left, $0.right] } ?? [id]
+        let ids = sides(of: id)
         // An agent that needs you never waits in the fold (PA4): not put away while it asks, by anyone.
         guard !ids.contains(where: needsYou) else {
             if announce != nil { showToast(Toast(text: "\(tab.title) needs you. Answer it first.")) }
@@ -517,18 +546,259 @@ final class WorkspaceModel {
     @discardableResult
     func bringBack(_ id: String) -> Bool {
         guard putAwayTabs[id] != nil else { return false }
-        let ids = split(of: id).map { [$0.left, $0.right] } ?? [id]
-        withAnimation(Motion.standard) { for each in ids { putAwayTabs[each] = nil } }
+        let ids = sides(of: id)
+        withAnimation(Motion.standard) { for each in ids { cameBack(each) } }
         return true
     }
 
-    /// Brings back every put-away tab of the list on screen (⌘K, the strip's menu). False when there were none.
+    /// Brings back every put-away tab of the list on screen (⌘K, the strip's menu), snoozed ones too. False when there
+    /// were none.
     @discardableResult
     func bringAllBack() -> Bool {
         let ids = (allShown ? putAwayEverywhere() : putAway(in: selectedProjectID)).map(\.id)
         guard !ids.isEmpty else { return false }
-        withAnimation(Motion.standard) { for id in ids { putAwayTabs[id] = nil } }
+        withAnimation(Motion.standard) { for id in ids { cameBack(id) } }
         return true
+    }
+
+    /// Out of the fold, with what the fold kept of it. Called inside the change's own animation.
+    private func cameBack(_ id: String) {
+        putAwayTabs[id] = nil
+        snoozedUntil[id] = nil
+        awayReasons[id] = nil
+        // Back in the list is something happening: the idle rule counts again from now.
+        lastActive[id] = clock()
+    }
+
+    /// The tabs that go away and come back with `id`: its pair, or itself.
+    func sides(of id: String) -> [String] {
+        split(of: id).map { [$0.left, $0.right] } ?? [id]
+    }
+
+    // MARK: Snooze (AS9)
+
+    func isSnoozed(_ id: String) -> Bool { snoozedUntil[id] != nil }
+
+    /// When a snoozed tab comes back; `.distantFuture` until it is woken. Nil when it isn't snoozed.
+    func snoozeTime(_ id: String) -> Date? { snoozedUntil[id] }
+
+    /// Why a tab came back from its snooze on its own, until it is opened.
+    func wokeReason(_ id: String) -> SnoozeWake? { woke[id] }
+
+    /// Snoozes a tab (the tab menu, ⌥⌘., ⌘K, `tab.snooze`): put away until `until`, when it comes back by itself. A
+    /// pair snoozes whole. A tab in the list is put away as Put away does it, with one step for ⌘Z; one put away
+    /// already only gets the time. Announced at `announce` (nil: no toast). False when there's no such tab, the time
+    /// has passed, or it needs you.
+    @discardableResult
+    func snooze(_ id: String, until: Date, announce: ToastPlace? = nil) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == id }), until > clock() else { return false }
+        let ids = sides(of: id)
+        let wasAway = putAwayTabs[id] != nil
+        if !wasAway {
+            guard putAway(id, announce: nil) else {
+                if announce != nil, ids.contains(where: needsYou) { showToast(Toast(text: "\(tab.title) needs you. Answer it first.")) }
+                return false
+            }
+        }
+        withAnimation(Motion.standard) {
+            for each in ids {
+                snoozedUntil[each] = until
+                awayReasons[each] = nil
+                woke[each] = nil
+            }
+        }
+        if let announce {
+            let name = ids.count == 2 ? "2 tabs" : tab.title
+            let text = SnoozeText.toast(name, until: until, now: clock())
+            // Put away a moment ago, ⌘Z takes it back; one put away before has no step of its own to undo.
+            showToast(wasAway ? Toast(text: text, place: announce)
+                              : Toast(text: text, action: "Undo", key: "⌘Z", place: announce, undoesMove: true))
+        }
+        return true
+    }
+
+    /// Wakes a snoozed tab now (Wake now, `tab.wake`): back in the list, its pair with it. False when it isn't snoozed.
+    @discardableResult
+    func wake(_ id: String) -> Bool {
+        guard snoozedUntil[id] != nil else { return false }
+        // Woken by the person: no clock.
+        for each in sides(of: id) { woke[each] = nil }
+        return bringBack(id)
+    }
+
+    /// Wakes every snoozed tab of the list on screen (⌘K's Wake snoozed tabs). False when there were none.
+    @discardableResult
+    func wakeAll() -> Bool {
+        let ids = snoozedShown().map(\.id)
+        guard !ids.isEmpty else { return false }
+        withAnimation(Motion.standard) { for id in ids { cameBack(id) } }
+        return true
+    }
+
+    /// The snoozed tabs of the list on screen: All's, or the open project's.
+    func snoozedShown() -> [TabItem] {
+        (allShown ? putAwayEverywhere() : putAway(in: selectedProjectID)).filter { snoozedUntil[$0.id] != nil }
+    }
+
+    /// The snoozes as the last run left them. A time that passed while Coral was closed comes back now, marked woke.
+    /// Only tabs restored as put away (`restorePutAway`): a tab that needs you came back already.
+    func restoreSnoozed(_ saved: [String: Date]) {
+        let now = clock()
+        let kept = saved.filter { id, _ in putAwayTabs[id] != nil }
+        snoozedUntil = kept.filter { $0.value > now }
+        for (id, until) in kept where until <= now {
+            putAwayTabs[id] = nil
+            woke[id] = .time
+            lastActive[id] = now
+        }
+    }
+
+    /// The earliest time a snoozed tab comes back, if any waits on one.
+    var nextSnoozeWake: Date? { snoozedUntil.values.filter { $0 != .distantFuture }.min() }
+
+    /// Brings back every snooze whose time has come, marked woke (the alarm, launch, the Mac waking from sleep).
+    /// Returns the tabs that came back.
+    @discardableResult
+    func wakeDueSnoozes() -> [String] {
+        let now = clock()
+        let due = snoozedUntil.filter { $0.value <= now }.map(\.key).sorted()
+        guard !due.isEmpty else { return [] }
+        withAnimation(Motion.standard) {
+            for id in due {
+                cameBack(id)
+                woke[id] = .time
+            }
+        }
+        return due
+    }
+
+    /// One alarm for the earliest snooze, set again on every change. It looks at most every 15 minutes, so a clock
+    /// that jumps (sleep, a time zone) is caught within that; the window also calls `wakeDueSnoozes` on wake.
+    private func armSnoozeAlarm() {
+        snoozeAlarm?.cancel()
+        snoozeAlarm = nil
+        guard let next = nextSnoozeWake else { return }
+        let wait = min(max(1, next.timeIntervalSince(clock())), 15 * 60)
+        snoozeAlarm = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            if self.wakeDueSnoozes().isEmpty { self.armSnoozeAlarm() }
+        }
+    }
+
+    /// A snoozed tab comes back before its time: its agent needs you, or another agent sent it a message. It is marked
+    /// woke and says why, with Open. False when it wasn't snoozed.
+    @discardableResult
+    func wakeEarly(_ id: String, because reason: SnoozeWake) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == id }), snoozedUntil[id] != nil else { return false }
+        bringBack(id)
+        withAnimation(Motion.status) { woke[id] = reason }
+        let why = reason == .message ? "a message came" : "it needs you"
+        showToast(Toast(text: "\(tab.title) woke early: \(why)", action: "Open", tabID: id, opensTab: true))
+        return true
+    }
+
+    // MARK: Auto put away (AP1, AP2)
+
+    func isKeptInList(_ id: String) -> Bool { keptInList.contains(id) }
+
+    /// Why a tab put itself away, while it is in the fold.
+    func awayReason(_ id: String) -> AutoAwayReason? { awayReasons[id] }
+
+    /// "Keep in the list" (the tab menu's tick): the automatic rules leave the tab alone. Nothing else changes.
+    func toggleKeepInList(_ id: String) {
+        guard tabs.contains(where: { $0.id == id }) else { return }
+        if keptInList.contains(id) { keptInList.remove(id) } else { keptInList.insert(id) }
+    }
+
+    /// The saved ticks and activity times, for tabs that exist.
+    /// The saved ticks, activity times and reasons, for tabs that exist (reasons only for tabs still away).
+    /// `WorkspaceStore.apply` calls this before `restoreSnoozed`, which stamps a snooze that woke at launch.
+    func restoreKept(_ kept: Set<String>, active: [String: Date], reasons: [String: AutoAwayReason] = [:]) {
+        let ids = Set(tabs.map(\.id))
+        keptInList = kept.intersection(ids)
+        // A time stamped during setup is newer than the saved one and stays.
+        lastActive.merge(active.filter { ids.contains($0.key) }) { now, saved in max(now, saved) }
+        awayReasons = reasons.filter { putAwayTabs[$0.key] != nil }
+    }
+
+    #if DEBUG
+    /// `-SampleSnooze`: when something last happened on a tab, set by hand.
+    func sampleSetActive(_ id: String, at date: Date) { lastActive[id] = date }
+    #endif
+
+    /// Takes in what the PR marks say now and returns the tabs whose PR changed from open to merged: the same PR (its
+    /// label) seen open last time. Another label is a new PR, seen for the first time. A missing mark changes nothing.
+    private func notePRs(_ pr: (String) -> PRMark?) -> Set<String> {
+        var changed: Set<String> = []
+        for tab in tabs {
+            guard let mark = pr(tab.id) else { continue }
+            if let before = lastPR[tab.id], before.label == mark.label, before.state == .open, mark.state == .merged {
+                changed.insert(tab.id)
+            }
+            lastPR[tab.id] = mark
+        }
+        return changed
+    }
+
+    /// Whether the rules may put `id` away now: not working or waiting on you, not pinned, not open in any project
+    /// (`open`), not kept in the list, not away already, not holding an open PR when that keeps it. Its pair must pass.
+    private func mayPutAwayByItself(_ id: String, rules: AutoAwayRules, open: Set<String>, pr: (String) -> PRMark?) -> Bool {
+        sides(of: id).allSatisfy { each in
+            guard let tab = tabs.first(where: { $0.id == each }) else { return false }
+            return tab.status != .working && !needsYou(each) && !tab.pinned && !open.contains(each)
+                && !keptInList.contains(each) && putAwayTabs[each] == nil && !tab.handingOff
+                && !(rules.keepOpenPR && pr(each)?.state == .open)
+        }
+    }
+
+    /// Puts away what the rules say. A tab whose PR mark turns from open to merged while Coral runs goes once, if it
+    /// may go right then (a mark merged at its first sighting, or a tab that can't go then, is left alone). With `idle`,
+    /// tabs quiet for the set days (launch, every hour, the Mac waking). One step for ⌘Z and one toast for them all.
+    /// Returns the tabs put away.
+    @discardableResult
+    func autoPutAway(rules: AutoAwayRules, pr: (String) -> PRMark? = { _ in nil }, idle: Bool = true) -> [String] {
+        let now = clock()
+        let open = Set(selectedTabByProject.values)
+        var picked: [String: AutoAwayReason] = [:]
+        // Each change to merged is acted on once, now or never: a tab that can't go right now stays.
+        let merged = notePRs(pr)
+        for tab in tabs {
+            if rules.whenPRMerges, merged.contains(tab.id),
+               mayPutAwayByItself(tab.id, rules: rules, open: open, pr: pr) {
+                picked[tab.id] = .prMerged
+                continue
+            }
+            guard idle, picked[tab.id] == nil, let days = rules.idleDays else { continue }
+            guard let last = lastActive[tab.id] else {
+                // Never seen yet this run (an old save, a new tab): its time counts from now.
+                lastActive[tab.id] = now
+                continue
+            }
+            let idleFor = now.timeIntervalSince(last)
+            if idleFor >= Double(days) * 86_400, mayPutAwayByItself(tab.id, rules: rules, open: open, pr: pr) {
+                picked[tab.id] = .idle(days: max(days, Int(idleFor / 86_400)))
+            }
+        }
+        // A pair goes whole, with its side's reason.
+        for id in Array(picked.keys) {
+            if let other = split(of: id)?.other(than: id), picked[other] == nil { picked[other] = picked[id] }
+        }
+        guard !picked.isEmpty else { return [] }
+        var before = arrangement()
+        let ids = tabs.map(\.id).filter { picked[$0] != nil }
+        before.putAway = ids
+        withAnimation(Motion.standard) {
+            for id in ids {
+                putAwayTabs[id] = now
+                awayReasons[id] = picked[id]
+            }
+        }
+        pushUndo(before, project: selectedProjectID)
+        let name = ids.count == 1 ? (tabs.first { $0.id == ids[0] }?.title ?? "1 tab") + " put itself away"
+            : "\(ids.count) tabs put themselves away"
+        showToast(Toast(text: name, action: "Undo", key: "⌘Z", undoesMove: true))
+        return ids
     }
 
     // MARK: All
@@ -840,9 +1110,16 @@ final class WorkspaceModel {
     private func setOpenTab(_ id: String?, in project: String) {
         // Showing a put-away tab brings it back (herdr), its pair with it.
         if let id, putAwayTabs[id] != nil {
-            for each in split(of: id).map({ [$0.left, $0.right] }) ?? [id] { putAwayTabs[each] = nil }
+            for each in sides(of: id) { cameBack(each) }
         }
+        // Seen: a woke tab's clock goes, and opening it counts as something happening on it.
         let was = selectedTabByProject[project]
+        if let id {
+            if woke[id] != nil { woke[id] = nil }
+            lastActive[id] = clock()
+        }
+        // The one left was in sight until now.
+        if let was, was != id { lastActive[was] = clock() }
         selectedTabByProject[project] = id
         if was != id { openChanged?() }
         if project == selectedProjectID, was != id { selectionMoved(from: was) }
@@ -1268,7 +1545,7 @@ final class WorkspaceModel {
         withAnimation(Motion.standard) {
             tabs = restored
             groups = restoredGroups
-            for id in saved.putAway { putAwayTabs[id] = nil }
+            for id in saved.putAway { cameBack(id) }
             keepSplitsWhole()
             let ids = Set(restoredGroups.map(\.id))
             collapsedGroups.formIntersection(ids)
@@ -1558,7 +1835,9 @@ final class WorkspaceModel {
             servers[id] = nil
             launches[id] = nil
             listOrder.removeAll { $0 == id }
-            putAwayTabs[id] = nil
+            cameBack(id)
+            woke[id] = nil
+            keptInList.remove(id)
             // Its last tab closed, the group goes too, as one emptied by a move does. Reopened, the tab comes back loose.
             if let group, !tabs.contains(where: { $0.groupID == group }) {
                 groups.removeAll { $0.id == group }
@@ -1571,6 +1850,8 @@ final class WorkspaceModel {
         for card in heldQueue.removeValue(forKey: id) ?? [] { releaseHeldAsk?(card.askID) }
         hostStates[id] = nil
         turnStarts[id] = nil
+        lastActive[id] = nil
+        lastPR[id] = nil
         tabClosed?(id)
     }
 
@@ -1676,10 +1957,12 @@ final class WorkspaceModel {
         stamp(&tab, after: tabs[i], since: since)
         guard tab != tabs[i] else { return }
         let comesBack = status == .needsYou && tabs[i].status != .needsYou && putAwayTabs[id] != nil
+        if tab.status != tabs[i].status { lastActive[id] = clock() }
         withAnimation(Motion.status) { tabs[i] = tab }
         markFinish(of: tab.projectID)
         // PA4: an agent that needs you never waits in the fold. Only Needs you: a finish stays put away, on the fold's mark.
-        if comesBack {
+        // A snoozed one wakes early (AS9) and says so.
+        if comesBack, !wakeEarly(id, because: .needsYou) {
             bringBack(id)
             showToast(Toast(text: "\(tab.title) needs you, back in the list"))
         }

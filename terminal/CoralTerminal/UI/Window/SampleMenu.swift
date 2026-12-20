@@ -776,6 +776,16 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 }
             }
         }
+        // `-SampleSnooze 1` opens core-api with snoozed, put-away and woke tabs and their folds open (AS9,
+        // `CoralActions.sampleSnooze`); with `-SampleUsage out` the open Claude tab shows the limit card, and with
+        // `-SampleAll byState` All's Snoozed section. Screenshots only.
+        #if DEBUG
+        if LaunchArgument.integer("SampleSnooze") == 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                MainActor.assumeIsolated { WorkspaceWindowController.current?.actions.sampleSnooze() }
+            }
+        }
+        #endif
         // `-SampleAll byProject|byState|list` opens with All in that sort (Figma "All · 1" to "All · 3"); `home` opens
         // All with a new Terminal in the home folder, as ⌘T does there; `overview` opens All's Overview (AO1).
         // Screenshots only.

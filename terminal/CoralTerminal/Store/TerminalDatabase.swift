@@ -351,6 +351,12 @@ final class TerminalDatabase: Sendable {
         migrator.registerMigration("mission_spend") { db in try TerminalDatabase.createMissionSpend(db) }
         // MS3.8: what Undo split and Edit showed Coral of the person's taste.
         migrator.registerMigration("mission_taste") { db in try TerminalDatabase.createMissionTaste(db) }
+        // AS9: a snoozed tab's wake time, Keep in the list, and when something last happened on the tab.
+        migrator.registerMigration("tab_snooze") { db in try TerminalDatabase.createTabSnooze(db) }
+        // AS9: why a tab put itself away, so its fold row still says it after a relaunch.
+        migrator.registerMigration("tab_away_reason") { db in
+            try db.alter(table: "tab") { t in t.add(column: "put_away_reason", .text) }
+        }
         return migrator
     }
 }

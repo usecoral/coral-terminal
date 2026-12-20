@@ -11,7 +11,7 @@ struct StripButtonBlock: View {
         /// The tabs scrolled out of sight, those that need you first.
         case more([TabItem])
         /// The put-away tabs, still running.
-        case away([TabItem])
+        case away([TabItem], snoozed: Int = 0)
         case new
     }
 
@@ -27,8 +27,8 @@ struct StripButtonBlock: View {
             StripIconButton(icon: .home, help: "Overview", keys: "⌘1", selected: selected, action: action)
         case .more(let rows):
             MoreButton(rows: rows, pressed: pressed, action: action)
-        case .away(let tabs):
-            PutAwayChip(tabs: tabs, pressed: pressed, action: action)
+        case .away(let tabs, let snoozed):
+            PutAwayChip(tabs: tabs, snoozed: snoozed, pressed: pressed, action: action)
         case .new:
             StripIconButton(icon: .plus, help: "New agent", keys: "⌘N", selected: false, coral: true, action: action)
         }

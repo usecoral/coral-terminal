@@ -19,6 +19,8 @@ protocol StoredReading: AnyObject {
     #if MISSIONS
     /// MS3.8: the splits the person undid twice (Settings › Missions › What Coral learned), each with its project's name.
     func missionTasteRules() -> [(rule: MissionTaste.Rule, name: String?)]
+    /// 4.0: the projects whose role files Settings › Missions › Roles reads, in sidebar order.
+    func missionProjects() -> [(id: String, name: String, folder: String)]
     #endif
 }
 
@@ -46,6 +48,11 @@ extension TerminalSettings: StoredReading {
         guard let database else { return [] }
         let names = Dictionary(((try? database.projects()) ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         return ((try? database.tasteRules()) ?? []).map { (rule: $0, name: names[$0.project]) }
+    }
+
+    func missionProjects() -> [(id: String, name: String, folder: String)] {
+        ((try? database?.projects()) ?? []).sorted { $0.position < $1.position }
+            .map { (id: $0.id, name: $0.name, folder: $0.folder) }
     }
     #endif
 

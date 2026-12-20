@@ -357,6 +357,8 @@ extension PartCheck {
         "app.help": nil, "app.whats_new": nil, "overlay.close": nil,
         // The person's Put away (herdr's settle): off the list, still running; and back.
         "tab.settle": nil, "tab.unsettle": nil,
+        // AS9: Put away until a time, and back before it.
+        "tab.snooze": nil, "tab.wake": nil,
         // K3+++: the open tab's text size, Coral's feedback sheet (opened empty), the open tab's find bar.
         "app.zoom_in": nil, "app.zoom_out": nil, "app.zoom_reset": nil, "app.feedback": nil, "terminal.search": nil,
         "layout.show": nil, "layout.hide": nil, "layout.toggle": nil, "layout.select": nil, "layout.resize": nil,

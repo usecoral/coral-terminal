@@ -17,12 +17,50 @@ struct MissionsPage: View {
     /// What Coral learned (MS3.8, Figma M6.1): the splits the person undid twice, each with Forget.
     @State private var rules: [MissionTaste.Rule] = []
     @State private var projectNames: [String: String] = [:]
+    /// 4.0: Roles shows in place of the page while true. Debug: `-CoralTerminalMissionsRoles 1` opens it.
+    @State private var showsRoles: Bool = {
+        #if DEBUG
+        return LaunchArgument.string("CoralTerminalMissionsRoles") != nil
+        #else
+        return false
+        #endif
+    }()
     private var stored: StoredReading { settings }
 
     /// The row id of one On its own choice.
     nonisolated static func modeRow(_ mode: MissionMode) -> String { "\(TerminalSettings.Key.missionMode).\(mode.rawValue)" }
 
     var body: some View {
+        ZStack {
+            if showsRoles {
+                RolesPage { go(false) }
+                    .transition(push(front: true))
+                    .zIndex(1)
+            } else {
+                page
+                    .transition(push(front: false))
+            }
+        }
+        .clipped()
+        .onAppear { SettingsWindowController.shared.state.setGoBack(for: .missions, backIfOpen) }
+        .onDisappear { SettingsWindowController.shared.state.clearGoBack(for: .missions) }
+    }
+
+    private func go(_ roles: Bool) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : Motion.standard) { showsRoles = roles }
+    }
+
+    private func backIfOpen() -> Bool {
+        guard showsRoles else { return false }
+        go(false)
+        return true
+    }
+
+    private func push(front: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .offset(x: front ? 40 : -40))
+    }
+
+    private var page: some View {
         SettingsPageView(page: .missions) {
             SettingsSection {
                 SettingsToggleRow(id: TerminalSettings.Key.missions,
@@ -32,6 +70,12 @@ struct MissionsPage: View {
                 SettingsSection("On its own") { modes }
                 SettingsSection("Limits") { limits }
                 SettingsSection("Always asks you") { alwaysAsks }
+                SettingsBox {
+                    SettingsRow(RolesPage.rowID) {
+                        CTButton("Open") { go(true) }
+                            .accessibilityHint("Shows the rules each agent is given")
+                    }
+                }
                 SettingsSection("What Coral learned") { learned }
             }
             .disabled(!settings.missions)

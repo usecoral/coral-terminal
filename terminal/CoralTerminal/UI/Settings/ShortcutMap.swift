@@ -111,7 +111,7 @@ struct KeyCombo: Codable, Hashable, Sendable {
 
 /// The window's commands that have a shortcut, with their default keys.
 enum ShortcutCommand: String, CaseIterable, Sendable {
-    case newAgent, switchFace, newTab, newTerminalInHome, closeTab, putAwayTab, renameTab, moveTabUp, moveTabDown, tabBack, tabForward,
+    case newAgent, switchFace, newTab, newTerminalInHome, closeTab, putAwayTab, snoozeTab, renameTab, moveTabUp, moveTabDown, tabBack, tabForward,
          splitBeside, showOneSide, leftSide, rightSide,
          overview, jumpInProject, searchSessions, addProject, toggleSidebar, toggleInspector, showImages, focus,
          textBigger, textSmaller, textActualSize, findInTerminal,
@@ -121,7 +121,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     /// layouts (L9) only where Parts run, so a build without them lists no key for any of them on the Shortcuts page,
     /// in Settings' search or in the keys file.
     static var allCases: [ShortcutCommand] {
-        let all: [ShortcutCommand] = [.newAgent, .switchFace, .newTab, .newTerminalInHome, .closeTab, .putAwayTab, .renameTab, .moveTabUp, .moveTabDown,
+        let all: [ShortcutCommand] = [.newAgent, .switchFace, .newTab, .newTerminalInHome, .closeTab, .putAwayTab, .snoozeTab, .renameTab, .moveTabUp, .moveTabDown,
                                       .tabBack, .tabForward,
                                       .splitBeside, .showOneSide, .leftSide, .rightSide, .overview, .jumpInProject,
                                       .searchSessions, .addProject, .toggleSidebar, .toggleInspector, .showImages, .focus,
@@ -138,6 +138,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .newTerminalInHome: "New Terminal in Home"
         case .closeTab: "Close tab"
         case .putAwayTab: "Put away tab"
+        case .snoozeTab: "Snooze tab until tomorrow"
         case .renameTab: "Rename tab"
         case .moveTabUp: "Move tab up"
         case .moveTabDown: "Move tab down"
@@ -171,7 +172,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
     var section: String {
         switch self {
         case .newAgent, .switchFace: "Agents"
-        case .newTab, .newTerminalInHome, .closeTab, .putAwayTab, .renameTab, .moveTabUp, .moveTabDown, .tabBack, .tabForward,
+        case .newTab, .newTerminalInHome, .closeTab, .putAwayTab, .snoozeTab, .renameTab, .moveTabUp, .moveTabDown, .tabBack, .tabForward,
              .findInTerminal, .runCommand: "Tabs"
         case .splitBeside, .showOneSide, .leftSide, .rightSide: "Split"
         case .overview, .jumpInProject, .searchSessions, .addProject, .toggleSidebar, .toggleInspector, .showImages, .focus,
@@ -188,6 +189,7 @@ enum ShortcutCommand: String, CaseIterable, Sendable {
         case .closeTab: .cmd("w")
         // The start banner's Dismiss keeps ⌘. while it shows (S5), as its ⌘R comes before Rename.
         case .putAwayTab: .cmd(".")
+        case .snoozeTab: .cmd(".", option: true)
         case .renameTab: .cmd("r")
         case .moveTabUp: .cmd("up", option: true)
         case .moveTabDown: .cmd("down", option: true)

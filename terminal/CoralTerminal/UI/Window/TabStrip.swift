@@ -191,7 +191,7 @@ struct TabStrip: View {
             }
         case .away:
             if !away.isEmpty {
-                StripButtonBlock(kind: .away(away), pressed: ui.topMenu == .putAway, action: click)
+                StripButtonBlock(kind: .away(away, snoozed: away.count { model.isSnoozed($0.id) }), pressed: ui.topMenu == .putAway, action: click)
                     .modifier(AnchorRecorder(menu: .putAway, ui: ui))
                     .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
             }

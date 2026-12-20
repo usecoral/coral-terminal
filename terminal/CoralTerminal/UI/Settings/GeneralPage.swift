@@ -115,6 +115,24 @@ struct GeneralPage: View {
                 .detailColor(commandError == nil ? nil : Theme.failure)
             }
             .task { commandCount = settings.shellCommandCount() }
+            // AS9 (Figma AP1): tabs that put themselves away, and what a limit does.
+            SettingsSection("Tabs") {
+                SettingsMenuRow(id: K.putAwayIdle, selection: animated($settings.putAwayIdle)) {
+                    ForEach(TerminalSettings.IdleAway.allCases, id: \.self) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+                SettingsDivider()
+                SettingsToggleRow(id: K.putAwayMerged, isOn: animated($settings.putAwayMerged))
+                SettingsDivider()
+                SettingsToggleRow(id: K.keepOpenPR, isOn: animated($settings.keepOpenPR))
+            }
+            SettingsSection("Snooze") {
+                SettingsMenuRow(id: K.atLimit, selection: animated($settings.atLimit)) {
+                    Text("Ask").tag(TerminalSettings.AtLimit.ask)
+                    Text("Do nothing").tag(TerminalSettings.AtLimit.nothing)
+                }
+            }
             // T5.18 FE5.
             SettingsSection("Editing") {
                 SettingsToggleRow(id: K.editorInPane, isOn: animated($settings.editorInPane))
