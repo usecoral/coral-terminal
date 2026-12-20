@@ -1,4 +1,9 @@
 {
+  "0.2.19": [
+    "Snooze a tab until later; it comes back on time.",
+    "A snoozed agent wakes early when it needs you.",
+    "Idle tabs and merged PRs put themselves away."
+  ],
   "0.2.16": [
     "Your app, live beside the agent.",
     "Mark it, draw on it, send it.",
