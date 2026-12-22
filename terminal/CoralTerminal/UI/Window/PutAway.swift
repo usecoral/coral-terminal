@@ -28,15 +28,8 @@ struct PutAwayFoldHeader: View {
             Spacer(minLength: 8)
             // Closed, what is inside still shows: one dot per tab doing something (open, the rows say it).
             if !open {
-                HStack(spacing: 5) {
-                    ForEach(tabs.filter { $0.status != .idle }) { tab in
-                        Circle()
-                            .fill(Theme.statusColor(tab.status))
-                            .frame(width: 5, height: 5)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .transition(.opacity)
+                StatusDots(tabs: tabs)
+                    .transition(.opacity)
             }
         }
         .padding(.top, 8)

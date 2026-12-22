@@ -662,12 +662,7 @@ private struct GroupLabel: View {
                     .foregroundStyle(Theme.textSecondary)
                     .contentTransition(.numericText())
                     .transition(.opacity)
-                ForEach(tabs.filter { $0.status != .idle }) { tab in
-                    Circle()
-                        .fill(Theme.statusColor(tab.status))
-                        .frame(width: 5, height: 5)
-                        .transition(.scale.combined(with: .opacity))
-                }
+                StatusDots(tabs: tabs)
             }
         }
         .padding(.leading, 8)

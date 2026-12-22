@@ -64,7 +64,8 @@ struct Sidebar: View {
         .padding(.horizontal, 4)
         .padding(.top, 6)
         .padding(.bottom, 4)
-        .frame(width: width)
+        // Leading: a line too wide for the column loses its end, never pushes every row's start out of sight.
+        .frame(width: width, alignment: .leading)
         .frame(maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { column = $0 }
         .onChange(of: model.selectedProjectID) { _, project in
@@ -1375,15 +1376,76 @@ struct GroupHeaderLabel<Name: View>: View {
                 .foregroundStyle(Theme.chromeTertiary.opacity(0.7))
                 .contentTransition(.numericText())
             Spacer(minLength: 8)
+            StatusDots(tabs: tabs)
+        }
+    }
+}
+
+/// What a folded or grouped set of tabs is doing: one small dot per tab doing something. Past `most` of them, one dot
+/// and a count per state instead, what needs you first, so many agents never make the line wider than the sidebar.
+struct StatusDots: View {
+    let tabs: [TabItem]
+
+    static let most = 6
+
+    struct Tally: Equatable, Identifiable {
+        let status: AgentStatus
+        let count: Int
+        var id: AgentStatus { status }
+    }
+
+    /// The counts to show, or nil while there is room for a dot per tab.
+    static func tallies(_ statuses: [AgentStatus]) -> [Tally]? {
+        let busy = statuses.filter { $0 != .idle }
+        guard busy.count > most else { return nil }
+        return AgentStatus.allCases.sorted { $0.rank < $1.rank }.compactMap { status in
+            let count = busy.count { $0 == status }
+            return count > 0 ? Tally(status: status, count: count) : nil
+        }
+    }
+
+    var body: some View {
+        if let tallies = Self.tallies(tabs.map(\.status)) {
+            // Short of room, the last states go first: what needs you stays.
+            ViewThatFits(in: .horizontal) {
+                ForEach((1...tallies.count).reversed(), id: \.self) { shown in
+                    counts(Array(tallies.prefix(shown)))
+                }
+            }
+            // The name gives way before the counts do.
+            .layoutPriority(1)
+            .transition(.opacity)
+        } else {
             HStack(spacing: 5) {
                 ForEach(tabs.filter { $0.status != .idle }) { tab in
-                    Circle()
-                        .fill(Theme.statusColor(tab.status))
-                        .frame(width: 5, height: 5)
+                    dot(tab.status)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
+            .transition(.opacity)
         }
+    }
+
+    private func counts(_ tallies: [Tally]) -> some View {
+        HStack(spacing: 7) {
+            ForEach(tallies) { tally in
+                HStack(spacing: 3) {
+                    dot(tally.status)
+                    Text("\(tally.count)")
+                        .font(TypeScale.small.monospacedDigit())
+                        .foregroundStyle(Theme.chromeTertiary)
+                        .contentTransition(.numericText())
+                }
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .fixedSize()
+    }
+
+    private func dot(_ status: AgentStatus) -> some View {
+        Circle()
+            .fill(Theme.statusColor(status))
+            .frame(width: 5, height: 5)
     }
 }
 

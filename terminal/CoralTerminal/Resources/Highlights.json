@@ -1,4 +1,8 @@
 {
+  "0.2.20": [
+    "Fixed: the sidebar went blank with many agents.",
+    "Big groups show a count per state."
+  ],
   "0.2.19": [
     "Snooze a tab until later; it comes back on time.",
     "A snoozed agent wakes early when it needs you.",
