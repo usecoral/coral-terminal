@@ -133,27 +133,13 @@ struct ChatWidthEdges: View {
             .animation(Motion.hover, value: held)
             .frame(width: Self.hit)
             .frame(maxHeight: .infinity)
-            .contentShape(.rect)
+            .overlay {
+                EdgeGrip(dragged: { drag(side, by: $0) }, ended: finish, doubleClicked: reset)
+            }
             .onHover { over in
                 if over { hovering = side } else if hovering == side { hovering = nil }
                 setCursor(over || held != nil)
             }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { value in
-                        let from = start ?? column
-                        if start == nil {
-                            start = from
-                            held = side
-                            began()
-                        }
-                        let outward = side == .trailing ? value.translation.width : -value.translation.width
-                        width.drag(to: ChatWidth.dragged(from: from, outward: outward, paneWidth: paneWidth))
-                        setCursor(true)
-                    }
-                    .onEnded { _ in finish() }
-            )
-            .onTapGesture(count: 2) { reset() }
             .tip("Drag to resize · double-click for the default width")
             .accessibilityElement()
             .accessibilityLabel("Chat width")
@@ -165,6 +151,17 @@ struct ChatWidthEdges: View {
                 @unknown default: break
                 }
             }
+    }
+
+    private func drag(_ side: HorizontalEdge, by moved: CGFloat) {
+        let from = start ?? column
+        if start == nil {
+            start = from
+            held = side
+            began()
+        }
+        width.drag(to: ChatWidth.dragged(from: from, outward: side == .trailing ? moved : -moved, paneWidth: paneWidth))
+        setCursor(true)
     }
 
     private func finish() {
@@ -190,4 +187,50 @@ struct ChatWidthEdges: View {
         if on { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
         cursorPushed = on
     }
+}
+
+/// Hears an edge's drag and double-click straight from AppKit: SwiftUI's own drag over a scroll view moved nothing in
+/// the tests on macOS 26, and did on 27.
+private struct EdgeGrip: NSViewRepresentable {
+    /// How far the pointer is from where it went down.
+    let dragged: @MainActor (CGFloat) -> Void
+    let ended: @MainActor () -> Void
+    let doubleClicked: @MainActor () -> Void
+
+    final class Grip: NSView {
+        var grip: EdgeGrip?
+        private var from: CGFloat?
+        private var moved = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        /// Never moves the window instead.
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                from = nil
+                grip?.doubleClicked()
+            } else {
+                from = event.locationInWindow.x
+            }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let from else { return }
+            let by = event.locationInWindow.x - from
+            guard moved || abs(by) >= 1 else { return }
+            moved = true
+            grip?.dragged(by)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            from = nil
+            guard moved else { return }
+            moved = false
+            grip?.ended()
+        }
+    }
+
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ view: Grip, context: Context) { view.grip = self }
 }

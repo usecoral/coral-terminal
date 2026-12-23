@@ -97,15 +97,17 @@ final class ChatWidthTests: XCTestCase {
     }
 
     /// Drags the right edge `by` points in steps, inside this window only.
-    private func dragEdge(_ window: NSWindow, by: CGFloat, each: () -> Void = {}) throws {
+    private func dragEdge(_ window: NSWindow, by: CGFloat, clicks: Int = 1, each: () -> Void = {}) throws {
         let x = Self.pane.width / 2 + ChatWidth.shared.column / 2 + ChatWidth.overhang - ChatWidthEdges.hit / 2
         func send(_ type: NSEvent.EventType, _ dx: CGFloat) throws {
             window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
                 with: type, location: CGPoint(x: x + dx, y: Self.pane.height / 2), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+                eventNumber: 0, clickCount: clicks, pressure: type == .leftMouseUp ? 0 : 1)))
             pump(0.05)
         }
+        let under = window.contentView?.superview?.hitTest(CGPoint(x: x, y: Self.pane.height / 2))
+        XCTAssertTrue(String(describing: under).contains("Grip"), "the edge is under the pointer: \(String(describing: under))")
         try send(.leftMouseDown, 0)
         for step in 1...8 {
             try send(.leftMouseDragged, by * CGFloat(step) / 8)
@@ -146,5 +148,9 @@ final class ChatWidthTests: XCTestCase {
             }
         }
         XCTAssertLessThan(try XCTUnwrap(view.entries.frames[place.entry]).height, tall, "wider, so fewer lines")
+
+        try dragEdge(view.window, by: 0, clicks: 2)
+        pump(0.5)
+        XCTAssertEqual(TerminalSettings.shared.chatWidth, TerminalSettings.defaultChatWidth, "a double-click: the default")
     }
 }
