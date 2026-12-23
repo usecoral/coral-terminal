@@ -387,11 +387,13 @@ final class ImageSendTests: XCTestCase {
         for _ in 0..<50 { await Task.yield() }
         XCTAssertEqual(line.log, ["start one"], "the others wait: nothing of theirs reaches the agent meanwhile")
         XCTAssertTrue(line.line.isBusy("t"))
+        XCTAssertTrue(line.line.isWaiting("t"))
         line.release("one")
         await line.wait(for: "start two")
         XCTAssertEqual(line.log, ["start one", "end one", "finish one sent", "start two"])
         line.release("two")
         await line.wait(for: "start three")
+        XCTAssertFalse(line.line.isWaiting("t"))
         line.release("three")
         await line.wait(for: "finish three sent")
         XCTAssertEqual(line.log, ["start one", "end one", "finish one sent", "start two", "end two", "finish two sent",

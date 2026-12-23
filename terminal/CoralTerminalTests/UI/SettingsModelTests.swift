@@ -17,6 +17,9 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(s.repoOffersOff, [], file: file, line: line)
         XCTAssertNil(s.defaultAgent, file: file, line: line)
         XCTAssertEqual(s.newAgentFace, .terminal, file: file, line: line)
+        XCTAssertEqual(s.talkMicrophone, .automatic, file: file, line: line)
+        XCTAssertEqual(s.talkKey, .rightOption, file: file, line: line)
+        XCTAssertTrue(s.talkSendWhenStop, file: file, line: line)
         XCTAssertFalse(s.askNameAndGroup, file: file, line: line)
         XCTAssertEqual(s.whenYouQuit, .keepRunning, file: file, line: line)
         XCTAssertTrue(s.askBeforeQuit, file: file, line: line)
@@ -39,6 +42,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(s.terminalFont, file: file, line: line)
         XCTAssertEqual(s.terminalFontSize, 13, file: file, line: line)
         XCTAssertEqual(s.chatText, .standard, file: file, line: line)
+        XCTAssertEqual(s.chatWidth, 640, file: file, line: line)
         XCTAssertEqual(s.cursorShape, .block, file: file, line: line)
         XCTAssertFalse(s.cursorBlink, file: file, line: line)
         XCTAssertTrue(s.notifyNeedsYou, file: file, line: line)
@@ -92,6 +96,7 @@ final class SettingsModelTests: XCTestCase {
         s.terminalFont = "Menlo"
         s.terminalFontSize = 15
         s.chatText = .larger
+        s.chatWidth = 900
         s.cursorShape = .underline
         s.cursorBlink = true
         s.notifyNeedsYou = false
@@ -115,6 +120,9 @@ final class SettingsModelTests: XCTestCase {
         s.previewReplay = false
         s.previewOpensLinks = true
         s.previewStartSize = "iPhone16Pro"
+        s.talkMicrophone = .device(uid: "BuiltInMicrophoneDevice")
+        s.talkKey = .off
+        s.talkSendWhenStop = false
     }
 
     func testFreshHasDefaults() throws {
@@ -132,6 +140,9 @@ final class SettingsModelTests: XCTestCase {
 
         let s = TerminalSettings(database: db)
         XCTAssertFalse(s.previewReplay)
+        XCTAssertEqual(s.talkMicrophone, .device(uid: "BuiltInMicrophoneDevice"))
+        XCTAssertEqual(s.talkKey, .off)
+        XCTAssertFalse(s.talkSendWhenStop)
         XCTAssertEqual(s.putAwayIdle, .after14)
         XCTAssertFalse(s.putAwayMerged)
         XCTAssertFalse(s.keepOpenPR)
@@ -160,6 +171,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(s.terminalFont, "Menlo")
         XCTAssertEqual(s.terminalFontSize, 15)
         XCTAssertEqual(s.chatText, .larger)
+        XCTAssertEqual(s.chatWidth, 900)
         XCTAssertEqual(s.cursorShape, .underline)
         XCTAssertTrue(s.cursorBlink)
         XCTAssertFalse(s.notifyNeedsYou)
@@ -251,10 +263,10 @@ final class SettingsModelTests: XCTestCase {
     func testKeysAreUnique() {
         XCTAssertEqual(Set(TerminalSettings.allKeys).count, TerminalSettings.allKeys.count)
         #if MISSIONS
-        XCTAssertEqual(TerminalSettings.allKeys.count, 52)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 56)
         XCTAssertTrue(TerminalSettings.allKeys.contains(TerminalSettings.Key.missions))
         #else
-        XCTAssertEqual(TerminalSettings.allKeys.count, 48)
+        XCTAssertEqual(TerminalSettings.allKeys.count, 52)
         #endif
         XCTAssertEqual(TerminalSettings.handOffMark(80), 80)
         XCTAssertEqual(TerminalSettings.handOffMark(77), 80)

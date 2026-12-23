@@ -287,6 +287,52 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 }
             }
         }
+        // EF1 to EF4: `-SampleModel closed|open|top|list|ask` shows the model and effort of the selected tab's box that way;
+        // `-SampleModelShot PATH.png` then draws the window into a picture. Renders only.
+        if let state = LaunchArgument.string("SampleModel") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated {
+                    guard let controller = WorkspaceWindowController.current, let tab = controller.model.selectedTab else { return }
+                    controller.ui.setFace(.chat, for: tab)
+                    controller.actions.updateTab(tab.id) { $0.model = "Opus 5.6"; $0.effort = state == "top" ? "max" : "medium" }
+                    controller.ui.sampleDial = state
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        MainActor.assumeIsolated {
+                            guard let path = LaunchArgument.string("SampleModelShot"), path.hasPrefix("/"), path.hasSuffix(".png"),
+                                  let view = controller.window.contentView,
+                                  let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+                            view.cacheDisplay(in: view.bounds, to: bitmap)
+                            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                        }
+                    }
+                }
+            }
+        }
+        // MC2 to MC5: `-SampleMCP list|ask|browser|done` shows the /mcp card in the selected tab. Renders only.
+        if let state = LaunchArgument.string("SampleMCP") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated {
+                    guard let controller = WorkspaceWindowController.current, let tab = controller.model.selectedTab else { return }
+                    controller.ui.setFace(.chat, for: tab)
+                    let card = MCPCard(tab: tab.id, agent: tab.agentName, seams: MCPSeams(
+                        list: { nil }, signIn: { _ in false }, signOut: { _ in false }, state: { _ in nil }, reconnect: { _, _ in nil },
+                        openInTerminal: {}, announce: { _ in }))
+                    let posthog = "plugin:posthog:posthog"
+                    let list = [("github", MCPServerInfo.State.connected), (posthog, .connected), ("linear", .needsSignIn),
+                                ("playwright", .failed), ("supabase", .connected), ("claude.ai Google Drive", .connected),
+                                ("figma", .connected), ("sentry", .connected), ("stripe", .connected)]
+                        .map { MCPServerInfo(name: $0.0, state: $0.1, signsOut: $0.0 != "playwright") }
+                    switch state {
+                    case "ask": card.sample(list, doing: [posthog: .asking(.switchAccount)])
+                    case "browser": card.sample(list, doing: [posthog: .inBrowser])
+                    case "done": card.sample(list, folded: posthog)
+                    default: card.sample(list)
+                    }
+                    MCPCards.shared.open(card)
+                    controller.ui.chats.showCard(tab.id)
+                }
+            }
+        }
         // SQ2 to SQ7: `-SampleSQL editor|rows|danger|error|login` opens the SQL editor in that state beside the selected
         // tab. Renders only: nothing is asked of Supabase.
         if let state = LaunchArgument.string("SampleSQL") {

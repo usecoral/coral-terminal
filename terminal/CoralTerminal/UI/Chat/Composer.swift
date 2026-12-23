@@ -21,6 +21,8 @@ struct ComposerBar: View {
     let tab: TabItem
     let ui: WorkspaceUI
     let context: PromptContext
+    /// What the tab's agent can run on, for the model and effort beside Send.
+    var models: ModelList?
     let send: () -> Void
     let attach: () -> Void
 
@@ -36,6 +38,8 @@ struct ComposerBar: View {
     @State private var picks: [String] = []
     @State private var pickSelection = 0
     @State private var saveDraft: SavePromptDraft?
+    /// The model and effort beside Send; made anew when either changes to something else.
+    @State private var dial: ModelDial?
     /// The caret (UTF-16) and the `@` menu's rows for the word there (T5.13).
     @State private var caret = 0
     @State private var fileResult: FileMenu.Result?
@@ -50,6 +54,10 @@ struct ComposerBar: View {
     @State private var stripPhase: AgentSendQueue.Phase?
 
     private var prompts: SavedPromptsModel { .shared }
+    private var talk: VoiceTalk { .shared }
+    private var settings: TerminalSettings { .shared }
+    /// This box is being talked into (Figma V1.2).
+    private var talking: Bool { talk.isListening(tab.id) }
 
     /// This box takes the keyboard: through the window's request on the canvas, by itself in a block.
     private func focusComposer() {
@@ -126,7 +134,10 @@ struct ComposerBar: View {
                     .transition(riseTransition)
             }
             ZStack(alignment: .topLeading) {
-                if text.isEmpty {
+                if talking {
+                    liveWords
+                        .transition(.opacity)
+                } else if text.isEmpty {
                     (Text("Message \(tab.agentName)").foregroundStyle(Theme.textTertiary)
                         + Text(Self.hint).foregroundStyle(Theme.textTertiary.opacity(0.55)))
                         .font(.system(size: 15))
@@ -137,25 +148,49 @@ struct ComposerBar: View {
                 ComposerField(text: $text, focusRequest: active ? ui.composerFocusRequest : ownFocus, tabID: tab.id, onReturn: sendNow,
                               handle: handle, onKey: key, onBlanks: blanksChanged, onImage: pasteImage,
                               onBackspaceAtStart: removeLastImage, onCaret: { caret = $0 }, chipFolder: filesFolder)
+                    // While talking the live words stand in its place; it keeps its text and caret underneath.
+                    .opacity(talking ? 0 : 1)
+                    .accessibilityHidden(talking)
             }
             .animation(Motion.hover, value: text.isEmpty)
+            .animation(.easeOut(duration: 0.15), value: talking)
             if let name = blanks.current, !picks.isEmpty {
                 PicksRow(blank: name, picks: picks, selection: pickSelection) { value in fillCurrent(value) }
                     .transition(riseTransition)
             }
             HStack(spacing: 10) {
                 if Unfinished.shows(.attach) { AttachButton(action: attach) }
+                if talking {
+                    TalkWaveform()
+                        .transition(.opacity)
+                }
                 Spacer(minLength: 8)
-                Text(blanks.unfilled > 0 ? fillLine : "⇧↵ new line")
-                    .font(TypeScale.small)
-                    .foregroundStyle(Theme.textTertiary)
-                    .fixedSize()
-                    .contentTransition(.opacity)
-                SendButton(size: 30, action: sendNow)
-                    .disabled(blanks.unfilled > 0)
-                    .opacity(blanks.unfilled > 0 ? 0.45 : 1)
-                    .accessibilityHint(blanks.unfilled > 0 ? fillLine : "")
+                if dial?.open != true {
+                    // The first thing to go in a narrow box.
+                    ViewThatFits(in: .horizontal) {
+                        Text(hintLine)
+                            .font(TypeScale.small)
+                            .foregroundStyle(Theme.textTertiary)
+                            .fixedSize()
+                            .contentTransition(.opacity)
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .transition(.opacity)
+                }
+                if !talking, tab.model != nil, let dial {
+                    ModelBadge(tab: tab, ui: ui, options: modelOptions, dial: dial)
+                        .transition(.opacity)
+                }
+                MicButton(listening: talking, agentName: tab.agentName) { talk.toggle(tab: tab, ui: ui) }
+                if !talking {
+                    SendButton(size: 30, action: sendNow)
+                        .disabled(blanks.unfilled > 0)
+                        .opacity(blanks.unfilled > 0 ? 0.45 : 1)
+                        .accessibilityHint(blanks.unfilled > 0 ? fillLine : "")
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
             }
+            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.15), value: talking)
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
@@ -164,6 +199,29 @@ struct ComposerBar: View {
         .contentShape(.rect)
         .onTapGesture { focusComposer() }
         .floatingCard()
+        // Listening (Figma V1.2): a coral border and a soft coral glow, in and out in 0.15 s; with Reduce Motion it
+        // only fades, never pulses.
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(Theme.coral, lineWidth: 1.5)
+                .opacity(talking ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Theme.coral.opacity(talking ? 0.35 : 0), radius: 14)
+        .animation(.easeOut(duration: 0.15), value: talking)
+        // The models, over the box's own top edge, right above their name.
+        .overlay(alignment: .bottomTrailing) {
+            if let dial, let panel = dial.panel, !talking {
+                ModelPanel(tab: tab, options: modelOptions, panel: panel, dial: dial)
+                    .fixedSize()
+                    .padding(.bottom, 48)
+                    .padding(.trailing, 50)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing))
+                        .combined(with: .offset(y: 6)))
+            }
+        }
+        .onChange(of: dialKey, initial: true) { _, _ in makeDial() }
+        .modifier(DialEvents(dial: dial, ui: ui, tabID: tab.id, talking: talking, keys: dialKeys, remake: makeDial))
         // The menus grow up from 8 pt above the box: each hangs by its bottom from a line on the box's top edge.
         .overlay(alignment: .top) {
             Color.clear
@@ -209,8 +267,11 @@ struct ComposerBar: View {
                 handle.restore(kept.text)
             }
             ComposerHandle.kept[tab.id] = nil
+            // Words said while the box was away, once its kept blanks are back.
+            Task { @MainActor in takeSpoken() }
         }
         .onDisappear {
+            if dialOpen { ui.dialKeys = nil }
             if let fill, let snapshot = handle.snapshot, snapshot.string == text {
                 ComposerHandle.kept[tab.id] = (fill, snapshot)
             }
@@ -230,6 +291,161 @@ struct ComposerBar: View {
             openSave(request.text)
         }
         .task(id: blanks.current) { await loadPicks() }
+        .onChange(of: talk.deliveries.map(\.id)) { _, _ in takeSpoken() }
+    }
+
+    // MARK: The model and effort (Figma EF1 to EF4)
+
+    /// The models the agent's own picker lists.
+    private var modelOptions: [ModelOption] { allModels.filter { !$0.more } }
+
+    private var allModels: [ModelOption] {
+        #if DEBUG
+        if ui.sampleDial != nil {
+            return [("Opus 5.6", "For complex work and everyday tasks"), ("Fable 5.2", "For your toughest challenges"),
+                    ("Sonnet 5.6", "Most efficient for simpler tasks"), ("Haiku 5.5", "Fastest for quick answers")]
+                .map { ModelOption(id: $0.0, name: $0.0, detail: $0.1, efforts: ["low", "medium", "high", "xhigh", "max"]) }
+        }
+        #endif
+        return models?.options ?? []
+    }
+
+    private struct DialKey: Equatable { var model: String?; var effort: String?; var levels: [String] }
+
+    private var dialKey: DialKey {
+        let now = tab.model.map(ModelSwitch.plain)
+        let levels = ModelSwitch.kinds.contains(tab.kind) && ui.changeModel != nil
+            ? allModels.first { ModelSwitch.plain($0.name) == now }?.efforts ?? [] : []
+        return DialKey(model: tab.model, effort: tab.effort, levels: tab.effort.map(levels.contains) == true ? levels : [])
+    }
+
+    private func makeDial() {
+        let key = dialKey
+        // Its own change came back from the agent: the word stands there already.
+        if let dial, dial.open || dial.pending != nil || dial.levels == key.levels && dial.level == key.effort { return }
+        let made = ModelDial(levels: key.levels, level: key.effort)
+        made.change = { [ui, tab] change, done in ui.changeModel?(tab, change, done) }
+        withAnimation(dial == nil || reduceMotion ? nil : Motion.standard) { dial = made }
+        if let ask = ui.modelAsks[tab.id] { made.ask(ask) }
+        #if DEBUG
+        switch ui.sampleDial {
+        case "open", "top": made.start()
+        case "list": made.openList(selecting: 0)
+        case "ask":
+            made.ask(ModelChange(to: .model(allModels[3])))
+        default: break
+        }
+        #endif
+    }
+
+    private var dialOpen: Bool { dial?.open == true || dial?.panel != nil }
+
+    private func dialKeys(_ event: NSEvent) -> Bool {
+        guard let dial else { return false }
+        // A shortcut may open something over it.
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+            dial.leave()
+            return false
+        }
+        if dial.open {
+            switch event.keyCode {
+            case 123, 125: dial.step(-1)
+            case 124, 126: dial.step(1)
+            case 36, 76: dial.commit()
+            case 53: dial.revert()
+            default:
+                // Typing goes on in the box; the level picked so far goes in.
+                dial.commit()
+                return false
+            }
+            if dial.open { ui.announce(dial.level.map(Effort.name) ?? "") }
+            return true
+        }
+        guard let panel = dial.panel else { return false }
+        let options = modelOptions
+        switch (event.keyCode, panel) {
+        case (53, _): dial.closePanel()
+        case (36, .ask), (76, .ask):
+            if !event.isARepeat { dial.confirm() }
+        case (125, .list), (126, .list):
+            let rows = options.count + 1
+            dial.selection = (dial.selection + (event.keyCode == 125 ? 1 : -1) + rows) % rows
+            ui.announce(options.indices.contains(dial.selection) ? options[dial.selection].name : "Use for new chats too")
+        case (36, .list), (76, .list), (49, .list):
+            if options.indices.contains(dial.selection) {
+                dial.pick(options[dial.selection])
+            } else {
+                withAnimation(Motion.standard) { dial.forNewChats.toggle() }
+            }
+        default:
+            dial.closePanel()
+            return false
+        }
+        return true
+    }
+
+    // MARK: Talking (docs/46 §16)
+
+    /// What was typed, then the words heard so far; "Listening…" before the first.
+    private var liveWords: some View {
+        let heard = talk.input.text
+        let typed = Text(text).foregroundStyle(Theme.textPrimary)
+        let spoken = heard.isEmpty
+            ? Text(text.isEmpty ? "Listening…" : " …").foregroundStyle(Theme.textTertiary)
+            : Text(text.isEmpty ? heard : (text.last?.isWhitespace == true ? "" : " ") + heard)
+                .foregroundStyle(Theme.textPrimary)
+        return (typed + spoken)
+            .font(.system(size: 15))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .allowsHitTesting(false)
+            .accessibilityLabel(heard.isEmpty ? "Listening" : heard)
+    }
+
+    /// The line left of the buttons: blanks to fill first, then what talking does, then the new line key.
+    private var hintLine: String {
+        Self.hintLine(unfilledBlanks: blanks.unfilled, fillLine: fillLine, talking: talking ? talk.listening?.mode : nil,
+                      empty: text.isEmpty, talkKey: settings.talkKey == .rightOption,
+                      sendWhenStop: settings.talkSendWhenStop)
+    }
+
+    /// Pure. While talking: how it ends. Empty and idle with the key on: how to talk. Else ⇧↵.
+    nonisolated static func hintLine(unfilledBlanks: Int, fillLine: String, talking: VoiceTalk.Mode?, empty: Bool,
+                                     talkKey: Bool, sendWhenStop: Bool) -> String {
+        if let talking {
+            let ends = switch (talking, sendWhenStop) {
+            case (.hold, true): "let go to send"
+            case (.hold, false): "let go to stop"
+            case (.click, true): "click to send"
+            case (.click, false): "click to stop"
+            }
+            return ends + " · esc cancel"
+        }
+        if unfilledBlanks > 0 { return fillLine }
+        if empty, talkKey { return sendWhenStop ? "hold right ⌥ to talk, let go to send" : "hold right ⌥ to talk" }
+        return "⇧↵ new line"
+    }
+
+    /// Words heard for this box: sent as if typed (after what was typed), or left in it when Send when I stop is off.
+    /// A saved prompt's open blank takes them instead, never sent with blanks still empty.
+    /// Several waiting (said while the box was away) go in the order they were said, and send only if each would.
+    private func takeSpoken() {
+        let mine = talk.take(tab.id)
+        guard !mine.isEmpty else { return }
+        let words = mine.map(\.words).reduce("") { VoiceTalk.joined($0, $1) }
+        if blanks.unfilled > 0 {
+            fillCurrent(words)
+            return
+        }
+        let combined = VoiceTalk.joined(text, words)
+        if mine.allSatisfy(\.send) {
+            sendText(combined)
+        } else {
+            handle.setPlain(combined)
+            text = combined
+            ui.chats.drafts[tab.id] = combined
+            focusComposer()
+        }
     }
 
     // MARK: The / menu
@@ -277,7 +493,7 @@ struct ComposerBar: View {
             handle.setPlain("")
             openSave(context.lastMessage() ?? "")
         case .command(let command):
-            if send {
+            if send || command.opensHere {
                 sendText("/\(command.word)")
                 if command.opensInTerminal { ui.setFace(.terminal, for: tab) }
             } else {
@@ -434,6 +650,8 @@ struct ComposerBar: View {
             handle.selectNextBlank(backward: false)
             return
         }
+        // A level still being picked goes in before the message.
+        dial?.commit()
         send()
     }
 
@@ -1473,5 +1691,35 @@ final class ComposerTextView: NSTextView {
                 if now == nil || now === window || !(now is NSText) { window.makeFirstResponder(self) }
             }
         }
+    }
+}
+
+/// What the open effort line or model list follows, apart from the message box's own handlers.
+private struct DialEvents: ViewModifier {
+    let dial: ModelDial?
+    let ui: WorkspaceUI
+    let tabID: String
+    let talking: Bool
+    let keys: @MainActor (NSEvent) -> Bool
+    let remake: @MainActor () -> Void
+
+    private var isOpen: Bool { dial?.open == true || dial?.panel != nil }
+    private var isHeld: Bool { dial?.open == true || dial?.pending != nil }
+    private var isAsking: Bool { dial?.isAsking == true }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isOpen) { _, open in ui.dialKeys = open ? keys : nil }
+            // What the agent's file said while the line was open, or a change was on its way, counts now.
+            .onChange(of: isHeld) { _, held in if !held { remake() } }
+            .onChange(of: ui.modelAsks[tabID]) { _, ask in
+                if let ask { dial?.ask(ask) }
+            }
+            .onChange(of: isAsking) { _, asking in
+                if !asking { ui.modelAsks[tabID] = nil }
+            }
+            .onChange(of: talking) { _, talking in
+                if talking { dial?.leave() }
+            }
     }
 }

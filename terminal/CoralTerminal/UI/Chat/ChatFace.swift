@@ -15,9 +15,15 @@ struct ChatFace: View {
     /// The column's frame in the scroll view, last measured: its top moves only when the reader (or a scroll to the
     /// end) scrolls, its height only when entries come or go.
     @State private var column: CGRect?
+    /// Where the entries sit, and the place kept while an edge is dragged (`ChatWidthEdges`).
+    @State var entries = ChatEntryFrames()
+    @State private var hold: ChatHold?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let bottomID = "chat-bottom"
+
+    /// The column's width in this pane.
+    private var columnWidth: CGFloat { ChatTranscript.columnWidth(paneWidth: width, wanted: ChatWidth.shared.column) }
     /// How close to the end still counts as being at it.
     private static let bottomSlack: CGFloat = 32
 
@@ -28,7 +34,7 @@ struct ChatFace: View {
     }
 
     private var shown: Shown {
-        if session.state == .loaded || session.startTask != nil { return .transcript }
+        if session.state == .loaded || session.startTask != nil || MCPCards.shared.cards[tab.id] != nil { return .transcript }
         if session.agentStarting { return .starting }
         return session.state == .loading ? .loading : .empty
     }
@@ -87,12 +93,13 @@ struct ChatFace: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    ChatTranscript(tab: tab, session: session, changes: changes)
-                        .environment(\.chatColumnWidth, ChatTranscript.columnWidth(paneWidth: width))
+                    ChatTranscript(tab: tab, session: session, changes: changes, entries: entries, hold: hold)
+                        .environment(\.chatColumnWidth, columnWidth)
                     Color.clear
                         .frame(height: 1)
                         .id(Self.bottomID)
                 }
+                .coordinateSpace(name: ChatTranscript.space)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("chat")) } action: { measured($0) }
             }
             .coordinateSpace(name: "chat")
@@ -102,6 +109,8 @@ struct ChatFace: View {
             }
             .onAppear { scrollToEnd(proxy, animated: false) }
             .onChange(of: session.revision) { follow(proxy) }
+            // The text wrapped again: a reader at the end stays there, and a drag keeps the line at the top.
+            .onChange(of: columnWidth) { rewrapped(proxy) }
             // All code's "show in chat": the entry comes to the middle of the view.
             .onChange(of: session.revealRequest?.serial) {
                 guard let id = session.revealRequest?.id else { return }
@@ -128,6 +137,31 @@ struct ChatFace: View {
                 }
             }
             .animation(Motion.standard, value: session.appended > 0 && !atBottom)
+            .overlay {
+                if ChatWidth.adjusts(paneWidth: width) {
+                    ChatWidthEdges(paneWidth: width, began: beginHold) {
+                        // After the last wrap's scroll, which still looks for the mark.
+                        DispatchQueue.main.async { hold = nil }
+                    }
+                }
+            }
+        }
+    }
+
+    private func beginHold() {
+        guard !atBottom, let column else { return }
+        hold = ChatHold.at(-column.minY, in: entries.frames)
+    }
+
+    private func rewrapped(_ proxy: ScrollViewProxy) {
+        if atBottom {
+            scrollToEnd(proxy, animated: false)
+        } else if hold != nil {
+            DispatchQueue.main.async {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { proxy.scrollTo(ChatHold.markID, anchor: .top) }
+            }
         }
     }
 
@@ -179,27 +213,34 @@ struct ChatFace: View {
 }
 
 /// The conversation's column: "Show earlier", the entries 16 apart, and the "Writing" line while it works.
-/// Centered, 640 wide, shrinking with the pane down to a 24pt margin each side; every word selectable.
+/// Centered, 640 wide unless the person set another width (`ChatWidth`), shrinking with the pane down to a 24pt margin each side; every word selectable.
 struct ChatTranscript: View {
     let tab: TabItem
     let session: ChatSession
     var changes: ChangesState? = nil
+    var entries: ChatEntryFrames? = nil
+    var hold: ChatHold? = nil
 
-    static let margin: CGFloat = 24
-    static let maxColumn: CGFloat = 640
+    nonisolated static let margin: CGFloat = 24
+    /// The column's own coordinates: an entry's frame in it changes with layout, never with a scroll.
+    nonisolated static let space = "chat-column"
 
-    static func columnWidth(paneWidth: CGFloat) -> CGFloat {
-        max(200, min(maxColumn, paneWidth - margin * 2))
+    nonisolated static func columnWidth(paneWidth: CGFloat, wanted: CGFloat) -> CGFloat {
+        max(200, min(wanted, paneWidth - margin * 2))
     }
 
     /// "Starting Codex…" while the agent draws its first screen (T5.16).
     static func startingLine(_ tab: TabItem) -> String {
-        "Starting \(tab.kind.displayName)…"
+        // A new worktree's setup runs before the agent, for minutes (`TabStarter.poll`).
+        tab.last == TabStarter.settingUp ? "Setting up the worktree…" : "Starting \(tab.kind.displayName)…"
     }
 
     var body: some View {
         // Until the file has entries, a just-started tab's task is the first message (T5.16).
+        let mcp = MCPCards.shared
         let items = session.items.isEmpty ? session.startTask.map { [$0] } ?? [] : session.items
+        let mcpCard = mcp.cards[tab.id]
+        let mcpPlace = mcpCard.flatMap { MCPCards.place($0.openedAt, in: items) }
         let working = tab.status == .working
         let starting = session.agentStarting
         let live = working ? Self.liveSteps(items) : nil
@@ -211,13 +252,22 @@ struct ChatTranscript: View {
                     .transition(.opacity)
             }
             cards.view(.top)
+            if let mcpCard, mcpPlace == nil { MCPCardEntry(card: mcpCard) }
             ForEach(items) { item in
                 ChatEntryView(item: item, live: item.id == live)
+                    .overlay {
+                        if let hold, hold.entry == item.id { ChatHoldMark(fraction: hold.fraction) }
+                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+                        entries?.frames[item.id] = $0
+                    }
+                    .onDisappear { entries?.frames[item.id] = nil }
                     .id(item.id)
                     // The start task and the file's copy of it look the same: one swaps for the other in place.
                     .transition(item.id == ChatSession.startTaskID || item.id == session.startTaskTakenBy
                         ? .identity : .opacity)
                 cards.view(.after(item.id))
+                if let mcpCard, mcpPlace == item.id { MCPCardEntry(card: mcpCard) }
             }
             cards.view(.end)
             // Under the last turn, once it ended and changed files: put them back as the turn found them.
@@ -238,7 +288,7 @@ struct ChatTranscript: View {
             }
         }
         .textSelection(.enabled)
-        .frame(maxWidth: Self.maxColumn, alignment: .leading)
+        .frame(maxWidth: ChatWidth.shared.column, alignment: .leading)
         .padding(.horizontal, Self.margin)
         .padding(.top, 20)
         .padding(.bottom, 16)
@@ -319,10 +369,14 @@ struct ChatEmpty: View {
     let live: Bool
 
     var body: some View {
-        EmptyStateBlock(title: live ? "Nothing here yet" : "No session yet", line: line)
+        // Never "Send it a message" while it waits for an answer.
+        EmptyStateBlock(title: live ? asks ? "\(tab.agentName) needs you" : "Nothing here yet" : "No session yet", line: line)
     }
 
+    private var asks: Bool { tab.status == .needsYou }
+
     private var line: String {
+        if live, asks { return "Answer it first, then send a message." }
         if live { return "Send \(tab.agentName) a message." }
         return ChatLive.kinds.contains(tab.kind)
             ? "Its messages show here once it starts."

@@ -135,7 +135,7 @@ private struct ChoiceBox: View {
 }
 
 /// A 34×20 switch whose knob slides.
-private struct AskSwitch: View {
+struct AskSwitch: View {
     let on: Bool
     let focused: Bool
 

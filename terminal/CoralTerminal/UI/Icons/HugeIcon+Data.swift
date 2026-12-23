@@ -9,7 +9,7 @@
 // 2026-12-15 for Undo turn, from the same 4.3.5 package. `square`, `text`, `pen` (Edit02Icon) and `blur` were added
 // 2026-12-15 for the Screenshot card's tools (T5.21 phase 4), from the same 4.3.5 package. `record` (RecordIcon) was added
 // 2026-12-15 for the preview's Record (T5.21 phase 5), from the same 4.3.5 package, with a filled middle dot as in the
-// approved Figma frame (LP6). `trash` (Delete02Icon) was added 2026-12-15 for the log's Clear, and `code` (CodeIcon) for the preview's Network and Console button, from the same 4.3.5 package. `brain` (AiBrain01Icon) was added 2026-12-17 for Coral Memory, from the same 4.3.5 package. `alarm` (AlarmClockIcon) was added 2026-12-19 for Snooze (AS9), from the same 4.3.5 package.
+// approved Figma frame (LP6). `trash` (Delete02Icon) was added 2026-12-15 for the log's Clear, and `code` (CodeIcon) for the preview's Network and Console button, from the same 4.3.5 package. `brain` (AiBrain01Icon) was added 2026-12-17 for Coral Memory, from the same 4.3.5 package. `alarm` (AlarmClockIcon) was added 2026-12-19 for Snooze (AS9), from the same 4.3.5 package. `mic` (Mic01Icon) was added 2026-12-21 for talking to agents (Figma V1), from the same 4.3.5 package.
 import Foundation
 
 /// The app's own icons: Hugeicons stroke rounded, drawn on a 24 by 24 grid with 1.5pt lines.
@@ -124,6 +124,8 @@ enum HugeIcon: String, CaseIterable, Sendable {
     case brain
     /// AlarmClockIcon
     case alarm
+    /// Mic01Icon
+    case mic
     /// Coral's own, not a Hugeicon: a dashed frame with a pointer, for pick mode (P3.3). Drawn on a 20 grid and
     /// scaled by 1.2 to this 24 grid; stroke only, like the rest.
     case pick
@@ -191,6 +193,7 @@ enum HugeIcon: String, CaseIterable, Sendable {
         case .brain: [.init(d: "M7 4.5C5.34315 4.5 4 5.84315 4 7.5C4 8.06866 4.15822 8.60037 4.43304 9.0535C3.04727 9.31855 2 10.537 2 12C2 13.463 3.04727 14.6814 4.43304 14.9465M7 4.5C7 3.11929 8.11929 2 9.5 2C10.8807 2 12 3.11929 12 4.5V19.5C12 20.8807 10.8807 22 9.5 22C8.11929 22 7 20.8807 7 19.5C5.34315 19.5 4 18.1569 4 16.5C4 15.9313 4.15822 15.3996 4.43304 14.9465M7 4.5C7 5.31791 7.39278 6.04408 8 6.50018M4.43304 14.9465C4.78948 14.3588 5.34207 13.9032 6 13.6707", stroke: true, fill: false), .init(d: "M17 19.4999C18.6569 19.4999 20 18.1567 20 16.4999C20 15.9312 19.8418 15.3995 19.567 14.9464C20.9527 14.6813 22 13.4629 22 11.9999C22 10.5369 20.9527 9.31843 19.567 9.05338M17 19.4999C17 20.8806 15.8807 21.9999 14.5 21.9999C13.1193 21.9999 12 20.8806 12 19.4999L12 4.49988C12 3.11917 13.1193 1.99988 14.5 1.99988C15.8807 1.99988 17 3.11917 17 4.49988C18.6569 4.49988 20 5.84302 20 7.49988C20 8.06854 19.8418 8.60024 19.567 9.05338M17 19.4999C17 18.682 16.6072 17.9558 16 17.4997M19.567 9.05338C19.2105 9.64109 18.6579 10.0966 18 10.3292", stroke: true, fill: false)]
         case .trash: [.init(d: "M19.5 5.5L18.8803 15.5251C18.7219 18.0864 18.6428 19.3671 18.0008 20.2879C17.6833 20.7431 17.2747 21.1273 16.8007 21.416C15.8421 22 14.559 22 11.9927 22C9.42312 22 8.1383 22 7.17905 21.4149C6.7048 21.1257 6.296 20.7408 5.97868 20.2848C5.33688 19.3626 5.25945 18.0801 5.10461 15.5152L4.5 5.5", stroke: true, fill: false), .init(d: "M3 5.5H21M16.0557 5.5L15.3731 4.09173C14.9196 3.15626 14.6928 2.68852 14.3017 2.39681C14.215 2.3321 14.1231 2.27454 14.027 2.2247C13.5939 2 13.0741 2 12.0345 2C10.9688 2 10.436 2 9.99568 2.23412C9.8981 2.28601 9.80498 2.3459 9.71729 2.41317C9.32164 2.7167 9.10063 3.20155 8.65861 4.17126L8.05292 5.5", stroke: true, fill: false), .init(d: "M9.5 16.5L9.5 10.5", stroke: true, fill: false), .init(d: "M14.5 16.5L14.5 10.5", stroke: true, fill: false)]
         case .record: [.init(d: "M4.0 12.0A8.0 8.0 0 1 0 20.0 12.0A8.0 8.0 0 1 0 4.0 12.0Z", stroke: true, fill: false), .init(d: "M8.5 12.0A3.5 3.5 0 1 0 15.5 12.0A3.5 3.5 0 1 0 8.5 12.0Z", stroke: false, fill: true)]
+        case .mic: [.init(d: "M7 6.5C7 4.01472 9.01472 2 11.5 2C13.9853 2 16 4.01472 16 6.5V11.5C16 13.9853 13.9853 16 11.5 16C9.01472 16 7 13.9853 7 11.5V6.5Z", stroke: true, fill: false), .init(d: "M11.5 19H11.0828C7.57267 19 4.57706 16.4623 4 13M11.5 19H11.9172C15.4273 19 18.4229 16.4623 19 13M11.5 19V22", stroke: true, fill: false)]
         case .alarm: [.init(d: "M20.5 12.5C20.5 17.1944 16.6944 21 12 21C7.30558 21 3.5 17.1944 3.5 12.5C3.5 7.80558 7.30558 4 12 4C16.6944 4 20.5 7.80558 20.5 12.5Z", stroke: true, fill: false), .init(d: "M5.88 18.7031L3.5 21.0031", stroke: true, fill: false), .init(d: "M18.14 18.668L20.5 20.998", stroke: true, fill: false), .init(d: "M5 3L2 6", stroke: true, fill: false), .init(d: "M22 6L19 3", stroke: true, fill: false), .init(d: "M12 8V12.5L14 14.5", stroke: true, fill: false)]
         case .pick: [.init(d: "M9.6 19.8H6.6a2.4 2.4 0 0 1-2.4-2.4V14.4M4.2 9.6V6.6a2.4 2.4 0 0 1 2.4-2.4H9.6M14.4 4.2h3a2.4 2.4 0 0 1 2.4 2.4V9.6", stroke: true, fill: false), .init(d: "M12.72 12.72l8.28 3.12-3.6 1.56-1.56 3.6-3.12-8.28z", stroke: true, fill: false)]
         }

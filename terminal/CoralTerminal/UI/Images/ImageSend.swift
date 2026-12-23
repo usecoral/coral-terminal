@@ -215,6 +215,9 @@ final class SendLine {
     /// Whether a message of the tab is still going in or waiting to.
     func isBusy(_ tab: String) -> Bool { running.contains(tab) }
 
+    /// Whether a message waits behind the one going in.
+    func isWaiting(_ tab: String) -> Bool { waiting[tab]?.isEmpty == false }
+
     /// Puts `message` at the end of the tab's line. `deliver` sends it once every message before it went out;
     /// `finish` hears how it ended.
     func add(_ message: Message, tab: String, deliver: @escaping Deliver, finish: @escaping Finish) {

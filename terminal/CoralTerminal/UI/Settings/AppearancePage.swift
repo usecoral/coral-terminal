@@ -96,6 +96,11 @@ struct AppearancePage: View {
                 SettingsSegmentRow(id: K.chatText, choices: [(S.ChatText.smaller, "Smaller"), (.standard, "Default"),
                                                              (.larger, "Larger")],
                                    selection: animated($settings.chatText))
+                SettingsDivider()
+                SettingsRow(K.chatWidth) {
+                    SizeStepper(size: animated($settings.chatWidth), range: S.chatWidths, by: 40, name: "Chat width",
+                                less: "Narrower", more: "Wider")
+                }
             }
             SettingsSection("Cursor") {
                 SettingsSegmentRow(id: K.cursorShape, choices: [(S.CursorShape.block, "Block"), (.bar, "Bar"),
@@ -194,34 +199,38 @@ enum FixedPitchFonts {
     }()
 }
 
-/// "−  13 pt  +" in one small capsule, 9 to 24 pt in steps of 1. VoiceOver adjusts it with swipes.
+/// "−  13 pt  +" in one small capsule, 9 to 24 pt in steps of 1 unless told otherwise. VoiceOver adjusts it with swipes.
 struct SizeStepper: View {
     @Binding var size: Double
 
-    private var range: ClosedRange<Double> { TerminalSettings.fontSizes }
+    var range: ClosedRange<Double> = TerminalSettings.fontSizes
+    var by: Double = 1
+    var name = "Size"
+    var less = "Smaller"
+    var more = "Larger"
 
     var body: some View {
         HStack(spacing: 0) {
-            step("−", by: -1, label: "Smaller")
+            step("−", by: -by, label: less)
                 .disabled(size <= range.lowerBound)
             Text("\(Int(size)) pt")
                 .font(TypeScale.caption.monospacedDigit())
                 .foregroundStyle(Theme.textPrimary)
                 .frame(minWidth: 44)
                 .contentTransition(.numericText(value: size))
-            step("+", by: 1, label: "Larger")
+            step("+", by: by, label: more)
                 .disabled(size >= range.upperBound)
         }
         .padding(.horizontal, 2)
         .background(Theme.overlay(0.06), in: .capsule)
         .overlay(Capsule().strokeBorder(Theme.hairline(0.06), lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Size")
+        .accessibilityLabel(name)
         .accessibilityValue("\(Int(size)) points")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: size = min(size + 1, range.upperBound)
-            case .decrement: size = max(size - 1, range.lowerBound)
+            case .increment: size = min(size + by, range.upperBound)
+            case .decrement: size = max(size - by, range.lowerBound)
             @unknown default: break
             }
         }

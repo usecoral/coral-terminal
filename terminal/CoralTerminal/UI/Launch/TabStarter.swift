@@ -741,6 +741,9 @@ final class TabStarter {
         }
     }
 
+    /// The tab's Last while a new worktree's setup runs.
+    nonisolated static let settingUp = "Setting up"
+
     /// Reads the status file every `pollInterval` from the moment the line was typed; no answer within
     /// `answerTimeout` is a failure. Stops when the tab goes or starts again.
     private func poll(_ tab: String, _ script: StartScript) {
@@ -766,7 +769,7 @@ final class TabStarter {
                     // The setup may install for minutes: the wait is the setup's own from here.
                     if !settingUp {
                         settingUp = true
-                        self.actions.updateTab(tab) { $0.last = "Setting up" }
+                        self.actions.updateTab(tab) { $0.last = Self.settingUp }
                     }
                 }
                 // A setup may install for as long as it takes; it ends with `started`, or the tab goes.
@@ -1119,6 +1122,7 @@ final class TabStarter {
             $0.kind = .shell
             $0.agentName = AgentKind.shell.displayName
             $0.model = nil
+            $0.effort = nil
             $0.status = .idle
             $0.since = nil
             $0.detail = $0.branch

@@ -136,6 +136,7 @@ struct HeldTab: View {
         HStack(spacing: 10) {
             AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, size: 30)
                 .padding(.horizontal, 2)
+                .help(HeaderBranchLine.tip(tab))
             VStack(alignment: .leading, spacing: 1) {
                 // As the pane header (Figma PH2): the tab's name, then the branch with its icon.
                 Text(tab.title)

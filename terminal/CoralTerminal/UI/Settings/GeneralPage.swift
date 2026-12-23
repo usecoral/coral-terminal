@@ -1,3 +1,4 @@
+import CoralSpeech
 import SwiftUI
 
 /// ST1 General: how Coral Terminal starts, opens new agents and quits.
@@ -11,6 +12,9 @@ struct GeneralPage: View {
     /// Commands kept for suggestions, nil until read or when the database can't be read; and why a clear failed.
     @State private var commandCount: Int?
     @State private var commandError: String?
+    /// The Mac's microphones and its default input, read again whenever one comes or goes.
+    @State private var microphones: [InputDevice] = []
+    @State private var defaultMicrophone: InputDevice?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private typealias K = TerminalSettings.Key
@@ -65,6 +69,18 @@ struct GeneralPage: View {
                         .disabled(settings.worktreeSetupsAllowed.isEmpty)
                 }
             }
+            // Talk to your agents (docs/46 §16, Figma V1.7).
+            SettingsSection("Talking") {
+                SettingsRow(K.talkMicrophone) { microphoneMenu }
+                SettingsDivider()
+                SettingsMenuRow(id: K.talkKey, selection: animated($settings.talkKey)) {
+                    Text("Right ⌥").tag(TerminalSettings.TalkKey.rightOption)
+                    Text("Off").tag(TerminalSettings.TalkKey.off)
+                }
+                SettingsDivider()
+                SettingsToggleRow(id: K.talkSendWhenStop, isOn: animated($settings.talkSendWhenStop))
+            }
+            .task { await watchMicrophones() }
             // T2.11 (Figma K6): where Home's Terminals start, and the repos put off with Not now.
             SettingsSection("Home") {
                 SettingsRow(K.homeStartFolder) { startFolderMenu }
@@ -216,6 +232,74 @@ struct GeneralPage: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "0.1"
         let build = info?["CFBundleVersion"] as? String ?? "1"
         return "\(short) (\(build))"
+    }
+
+    // MARK: Talking
+
+    /// Figma V1.8: Automatic (with the device it picks now), System default, then each microphone by name. A
+    /// Bluetooth one says what listening through it costs.
+    private var microphoneMenu: some View {
+        let shown = Self.microphoneTitle(settings.talkMicrophone, devices: microphones, systemDefault: defaultMicrophone)
+        return Menu {
+            Picker("", selection: animated($settings.talkMicrophone)) {
+                Text(Self.microphoneTitle(.automatic, devices: microphones, systemDefault: defaultMicrophone))
+                    .tag(InputChoice.automatic)
+                Text("System default").tag(InputChoice.systemDefault)
+                Divider()
+                ForEach(microphones) { device in
+                    VStack(alignment: .leading) {
+                        Text(device.name)
+                        if device.transport == .bluetooth { Text(Self.bluetoothNote) }
+                    }
+                    .tag(InputChoice.device(uid: device.uid))
+                }
+                // A saved microphone that isn't connected stays visible, so the menu shows the pick.
+                if case .device(let uid) = settings.talkMicrophone, !microphones.contains(where: { $0.uid == uid }) {
+                    Text(shown).tag(settings.talkMicrophone)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(shown)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Theme.overlay(0.06), in: .rect(cornerRadius: 6))
+        .accessibilityLabel(SettingsIndex.row(K.talkMicrophone)?.label ?? "")
+        .accessibilityValue(shown)
+        .accessibilityHint(SettingsIndex.row(K.talkMicrophone)?.detail ?? "")
+    }
+
+    nonisolated static let bluetoothNote = "Your sound drops to call quality while you talk"
+
+    /// "Automatic · MacBook Pro Microphone", "System default", a device's name, or "Not connected" for one that's gone.
+    nonisolated static func microphoneTitle(_ choice: InputChoice, devices: [InputDevice], systemDefault: InputDevice?)
+        -> String {
+        switch choice {
+        case .automatic:
+            let picked = InputDevice.resolve(.automatic, devices: devices, systemDefault: systemDefault)
+            return picked.map { "Automatic · \($0.name)" } ?? "Automatic"
+        case .systemDefault:
+            return "System default"
+        case .device(let uid):
+            return devices.first { $0.uid == uid }?.name ?? "Not connected"
+        }
+    }
+
+    private func watchMicrophones() async {
+        func read() {
+            microphones = InputDevices.all()
+            defaultMicrophone = InputDevices.systemDefault()
+        }
+        let (changes, changed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let watch = InputDevices.watch { changed.yield() }
+        read()
+        // Until the page goes: the task's cancel ends the loop.
+        for await _ in changes { read() }
+        watch.stop()
     }
 
     // MARK: + and ⌘T open

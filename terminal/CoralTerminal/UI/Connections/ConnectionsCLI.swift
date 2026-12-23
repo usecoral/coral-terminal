@@ -15,20 +15,24 @@ extension ConnectionsReader {
 
     /// Runs `executable` with a clean environment and no input. Nil when it can't start or runs past `timeout`
     /// (then it gets SIGTERM, and SIGKILL a second later). Never prints or logs. `environment` adds to the clean one;
-    /// each stream keeps at most `cap` bytes.
+    /// each stream keeps at most `cap` bytes. `endsAtExit`: the result comes soon after the exit, whoever still holds the
+    /// pipes (a helper the person's shell files started).
     static func runCLI(_ executable: URL, _ arguments: [String], _ timeout: Duration) async -> CLIResult? {
         await runCLI(executable, arguments, timeout, environment: [:], cap: outputCap)
     }
 
     static func runCLI(_ executable: URL, _ arguments: [String], _ timeout: Duration,
-                       environment: [String: String], cap: Int) async -> CLIResult? {
+                       environment: [String: String], cap: Int, folder: URL? = nil,
+                       endsAtExit: Bool = false) async -> CLIResult? {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.environment = cliEnvironment().merging(environment) { _, new in new }
-        // Never a project folder: a cloned repo's own CLI config (`.vercel`, `supabase/`) must not steer the run.
-        process.currentDirectoryURL = URL(fileURLWithPath: "/")
+        // Never a project folder: a cloned repo's own CLI config (`.vercel`, `supabase/`) must not steer the run. Only the
+        // /mcp card names one (`folder`): the agent already runs there, and Claude Code itself holds back the servers of
+        // a folder the person hasn't trusted.
+        process.currentDirectoryURL = folder ?? URL(fileURLWithPath: "/")
         let outPipe = Pipe()
         let errPipe = Pipe()
         process.standardOutput = outPipe
@@ -60,7 +64,18 @@ extension ConnectionsReader {
                     run.append(data, toErr: true)
                 }
             }
-            process.terminationHandler = { _ in done.leave() }
+            process.terminationHandler = { _ in
+                done.leave()
+                guard endsAtExit else { return }
+                // What it printed is in the pipes by now: half a second to read it.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+                    guard run.isPending else { return }
+                    outPipe.fileHandleForReading.readabilityHandler = nil
+                    errPipe.fileHandleForReading.readabilityHandler = nil
+                    if run.endStream(err: false) { done.leave() }
+                    if run.endStream(err: true) { done.leave() }
+                }
+            }
 
             do {
                 try process.run()

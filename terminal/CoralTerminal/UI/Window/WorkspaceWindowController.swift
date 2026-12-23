@@ -105,7 +105,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     /// Each tab's changes window (C), while it is open.
     private var changesWindows: [String: ChangesWindowController] = [:]
     /// The messages on their way into agents (T5.1, T5.7): one at a time per tab, in the order they were sent.
-    private let sends = SendLine()
+    let sends = SendLine()
 
     /// The controller of the key workspace window, else the frontmost one (the Sample menu acts on it).
     static var current: WorkspaceWindowController? {
@@ -370,10 +370,10 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             self?.runInHome(command, title: title, run: run) ?? false
         }
         TerminalAgentUpdates.app.start()
-        // A tab the start card started has Chat only while its agent can be followed live (T5.1).
+        // A tab the start card started has Chat only while its agent can be followed live (T5.1), or is starting.
         ui.isTerminalOnly = { [weak self, weak model] tab in
             guard let launch = model?.launches[tab] else { return false }
-            return !ChatLive.allows(launch, linked: self?.chatLinked(tab) ?? false)
+            return !ChatLive.shows(launch, linked: self?.chatLinked(tab) ?? false)
         }
         // R.3: a tab started from Coral Terminal reads its changes in its own folder; a sample tab keeps its samples.
         ui.changesFolder = { [weak model] tab in
@@ -382,14 +382,23 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         }
         ui.allTabs = { [weak model] in model?.tabs ?? [] }
         ui.chats.liveTab = { [weak self, weak model] tab in
-            guard let launch = model?.launches[tab], ChatLive.allows(launch, linked: self?.chatLinked(tab) ?? false)
+            guard let launch = model?.launches[tab], ChatLive.shows(launch, linked: self?.chatLinked(tab) ?? false)
             else { return nil }
             // Claude Code and pi start with the id Coral picked (`StartCommand`), so Chat follows it from the start.
             return (launch.kind, [.claudeCode, .pi].contains(launch.kind) ? launch.sessionID : nil, launch.workingFolder,
                     launch.resumeKey)
         }
+        ui.chats.modelRead = { [weak actions] tab, found in
+            // Its agent may have quit while the file was read: a Terminal names no model.
+            actions?.updateTab(tab) {
+                guard $0.isAgent else { return }
+                $0.model = found.name
+                $0.effort = found.effort
+            }
+        }
         // T5.16: a just-started tab's Chat shows its task and says the agent is starting until it draws.
         ui.chats.startTask = { [weak model] tab in model?.launches[tab]?.task }
+        ui.chats.launching = { [weak model] tab in model?.launches[tab]?.state == .starting }
         ui.chats.agentShowing = { [weak self] tab in
             guard let self, let launch = self.model.launches[tab] else { return true }
             let hooked = self.model.hasHostState(of: tab)
@@ -399,6 +408,13 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         // R.2: Claude Code's own context line, wherever the person scrolled to (the program's screen, not the view).
         ui.contextOnScreen = { [weak self] tab in
             self?.store.surface(for: tab)?.activeText().map(ContextUse.claudeScreen)
+        }
+        ui.terminalAskOnScreen = { [weak self] tab in
+            guard let self, let launch = self.model.launches[tab], launch.state == .started, self.model.ask(for: tab) == nil,
+                  let screen = self.store.existing(tab)?.viewportText() else { return nil }
+            return ChatLive.terminalAsk(launch.kind, screen: screen,
+                                        needsYou: self.model.tabs.first { $0.id == tab }?.status == .needsYou,
+                                        hooked: self.model.hasHostState(of: tab))
         }
         ui.liveChat = AgentLink.typing
         // No hook ever reached the host for this agent (hooks not installed, or an older coral-hook that doesn't know
@@ -425,10 +441,12 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         }
         watchUnhookedTurns()
         // A launch that starts, fails or starts again can move its tab between Chat and Terminal on its own.
-        actions.onLaunchChange { [weak model, weak ui] tab, apply in
+        actions.onLaunchChange { [weak self, weak model, weak ui] tab, apply in
             guard let model, let ui else { return apply() }
+            let wasStarting = model.launches[tab]?.state == .starting
             ui.changingFaces(of: model.tabs, selected: model.selectedTabID, apply)
             ui.chats.launchChanged(tab)
+            if wasStarting { self?.startEnded(tab) }
         }
         typedAgents.agentSession = { [weak ui] id, tab in ui?.chats.setAgentSession(id, for: tab) }
         // T2.11 (Figma K2, Home A3): a plain Terminal that clones a repo, or sits in one, is offered it as a project.
@@ -507,6 +525,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             self?.clones[tab] = nil
             typedAgents?.forget(tab)
             ui?.chats.forget(tab)
+            MCPCards.shared.close(tab)
             ui?.stories.forget(tab)
             ui?.forgetFile(tab)
             ui?.forgetPart(tab)
@@ -537,6 +556,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             #endif
         }
         ui.sendMessage = { [weak self] tab in self?.sendMessage(tab) }
+        ui.changeModel = { [weak self] tab, change, done in self?.changeModel(tab, change, done: done) }
         ui.sendQueuedNow = { [weak self] tab, item in
             guard let self else { return }
             // Never into an open ask: the words would answer it.
@@ -897,11 +917,26 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
     /// which reports its turns (`ChatStore.turnChanged`). Tabs whose hooks reach the host aren't touched.
     private func watchUnhookedTurns() {
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkUnhookedTurns() }
+            MainActor.assumeIsolated {
+                self?.checkUnhookedTurns()
+                self?.checkModels()
+            }
         }
         timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         turnTimer = timer
+    }
+
+    /// The model each header names, from the agent's own file: the open tab's and its pair's as they change, and any
+    /// other tab's until it has one.
+    private func checkModels() {
+        let open = model.selectedTabID
+        let pair = model.split(of: open)
+        let held = ui.layout.isLists ? [] : ui.blockHolding.heldTabs
+        for tab in model.tabs where tab.isAgent {
+            guard tab.id == open || pair?.contains(tab.id) == true || held.contains(tab.id) || tab.model == nil else { continue }
+            ui.chats.checkModel(tab.id)
+        }
     }
 
     private func checkUnhookedTurns() {
@@ -1687,6 +1722,9 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         // The "Rate Coral Terminal" card, once clicked into, has the keys until a click elsewhere (Figma RV1 to RV4).
         // Never under a trust card, which holds them first.
         if !trustSheetIsUp, ratingTakes(event, mods: mods) { return true }
+
+        // The message box's effort line or model list, while open.
+        if !trustSheetIsUp, starter.closing == nil, ui.dialKeys?(event) == true { return true }
 
         // Esc while a tab or group is dragged in the sidebar puts it back (U.5), before anything else sees it.
         if keyCode == 53, ui.sidebarDrag.isActive || ui.sidebarDrag.frozen {
@@ -3106,6 +3144,21 @@ extension WorkspaceWindowController {
         let text = notes.isEmpty ? typed : typed.isEmpty ? notes : notes + "\n\n" + typed
         let images = fromBox ? ui.chats.draftImages.images(for: tab.id, in: ui.images) : []
         guard MessageSend.Message(text: text, images: images).hasText || !images.isEmpty else { return }
+        let status = model.tabs.first(where: { $0.id == tab.id })?.status
+        // Chat shows before its agent runs: a message waits in the queue for the agent's first stop, or in the box.
+        if let launch = model.launches[tab.id], launch.state == .starting,
+           ChatLive.shows(launch, linked: chatLinked(tab.id)) {
+            guard fromBox, images.isEmpty, status == .working || model.hasHostState(of: tab.id) else {
+                if let queued { ui.chats.prompts.putBack(queued, tab: tab.id) }
+                actions.showToast(Toast(text: "\(tab.agentName) is still starting. Your message is still \(fromBox ? "here" : "queued")."))
+                return
+            }
+            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id)
+            ui.clearComposer(tab.id)
+            changes?.clearMessageNotes()
+            ui.announce("Queued. It goes when \(tab.agentName) is ready.")
+            return
+        }
         guard let launch = model.launches[tab.id], ChatLive.allows(launch, linked: chatLinked(tab.id)),
               let agent = ChatLive.hookAgent(launch.kind), let session = store.session(of: tab.id),
               let link = AgentLink.forSession(session) else {
@@ -3113,7 +3166,18 @@ extension WorkspaceWindowController {
             actions.showToast(Toast(text: "Couldn't reach \(tab.agentName). Your message is still \(fromBox ? "here" : "queued")."))
             return
         }
-        let status = model.tabs.first(where: { $0.id == tab.id })?.status
+        // /mcp is Coral's own card (Figma MC1 to MC5), at any moment: the agent isn't asked. Line comments and images in
+        // the box stay there for the next message.
+        if Self.opensMCPCard(typed, kind: launch.kind) {
+            if openMCPCard(tab, launch: launch) {
+                if fromBox { ui.clearComposer(tab.id) }
+                // No turn comes of it, so no stop will send what waits behind it.
+                if queued != nil, status == .idle || status == .done { sendNextQueued(tab.id) }
+                return
+            }
+            // Claude Code's own menu then, which only Terminal draws.
+            ui.setFace(.terminal, for: tab)
+        }
         if fromBox, status == .working {
             // Held messages go in order: one with an image can't wait in the queue, so it can't jump it either.
             guard images.isEmpty else {
@@ -3134,7 +3198,8 @@ extension WorkspaceWindowController {
                 changes: changes, fromBox: fromBox)
     }
 
-    /// Which agent run a queued message is for: the launch's start (a start again makes a new one).
+    /// Which agent run a queued message is for: the launch's start (a start again makes a new one). Empty in the
+    /// moment before a tab's first start has its script: that message goes to the run that follows.
     static func queueAgent(_ launch: TabLaunch) -> String { launch.scriptID ?? launch.sessionID ?? "" }
 
     func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
@@ -3190,6 +3255,18 @@ extension WorkspaceWindowController {
         }
         // A stop after a turn, or after an ask it ended on.
         guard status == .idle || status == .done, before == .working || before == .needsYou else { return }
+        // Its hooks can say so before Coral reads that it started: `startEnded` sends it then.
+        guard model.launches[tab]?.state != .starting else { return }
+        sendNextQueued(tab)
+    }
+
+    /// A start is over. Started, and the agent already said it waits: what the person sent meanwhile goes now, as no
+    /// other stop will come for it. Failed: it goes back into the box, there after Try again.
+    private func startEnded(_ tab: String) {
+        guard !ui.chats.prompts.items(for: tab).isEmpty, let launch = model.launches[tab] else { return }
+        if launch.failure != nil { return returnQueued(tab, why: "didn't start") }
+        let status = model.tabs.first { $0.id == tab }?.status
+        guard launch.state == .started, model.hasHostState(of: tab), status == .idle || status == .done else { return }
         sendNextQueued(tab)
     }
 
@@ -3198,7 +3275,7 @@ extension WorkspaceWindowController {
     func sendNextQueued(_ tab: String) {
         guard let item = model.tabs.first(where: { $0.id == tab }), let launch = model.launches[tab],
               let next = ui.chats.prompts.popFirst(tab) else { return }
-        guard next.agent == Self.queueAgent(launch) else {
+        guard next.agent.isEmpty || next.agent == Self.queueAgent(launch) else {
             ui.chats.prompts.putBack(next, tab: tab)
             returnQueued(tab, why: "started again")
             return
@@ -3250,7 +3327,9 @@ extension WorkspaceWindowController {
     /// conversation). nil for a shell, a sample tab, or an agent whose id isn't known yet.
     func agentSession(_ tab: TabItem) -> (id: String, folder: String)? {
         guard let launch = model.launches[tab.id], !launch.isSample, launch.kind == tab.kind else { return nil }
-        let followed = ui.chats.liveTab(tab.id).flatMap { ui.chats.sessionID(for: tab.id, $0) }
+        // Not while it starts, though Chat shows already: there is no conversation yet.
+        let followed = launch.state == .started
+            ? ui.chats.liveTab(tab.id).flatMap { ui.chats.sessionID(for: tab.id, $0) } : nil
         // Claude Code's own pick, or the session any agent resumed (T4.3).
         let started = launch.state == .started && ([.claudeCode, .pi].contains(launch.kind) || launch.resumes != nil)
             ? launch.sessionID : nil

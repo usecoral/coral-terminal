@@ -111,6 +111,8 @@ final class ChatSession {
     private(set) var startTaskTakenBy: String?
     /// The agent hasn't drawn its screen yet (T5.16): Chat says "Starting Codex…", never "Nothing here yet".
     private(set) var agentStarting = false
+    /// Whether its start still runs (its shell, its script, a worktree's setup); set with `setStart`.
+    @ObservationIgnored private var launching: (@MainActor () -> Bool)?
     /// Whether the agent has drawn its screen; set with `setStart`.
     @ObservationIgnored private var agentShowing: (@MainActor () -> Bool)?
     /// When the launch started; nil when unknown, so the agent counts as ready.
@@ -145,8 +147,10 @@ final class ChatSession {
     @ObservationIgnored private var locateGeneration = 0
     @ObservationIgnored private var locating = false
 
-    init(tabID: String) {
+    /// `starting`: the tab's agent is starting now, so Chat's first frame says so.
+    init(tabID: String, starting: Bool = false) {
         self.tabID = tabID
+        agentStarting = starting
     }
 
     /// Points the session at a file (nil: no session). A new file starts over.
@@ -192,8 +196,10 @@ final class ChatSession {
 
     /// A new launch in a live tab (T5.16). `task`: what it was started with, shown as the first message until the
     /// file has entries (nil or blank: none). `startedAt`: when it started. `showing`: whether its agent has drawn
-    /// its screen; until then Chat says the agent is starting.
-    func setStart(task: String?, startedAt: Date?, showing: @escaping @MainActor () -> Bool) {
+    /// its screen; until then Chat says the agent is starting. `launching`: whether its start still runs.
+    func setStart(task: String?, startedAt: Date?, launching: @escaping @MainActor () -> Bool = { false },
+                  showing: @escaping @MainActor () -> Bool) {
+        self.launching = launching
         agentShowing = showing
         self.startedAt = startedAt
         startTaskTakenBy = nil
@@ -204,15 +210,24 @@ final class ChatSession {
         checkStarting()
     }
 
+    /// The agent's process started: its limits count from here, also when no Chat face was looking meanwhile.
+    func launched(at now: Date) {
+        startedAt = now
+        checkStarting(now: now)
+    }
+
     /// Looks again whether the agent has drawn its screen (the Chat face asks every 250 ms while it starts), and
     /// drops a start task its file never showed by `ChatStore.startTaskWindow` after the start: the agent quit
     /// before it wrote anything, or Coral can't find its file.
     func checkStarting(now: Date = Date()) {
+        // The limits below count from the agent's own start: a worktree's setup may take minutes before it.
+        let launching = launching?() ?? false
+        if launching { startedAt = now }
         if startTask != nil, items.isEmpty,
            now.timeIntervalSince(startedAt ?? .distantPast) >= ChatStore.startTaskWindow {
             withAnimation(Motion.standard) { startTask = nil }
         }
-        let starting = startedAt.map { now.timeIntervalSince($0) < Self.startingLimit } == true
+        let starting = launching || startedAt.map { now.timeIntervalSince($0) < Self.startingLimit } == true
             && !(agentShowing?() ?? true)
         guard starting != agentStarting else { return }
         withAnimation(Motion.standard) { agentStarting = starting }
@@ -343,6 +358,9 @@ final class ChatSession {
         withAnimation(Motion.standard) { queued = Self.queued(file: fileQueued, sent: sent) }
     }
 
+    /// A card of Coral's own opened at the end (/mcp): the reader sees it, and nothing is awaited of the agent.
+    func showCard() { endRequests += 1 }
+
     /// As the host types it and the agent's file keeps it: one kind of line break, no space around.
     nonisolated static func normalized(_ text: String?) -> String? {
         text?.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -442,6 +460,13 @@ final class ChatSession {
         }
     }
 
+    /// Claude Code's own `/model` or `/effort`, and what it answered: written as the person's lines, but no turn runs.
+    nonisolated private static func localCommand(_ content: JSONValue?) -> Bool {
+        guard let text = content?.string else { return false }
+        return ["<command-name>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>"]
+            .contains(where: text.hasPrefix)
+    }
+
     nonisolated static func turnEnded(_ lines: [JSONValue]) -> Bool? {
         // agy writes no turn end of its own: its newest prompt, reply or cancel decides.
         if AntigravityTranscript.matches(lines) { return AntigravityTranscript.turnEnded(lines) }
@@ -459,7 +484,7 @@ final class ChatSession {
                 let reason = line["message"]?["stop_reason"]?.string
                 return reason == "end_turn" || reason == "stop_sequence"
             case "user":
-                if line["isMeta"]?.bool == true { continue }
+                if line["isMeta"]?.bool == true || localCommand(line["message"]?["content"]) { continue }
                 // Esc mid-turn: Claude Code writes "[Request interrupted by user]" (or "… for tool use") and stops.
                 return line["toolEndsTurn"]?.bool == true || interrupted(line["message"]?["content"])
             default:
@@ -501,7 +526,10 @@ final class ChatSession {
         }
         // What is on screen as the file has it: a mod's marks go back on after the merge.
         let current = Self.unmarked(items)
-        guard let page = result.page, !(page.items.isEmpty && current.isEmpty) else {
+        var read = result.page
+        // Coral's own /mcp reconnects aren't the person's words, for anything that reads this conversation.
+        read?.items.removeAll { MCPCards.shared.typedByCoral($0, tab: tabID) }
+        guard let page = read, !(page.items.isEmpty && current.isEmpty) else {
             // A mod's message that just went in still shows (I3.3) while the file has nothing.
             let pending = Self.marking([], marks: modMarks, session: modSession, since: modSessionSince)
             withAnimation(Motion.standard) {
@@ -675,6 +703,8 @@ final class ChatStore {
     @ObservationIgnored var startTask: @MainActor (String) -> String? = { _ in nil }
     /// Whether a live tab's agent has drawn its screen (T5.16). The window reads the tab's screen and hooks.
     @ObservationIgnored var agentShowing: @MainActor (String) -> Bool = { _ in true }
+    /// Whether a live tab's start still runs: Chat shows already, its agent doesn't yet.
+    @ObservationIgnored var launching: @MainActor (String) -> Bool = { _ in false }
     /// When each live tab's launch (by its key) was first seen started (`launchChanged`).
     @ObservationIgnored private var startedAt: [String: (key: String, at: Date)] = [:]
     /// A launch older than this shows no start task: its file says what it was asked.
@@ -704,7 +734,7 @@ final class ChatStore {
     /// Called while a view draws, so the session starts reading on the next turn of the main loop.
     func session(for tab: TabItem, in tabs: [TabItem]) -> ChatSession {
         if let session = sessions[tab.id] { return session }
-        let session = ChatSession(tabID: tab.id)
+        let session = ChatSession(tabID: tab.id, starting: launching(tab.id))
         sessions[tab.id] = session
         session.onImages = { [weak self] found in self?.imagesInMessages(tab.id, found) }
         self.tabs = tabs.filter { liveTab($0.id) == nil }.map { ($0.id, $0.kind) }
@@ -750,7 +780,13 @@ final class ChatStore {
 
     /// The tab's launch changed: started again (Try again), its session follows the new launch's own id.
     func launchChanged(_ tabID: String, now: Date = Date()) {
-        if let key = liveTab(tabID)?.key, startedAt[tabID]?.key != key { startedAt[tabID] = (key, now) }
+        if launching(tabID) {
+            startedAt[tabID] = nil
+        } else if let key = liveTab(tabID)?.key, startedAt[tabID]?.key != key {
+            startedAt[tabID] = (key, now)
+            // Chat followed this launch while it was starting.
+            if followed[tabID] == .some(key) { sessions[tabID]?.launched(at: now) }
+        }
         guard overrides[tabID] == nil, let session = sessions[tabID], let live = liveTab(tabID),
               followed[tabID] != .some(live.key) else { return }
         follow(tabID, session)
@@ -772,6 +808,8 @@ final class ChatStore {
         reported[tabID] = nil
         followed[tabID] = nil
         startedAt[tabID] = nil
+        modelWatches[tabID] = nil
+        modelHolds[tabID] = nil
     }
 
     /// The id a live tab follows: the one its agent reported under the same launch, else the one it started with.
@@ -830,6 +868,69 @@ final class ChatStore {
         turnWatches[tabID] = nil
     }
 
+    // MARK: The model from the file
+
+    /// A live tab's file, read for the model it runs on (`checkModel`).
+    private final class ModelWatch {
+        let lookup: LiveLookup
+        var file: URL?
+        var modified: Date?
+        var last: SessionModel?
+        var checking = false
+
+        init(lookup: LiveLookup) { self.lookup = lookup }
+    }
+
+    @ObservationIgnored private var modelWatches: [String: ModelWatch] = [:]
+    /// A live tab's own file names the model it runs on, whoever picked it. Told on every check: the tab may have lost
+    /// it since (another agent typed in it).
+    @ObservationIgnored var modelRead: @MainActor (_ tab: String, _ model: SessionModel) -> Void = { _, _ in }
+
+    /// Reads which model a live tab's agent runs on, whether or not Chat shows. Reads only when its file changed.
+    func checkModel(_ tabID: String) {
+        guard let live = liveTab(tabID), let id = sessionID(for: tabID, live) else { return }
+        var watch = modelWatches[tabID]
+        if watch?.lookup.id != id || watch?.lookup.kind != live.kind {
+            watch = ModelWatch(lookup: LiveLookup(files: files, kind: live.kind, id: id, folder: live.folder,
+                                                       allKinds: true))
+            modelWatches[tabID] = watch
+        }
+        guard let watch, !watch.checking else { return }
+        watch.checking = true
+        let (known, seen, lookup) = (watch.file, watch.modified, watch.lookup)
+        Task { [weak self] in
+            let read = await Task.detached(priority: .utility) { () -> (URL?, Date?, SessionModel?) in
+                guard let file = known ?? lookup.find() else { return (nil, nil, nil) }
+                let modified = ChatSession.modificationDate(file.path)
+                guard modified != seen else { return (file, modified, nil) }
+                return (file, modified, SessionModel.read(transcriptAt: file.path))
+            }.value
+            watch.checking = false
+            watch.file = read.0
+            watch.modified = read.1
+            if var found = read.2 {
+                // pi names its level only when it changes, maybe far back.
+                if found.effort == nil, live.kind == .pi, let last = watch.last { found.effort = last.effort }
+                watch.last = found
+            }
+            guard let model = watch.last, let self, self.modelWatches[tabID] === watch else { return }
+            // The file is behind a change just made until the agent writes its next line (Codex: its next turn).
+            if let held = self.modelHolds[tabID] {
+                if held.id == id, model.at.map({ $0 <= held.at }) ?? true { return }
+                self.modelHolds[tabID] = nil
+            }
+            self.modelRead(tabID, model)
+        }
+    }
+
+    @ObservationIgnored private var modelHolds: [String: (id: String?, at: Date)] = [:]
+
+    /// What the agent just confirmed it runs on (`ModelSwitch`): it stands until its file says something newer.
+    func holdModel(_ model: SessionModel, tab: String, at: Date = Date()) {
+        modelHolds[tab] = (liveTab(tab).flatMap { sessionID(for: tab, $0) }, at)
+        modelRead(tab, model)
+    }
+
     func sessionID(for tabID: String, _ live: LiveTab) -> String? {
         if let report = reported[tabID] {
             if report.key == live.key { return report.id }
@@ -842,6 +943,8 @@ final class ChatStore {
     func showEnd(_ tabID: String, sent text: String? = nil) {
         sessions[tabID]?.showEnd(sent: text)
     }
+
+    func showCard(_ tabID: String) { sessions[tabID]?.showCard() }
 
     /// Reads the tab's file again now, instead of on the next 2 s check (the agent just changed state, a message
     /// just went in).
@@ -863,11 +966,11 @@ final class ChatStore {
         session.onTurn = { [weak self] ended in self?.turnChanged(tabID, ended) }
         // A new launch: its task shows at once and Chat says it's starting until the agent draws (T5.16).
         if followed[tabID] != .some(live.key) {
-            let started = startedAt[tabID].flatMap { $0.key == live.key ? $0.at : nil }
+            let started = launching(tabID) ? Date() : startedAt[tabID].flatMap { $0.key == live.key ? $0.at : nil }
             let fresh = started.map { Date().timeIntervalSince($0) < Self.startTaskWindow } == true
-            session.setStart(task: fresh ? startTask(tabID) : nil, startedAt: started) { [weak self] in
-                self?.agentShowing(tabID) ?? true
-            }
+            session.setStart(task: fresh ? startTask(tabID) : nil, startedAt: started,
+                             launching: { [weak self] in self?.launching(tabID) ?? false },
+                             showing: { [weak self] in self?.agentShowing(tabID) ?? true })
         }
         followed[tabID] = .some(live.key)
         session.folder = live.folder

@@ -286,6 +286,13 @@ struct MainPane: View {
                         if face == .chat {
                             ChatFace(tab: tab, session: ui.chats.session(for: tab, in: model.tabs), changes: ui.changes(for: tab))
                                 .id(tab.id)
+                                // A terminal is made when its pane first draws, and the agent starts in it: with Chat
+                                // shown from the start, it is made here.
+                                .onChange(of: launch?.state == .starting && launch?.isSample == false && !store.hasEnded(tab.id),
+                                          initial: true) { _, needed in
+                                    if needed { _ = store.surface(for: tab.id) }
+                                }
+                                .task(id: tab.id) { await ui.watchTerminalAsk(tab) }
                                 .transition(faceTransition(.chat))
                         } else {
                             // The surface stays in the store while Chat shows: switching back never restarts it.
@@ -325,6 +332,9 @@ struct MainPane: View {
                                              roundTop: custom?.position == .bottom && !notes && launch?.failure == nil && launch?.room == nil
                                                  && HostStop.shared.phase == nil, corner: corner,
                                              active: active && !inBlock, activate: inBlock ? nil : { open(side: tab.id) })
+                                // Talking into this tab's agent (Figma V1.4): the live words wait in a pill over the
+                                // terminal's foot; nothing is typed until the key is let go.
+                                .overlay(alignment: .bottomLeading) { TalkPillSpot(tabID: tab.id) }
                             }
                             .animation(reduceMotion ? .easeOut(duration: 0.2) : Motion.standard,
                                        value: launch?.failure)
@@ -644,6 +654,8 @@ struct MainPane: View {
         let now = Date()
         let limit = card == nil && handoff == nil
             ? LimitCardRule.shown(for: tab, asking: model.ask(for: tab.id) != nil, notNow: ui.limitNotNow, now: now) : nil
+        // In Chat the bar keeps to the conversation's width (`ChatWidth`).
+        let wide = face == .chat ? ChatWidth.shared.bar : AskStyle.maxWidth
         if bar || card != nil || handoff != nil || allow != nil || limit != nil {
             VStack(spacing: 10) {
                 if let limit {
@@ -651,14 +663,14 @@ struct MainPane: View {
                               snooze: { actions.perform(.tabSnooze(tab.id, until: limit)) },
                               notNow: { withAnimation(.easeOut(duration: 0.18)) { ui.limitNotNow[tab.id] = limit } })
                         .id("limit-\(tab.id)")
-                        .frame(maxWidth: AskStyle.maxWidth)
+                        .frame(maxWidth: wide)
                         .zIndex(0)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
                 if let allow {
                     AllowPill(ask: allow, asks: ui.allowAsks, agent: tab.agentName)
                         .id("allow-\(allow.id)")
-                        .frame(maxWidth: AskStyle.maxWidth)
+                        .frame(maxWidth: wide)
                         .zIndex(0)
                         .askCardTransition()
                 }
@@ -667,7 +679,7 @@ struct MainPane: View {
                         .id("handoff-\(handoff.id)")
                         // A card of Coral's own that asks for a yes: it shows no look (L7).
                         .environment(\.look, nil)
-                        .frame(maxWidth: AskStyle.maxWidth)
+                        .frame(maxWidth: wide)
                         .zIndex(0)
                         .askCardTransition()
                 }
@@ -678,12 +690,18 @@ struct MainPane: View {
                         .environment(\.askCardActive, ui.listKeys == nil)
                         .environment(\.askEnterAnswers, ui.listKeys == .tabs)
                         .id(ObjectIdentifier(card))
-                        .frame(maxWidth: AskStyle.maxWidth)
+                        .frame(maxWidth: wide)
+                        .zIndex(0)
+                        .askCardTransition()
+                }
+                if bar, card == nil, handoff == nil, let ask = ui.terminalAsks[tab.id] {
+                    TerminalAskPill(ask: ask, agent: tab.agentName) { ui.setFace(.terminal, for: tab) }
+                        .id("terminal-ask-\(tab.id)")
                         .zIndex(0)
                         .askCardTransition()
                 }
                 if bar {
-                    ComposerBar(tab: tab, ui: ui, context: promptContext(for: tab),
+                    ComposerBar(tab: tab, ui: ui, context: promptContext(for: tab), models: starter.catalog.models[tab.kind],
                                 send: {
                                     // A live tab (T5.1) sends into its agent; sample tabs have nothing to send to.
                                     // A real project's tab without a launch gets the window's own toast.
@@ -697,7 +715,9 @@ struct MainPane: View {
                                 },
                                 attach: { menus.notInBuild() })
                         .id(tab.id)
-                    .frame(maxWidth: AskStyle.maxWidth)
+                        // What the agent can run on: a window that opens on a chat has not asked yet.
+                        .onAppear { starter.catalog.refresh() }
+                    .frame(maxWidth: wide)
                     .zIndex(1)
                     .transition(.opacity)
                 }
@@ -796,6 +816,7 @@ struct MainPane: View {
         HStack(spacing: 10) {
             AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, size: 30)
                 .padding(.horizontal, 2)
+                .help(HeaderBranchLine.tip(tab))
             VStack(alignment: .leading, spacing: 1) {
                 // Figma PH2: the tab's name, the same words as its row (the logo already says which agent). "Claude 4"
                 // stays on hover and in VoiceOver.
@@ -1210,10 +1231,11 @@ struct HeaderBranchLine: View {
         .accessibilityHidden(words.isEmpty)
     }
 
-    /// The name's tooltip: the whole name (the header may cut it), then the agent and its model.
+    /// The tooltip of the logo and the name: the whole name (the header may cut it), then the agent, its model and
+    /// effort.
     static func tip(_ tab: TabItem) -> String {
         let model = tab.model.flatMap { $0.isEmpty ? nil : $0 }
-        let agent = tab.isAgent ? [tab.agentName, model].compactMap { $0 }.joined(separator: " · ") : nil
+        let agent = tab.isAgent ? [tab.agentName, model, tab.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: " · ") : nil
         return [tab.title, agent].compactMap { $0 }.joined(separator: "\n")
     }
 }

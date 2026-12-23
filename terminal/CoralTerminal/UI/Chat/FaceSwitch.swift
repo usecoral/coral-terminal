@@ -47,3 +47,28 @@ struct FaceSwitch: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
+
+/// Over the message box in Chat while the agent asks something only its own screen shows (folder trust, for one): what
+/// it asks, and the way to Terminal, where it is answered.
+struct TerminalAskPill: View {
+    let ask: ChatLive.TerminalAsk
+    let agent: String
+    let openTerminal: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Theme.needs).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(ask.line(agent))
+                .font(TypeScale.rowTitle)
+                .foregroundStyle(Theme.textStrong)
+            CTButton("Open Terminal", key: "⌘E", style: .coral, action: openTerminal)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(Theme.card, in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.cardHairline, lineWidth: 1))
+        .shadow(color: Theme.cardShadow, radius: 16, y: 8)
+        .accessibilityElement(children: .contain)
+    }
+}

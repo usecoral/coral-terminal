@@ -1,7 +1,8 @@
 {
-  "0.2.20": [
-    "Fixed: the sidebar went blank with many agents.",
-    "Big groups show a count per state."
+  "0.2.21": [
+    "Change the model and effort beside Send.",
+    "Hold Right ⌥ to talk to your agents.",
+    "See your MCP servers with /mcp in Chat."
   ],
   "0.2.19": [
     "Snooze a tab until later; it comes back on time.",

@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if !plainWindows {
             SettingsEffects.start()
             Updater.shared.start()
+            // Talk to your agents (docs/46 §16): Right ⌥ held while Coral Terminal is in front (the speech model is
+            // fetched now only while the key is on, else on the first talk).
+            VoiceTalk.shared.startKeys()
         }
         openWindow(nil)
         // After an update: What's new, then maybe the stars (Figma RV1, RV2), once the window settled.

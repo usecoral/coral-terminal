@@ -1,4 +1,5 @@
 import AppKit
+import CoralSpeech
 import Foundation
 import Observation
 
@@ -38,6 +39,8 @@ final class TerminalSettings {
     }
     /// SZ4: what happens when the open tab's agent is out of its plan's limit: the card, or nothing.
     enum AtLimit: String, Codable, CaseIterable, Sendable { case ask, nothing }
+    /// The key held to talk (docs/46 §16): Right ⌥ alone, as in Coral HQ's island, or none.
+    enum TalkKey: String, Codable, CaseIterable, Sendable { case rightOption, off }
 
     /// The keys in the `setting` table, one per property.
     enum Key {
@@ -71,6 +74,7 @@ final class TerminalSettings {
         static let terminalFont = "appearance.terminalFont"
         static let terminalFontSize = "appearance.terminalFontSize"
         static let chatText = "appearance.chatText"
+        static let chatWidth = "appearance.chatWidth"
         static let cursorShape = "appearance.cursorShape"
         static let cursorBlink = "appearance.cursorBlink"
         static let notifyNeedsYou = "notifications.needsYou"
@@ -89,6 +93,9 @@ final class TerminalSettings {
         static let keepOpenPR = "tabs.keepOpenPR"
         static let atLimit = "snooze.atLimit"
         static let shortcuts = "shortcuts.overrides"
+        static let talkMicrophone = "talking.microphone"
+        static let talkKey = "talking.holdKey"
+        static let talkSendWhenStop = "talking.sendWhenStop"
         #if MISSIONS
         /// Also the word tools/release.sh looks for: a release build without MISSIONS must not contain it.
         static let missions = "missions.enabled"
@@ -103,12 +110,13 @@ final class TerminalSettings {
     nonisolated static let allKeys: [String] = [
         Key.onLaunch, Key.openAtLogin, Key.menuBarIcon, Key.newTabOpens, Key.homeStartFolder, Key.repoOffersOff, Key.defaultAgent, Key.newAgentFace, Key.askNameAndGroup,
         Key.whenYouQuit, Key.askBeforeQuit, Key.askBeforeClose, Key.worktreeEnvFiles, Key.worktreeSetupsAllowed, Key.checkForUpdates, Key.whatsNewAfterUpdates, Key.theme, Key.colorTheme, Key.addedThemes, Key.tabsPlacement, Key.layoutChoice,
-        Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.cursorShape, Key.cursorBlink,
+        Key.terminalFont, Key.terminalFontSize, Key.chatText, Key.chatWidth, Key.cursorShape, Key.cursorBlink,
         Key.notifyNeedsYou, Key.notifyFinished, Key.notifyOnlyWhenAway, Key.notifySound, Key.dockBadge,
         Key.handOffAt, Key.agentUpdates, Key.agentsStartAgents, Key.crashReports, Key.shortcuts,
         Key.suggestAsYouType, Key.suggestChoicesOnTab, Key.suggestGreyFrom, Key.suggestAcceptKey,
         Key.editorInPane, Key.previewReplay, Key.previewOpensLinks, Key.previewStartSize,
         Key.putAwayIdle, Key.putAwayMerged, Key.keepOpenPR, Key.atLimit,
+        Key.talkMicrophone, Key.talkKey, Key.talkSendWhenStop,
     ] + missionsKeys
 
     #if MISSIONS
@@ -130,6 +138,10 @@ final class TerminalSettings {
 
     /// The terminal font sizes the window offers.
     nonisolated static let fontSizes: ClosedRange<Double> = 9...24
+
+    /// How wide a chat's conversation may be, in points; a narrower pane still narrows it.
+    nonisolated static let chatWidths: ClosedRange<Double> = 480...1600
+    nonisolated static let defaultChatWidth: Double = 640
 
     /// The app file. If it can't be opened, an in-memory database so the window still works, and
     /// `lastWriteError` says changes won't be kept. The unit tests run inside the app: they get an in-memory one,
@@ -253,6 +265,19 @@ final class TerminalSettings {
     /// How a new preview lays its page out: a `PreviewModel.Zoom` raw value.
     var previewStartSize: String = "fit" {
         didSet { if previewStartSize != oldValue { save(previewStartSize, Key.previewStartSize) } }
+    }
+    /// Talking (Figma V1.7): the microphone to listen with, stored as `InputChoice`'s Codable form. Automatic keeps
+    /// Bluetooth headphones out of their call mode when the Mac has a microphone of its own.
+    var talkMicrophone: InputChoice = .automatic {
+        didSet { if talkMicrophone != oldValue { save(talkMicrophone, Key.talkMicrophone) } }
+    }
+    /// Hold to talk: Right ⌥ alone while Coral Terminal is in front, or off (the mic button still works).
+    var talkKey: TalkKey = .rightOption {
+        didSet { if talkKey != oldValue { save(talkKey, Key.talkKey) } }
+    }
+    /// Letting go sends what was said; off, the words wait in the box until ↵.
+    var talkSendWhenStop: Bool = true {
+        didSet { if talkSendWhenStop != oldValue { save(talkSendWhenStop, Key.talkSendWhenStop) } }
     }
     /// Newer agent versions in the top bar and Settings › Agents (Figma UP1–UP4): npm is asked once a day.
     var agentUpdates: Bool = true {
@@ -409,6 +434,14 @@ final class TerminalSettings {
     }
     var chatText: ChatText = .standard {
         didSet { if chatText != oldValue { save(chatText, Key.chatText) } }
+    }
+    /// Clamped to 480...1600 on set, as `terminalFontSize` is.
+    var chatWidth: Double = TerminalSettings.defaultChatWidth {
+        didSet {
+            let clamped = Self.clampedChatWidth(chatWidth)
+            if clamped != chatWidth { chatWidth = clamped }
+            if chatWidth != oldValue { save(chatWidth, Key.chatWidth) }
+        }
     }
     var cursorShape: CursorShape = .block {
         didSet { if cursorShape != oldValue { save(cursorShape, Key.cursorShape) } }
@@ -657,6 +690,9 @@ final class TerminalSettings {
         previewReplay = true
         previewOpensLinks = false
         previewStartSize = "fit"
+        talkMicrophone = .automatic
+        talkKey = .rightOption
+        talkSendWhenStop = true
         #if MISSIONS
         missions = false
         missionMode = .smart
@@ -671,6 +707,7 @@ final class TerminalSettings {
         terminalFont = nil
         terminalFontSize = 13
         chatText = .standard
+        chatWidth = Self.defaultChatWidth
         cursorShape = .block
         cursorBlink = false
         notifyNeedsYou = true
@@ -732,6 +769,9 @@ final class TerminalSettings {
         if let v = read(Key.previewOpensLinks, Bool.self) { previewOpensLinks = v }
         if let v = read(Key.previewStartSize, String.self), PreviewModel.Zoom(rawValue: v) != nil { previewStartSize = v }
         if let v = read(Key.agentsStartAgents, Bool.self) { agentsStartAgents = v }
+        if let v = read(Key.talkMicrophone, InputChoice.self) { talkMicrophone = v }
+        if let v = read(Key.talkKey, TalkKey.self) { talkKey = v }
+        if let v = read(Key.talkSendWhenStop, Bool.self) { talkSendWhenStop = v }
         #if MISSIONS
         if let v = read(Key.missions, Bool.self) { missions = v }
         if let v = read(Key.missionMode, MissionMode.self) { missionMode = v }
@@ -747,6 +787,7 @@ final class TerminalSettings {
         if let v = read(Key.terminalFont, String.self) { terminalFont = v }
         if let v = read(Key.terminalFontSize, Double.self) { terminalFontSize = Self.clampedSize(v) }
         if let v = read(Key.chatText, ChatText.self) { chatText = v }
+        if let v = read(Key.chatWidth, Double.self) { chatWidth = Self.clampedChatWidth(v) }
         if let v = read(Key.cursorShape, CursorShape.self) { cursorShape = v }
         if let v = read(Key.cursorBlink, Bool.self) { cursorBlink = v }
         if let v = read(Key.notifyNeedsYou, Bool.self) { notifyNeedsYou = v }
@@ -967,6 +1008,12 @@ final class TerminalSettings {
         } catch {
             lastWriteError = "Couldn't save that change: \(error.localizedDescription)"
         }
+    }
+
+    /// 480...1600; anything that isn't a number goes back to 640.
+    nonisolated static func clampedChatWidth(_ width: Double) -> Double {
+        guard width.isFinite else { return defaultChatWidth }
+        return min(max(width, chatWidths.lowerBound), chatWidths.upperBound)
     }
 
     /// 9...24; anything that isn't a number goes back to 13.

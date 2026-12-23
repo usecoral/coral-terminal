@@ -1,3 +1,4 @@
+import CoralHistory
 import XCTest
 import struct CoralKit.ConversationEntry
 @testable import CoralTerminal
@@ -528,6 +529,41 @@ final class SessionFilesTests: XCTestCase {
         XCTAssertEqual(session.file?.lastPathComponent, own.lastPathComponent)
     }
 
+    /// The header's model comes from the live tab's own file, whether or not Chat shows, and follows a switch.
+    @MainActor
+    func testALiveTabsModelComesFromItsFile() async throws {
+        func reply(_ model: String) -> String {
+            #"{"type":"assistant","message":{"model":"\#(model)","content":[]},"effort":"medium"}"# + "\n"
+        }
+        let path = ".claude/projects/-Users-x-app/\(claudeID).jsonl"
+        let file = try write(path, reply("claude-opus-5-6"))
+        let store = liveStore(["t": (.claudeCode, claudeID)])
+        var heard: [SessionModel] = []
+        store.modelRead = { tab, model in if tab == "t" { heard.append(model) } }
+        store.checkModel("other")
+        store.checkModel("t")
+        await until { !heard.isEmpty }
+        XCTAssertEqual(heard, [SessionModel(name: "Opus 5.6", effort: "medium")])
+        try write(path, reply("claude-opus-5-6") + reply("claude-fable-5-2"))
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: file.path)
+        store.checkModel("t")
+        await until { heard.count > 1 }
+        XCTAssertEqual(heard.last?.name, "Fable 5.2")
+    }
+
+    /// The kinds Chat doesn't follow live show their model too.
+    @MainActor
+    func testAntigravitysModelIsRead() async throws {
+        try write(".gemini/antigravity-cli/brain/\(claudeID)/.system_generated/logs/transcript_full.jsonl",
+                  #"{"type":"PLANNER_RESPONSE","source":"MODEL","model":"gemini-4-carbon-medium"}"# + "\n")
+        let store = liveStore(["t": (.antigravity, claudeID)])
+        var heard: SessionModel?
+        store.modelRead = { heard = $1 }
+        store.checkModel("t")
+        await until { heard != nil }
+        XCTAssertEqual(heard, SessionModel(name: "Gemini 4 Carbon", effort: "medium"))
+    }
+
     // MARK: Starting (T5.16)
 
     @MainActor
@@ -588,6 +624,28 @@ final class SessionFilesTests: XCTestCase {
         XCTAssertTrue(session.agentStarting, "never 'Nothing here yet' before the agent is ready")
         session.checkStarting(now: started + ChatSession.startingLimit + 1)
         XCTAssertFalse(session.agentStarting, "a screen Coral doesn't know still ends the wait")
+    }
+
+    @MainActor
+    func testChatSaysStartingFromItsFirstFrameThroughALongSetup() async throws {
+        var launching = true
+        let store = startedStore(task: "Add a retry", showing: { false })
+        store.launching = { _ in launching }
+        store.launchChanged("t")
+        let t = tab("t", kind: .claudeCode)
+        let session = store.session(for: t, in: [t])
+        XCTAssertTrue(session.agentStarting, "before the first read, so no spinner first")
+        await until { session.state != .loading }
+        let later = Date() + ChatStore.startTaskWindow * 3
+        session.checkStarting(now: later)
+        XCTAssertTrue(session.agentStarting, "a setup may take minutes")
+        XCTAssertNotNil(session.startTask)
+        launching = false
+        store.launchChanged("t", now: later + 300)
+        XCTAssertTrue(session.agentStarting, "started, not drawn yet: the limit counts from here")
+        XCTAssertNotNil(session.startTask)
+        session.checkStarting(now: later + 300 + ChatSession.startingLimit + 1)
+        XCTAssertFalse(session.agentStarting)
     }
 
     @MainActor

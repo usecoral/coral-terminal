@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assembles the open-source tree from what is committed at HEAD, into an empty folder:
-# terminal/, hook/ and CoralKit/ in the same layout as this repo, so every relative path keeps working.
+# terminal/, hook/, CoralKit/ and speech/ in the same layout as this repo, so every relative path keeps working.
 # Left out: terminal/spikes (prototypes and evidence from a real Mac), CoralKit's CoralRelay and its tests (and
 # with them supabase-swift). The Ghostty submodule is kept as a submodule at the same pin.
 #
@@ -18,7 +18,7 @@ case "$dest/" in "$repo"/*) fail "put the export outside the repo" ;; esac
 [[ -z "$(ls -A "$dest")" ]] || fail "$dest is not empty"
 
 # Committed files only: nothing untracked or uncommitted can leak in.
-git -C "$repo" archive --format=tar HEAD terminal hook CoralKit | tar -x -C "$dest"
+git -C "$repo" archive --format=tar HEAD terminal hook CoralKit speech | tar -x -C "$dest"
 
 rm -rf "$dest/terminal/spikes" "$dest/CoralKit/Sources/CoralRelay" "$dest/CoralKit/Tests/CoralRelayTests" \
        "$dest/CoralKit/Package.resolved"

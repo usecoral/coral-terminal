@@ -34,6 +34,9 @@ packages:
     path: TerminalKit
   CoralKit:
     path: ../CoralKit
+  # Talking to agents: Coral's one speech library, shared with Coral HQ's island.
+  CoralSpeech:
+    path: ../speech
   # T2.1: the terminal's database. Pinned by commit (V1.6 security audit): a release builds what was tested, never
   # the newest tag upstream nor a tag moved to other code; Sparkle's tools sign the appcast with the update key.
   # tools/pinned-packages.py holds the same commits and tools/release.sh checks them after the build.
@@ -163,11 +166,11 @@ targets:
         NSContactsUsageDescription: "A program running in Coral Terminal wants to use your contacts."
         NSLocalNetworkUsageDescription: "A program running in Coral Terminal wants to reach your local network."
         NSLocationUsageDescription: "A program running in Coral Terminal wants to know your location."
-        NSMicrophoneUsageDescription: "A program running in Coral Terminal wants to use the microphone."
+        NSMicrophoneUsageDescription: "Coral Terminal listens while you talk to your agents. Programs you run in it can ask too."
         NSMotionUsageDescription: "A program running in Coral Terminal wants to use motion data."
         NSPhotoLibraryUsageDescription: "A program running in Coral Terminal wants to use your photos."
         NSRemindersUsageDescription: "A program running in Coral Terminal wants to use your reminders."
-        NSSpeechRecognitionUsageDescription: "A program running in Coral Terminal wants to use speech recognition."
+        NSSpeechRecognitionUsageDescription: "Coral Terminal turns what you say into text on this Mac. Programs you run in it can ask too."
         NSSystemAdministrationUsageDescription: "A program running in Coral Terminal wants to make a change that needs an administrator."
     configFiles:
       Debug: Config/Terminal.xcconfig
@@ -241,6 +244,7 @@ targets:
         product: CoralUsage
       - package: CoralKit
         product: CoralCrashHandler
+      - package: CoralSpeech
       # T2.1: the terminal's database.
       - package: GRDB
         product: GRDB

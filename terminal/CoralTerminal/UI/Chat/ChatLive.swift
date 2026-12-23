@@ -13,6 +13,14 @@ enum ChatLive {
         linked && launch.state == .started && kinds.contains(launch.kind) && !launch.isSample
     }
 
+    /// Whether the tab has a Chat face: a live one (`allows`), or one whose agent is still starting, so a tab that opens
+    /// in Chat never shows its terminal first. Nothing is typed into the agent until `allows`, so a start doesn't wait
+    /// for the link, which may still be coming up (the first tab after Coral opens).
+    static func shows(_ launch: TabLaunch, linked: Bool) -> Bool {
+        guard launch.state == .starting else { return allows(launch, linked: linked) }
+        return kinds.contains(launch.kind) && !launch.isSample
+    }
+
     /// The agent the session host checks for before it types (`AgentTypeRequest.agent`). nil for a kind Chat can't
     /// send to.
     static func hookAgent(_ kind: AgentKind) -> HookAgent? {
@@ -148,17 +156,67 @@ enum ChatLive {
     /// so Claude Code is past startup and its prompt box is drawn.
     static func claudeReady(_ screen: String, started: Bool) -> Bool {
         let bottom = bottomLines(screen)
-        guard !claudeDialogMarks.contains(where: bottom.contains) else { return false }
+        guard !claudeDialog(bottom) else { return false }
         return started || claudePromptMarks.contains(where: bottom.contains)
     }
 
     /// Claude Code's footer under its prompt box, and the hint of a dialog drawn in its place.
     static let claudePromptMarks = ["? for shortcuts", "esc to interrupt", "shift+tab to cycle"]
-    static let claudeDialogMarks = ["Enter to confirm", "Esc to cancel"]
+    static let claudeDialogMarks = ["enter to confirm", "esc to cancel"]
+
+    /// Whether Claude Code's dialog hint is in `bottom`, in either case: it was "Enter to confirm · Esc to cancel", and is
+    /// all lowercase since (seen 2026-12-23). Missed, a message's Return would pick its first row, "No, exit" in folder trust.
+    static func claudeDialog(_ bottom: String) -> Bool {
+        claudeDialogMarks.contains(where: unwrapped(bottom).lowercased().contains)
+    }
+
+    /// Whether Codex draws a list in its composer's place.
+    static func codexList(_ bottom: String) -> Bool {
+        codexListMarks.contains(where: unwrapped(bottom).contains)
+    }
+
+    /// The words with single spaces: a narrow terminal breaks a hint in two ("… · esc to" / "  cancel").
+    static func unwrapped(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     /// Codex's composer, and the hints of a list it draws in its place (T0.9).
     static let codexPromptMarks = ["context left", "Ask Codex", "? for shortcuts", "esc to interrupt"]
     static let codexListMarks = ["Yes, proceed", "tell Codex what to do differently", "enter select", "enter continue",
                                  "enter confirm", "esc back", "esc quit", "esc save"]
+
+    /// What a dialog in the agent's own screen asks, when Chat has no card for it.
+    enum TerminalAsk: Equatable, Sendable {
+        /// "Do you trust this folder?", before the agent's first turn in a new one.
+        case folderTrust
+        case other
+
+        func line(_ agent: String) -> String {
+            switch self {
+            case .folderTrust: "\(agent) asks if you trust this folder"
+            case .other: "\(agent) asks something in Terminal"
+            }
+        }
+    }
+
+    /// The dialog at the bottom of the agent's screen, in its message box's place; nil with none. `needsYou`: its tab
+    /// says it waits for the person. `hooked`: the host heard a hook from it. A hooked agent that doesn't wait asks
+    /// nothing, whatever words its screen holds; one with no hook yet may be at its first question.
+    static func terminalAsk(_ kind: AgentKind, screen: String, needsYou: Bool, hooked: Bool) -> TerminalAsk? {
+        guard needsYou || !hooked, !working(kind, screen: screen) else { return nil }
+        let bottom = bottomLines(screen)
+        let asks = switch kind {
+        case .claudeCode: claudeDialog(bottom)
+        case .codex: codexList(bottom)
+        case .antigravity: antigravityListMarks.contains(where: bottom.contains)
+        case .pi: piListMarks.contains(where: bottom.contains)
+        default: false
+        }
+        guard asks else { return nil }
+        let words = bottom.lowercased()
+        return words.contains("trust") && (words.contains("folder") || words.contains("director") || words.contains("workspace"))
+            ? .folderTrust : .other
+    }
 
     /// Whether the agent has drawn its own screen (T5.16): its prompt box, or a dialog in its place, is on `screen`.
     /// `hooked`: the host heard a hook from the tab, so the agent is past startup. Until then Chat says it's starting.
@@ -169,8 +227,9 @@ enum ChatLive {
         case .codex: codexPromptMarks + codexListMarks
         case .antigravity: antigravityPromptMarks + antigravityListMarks
         case .pi: piListMarks
-        default: claudePromptMarks + claudeDialogMarks
+        default: claudePromptMarks
         }
+        if kind != .codex, kind != .antigravity, kind != .pi, claudeDialog(bottom) { return true }
         if kind == .pi, piEditor(rows(bottom)) != nil { return true }
         return marks.contains(where: bottom.contains)
     }
@@ -186,7 +245,7 @@ enum ChatLive {
     /// T0.9: such a list ends in a key hint line ("enter … · esc …").
     static func codexReady(_ screen: String) -> Bool {
         let bottom = bottomLines(screen)
-        return !codexListMarks.contains(where: bottom.contains)
+        return !codexList(bottom)
     }
 
     /// Whether the agent's prompt row is drawn and empty, so a message typed now (with its Return) can't send what the
@@ -194,11 +253,13 @@ enum ChatLive {
     /// works ("esc to interrupt" in its footer):
     /// - Claude Code: a "> " (or "❯ ") row with nothing after it but its own "Try "…"" hint, with the box's border
     ///   right above and right below it (`isBorder`), so neither a draft's other lines nor a pointer under the box count.
-    /// - Codex: a "› " row with nothing or one of its own hints, the first row of its composer, followed only by its
-    ///   footer.
+    /// - Codex: a "› " row ("» " at Ultra) with nothing or one of its own hints, the first row of its composer, followed
+    ///   only by its footer.
     /// Anything else (text in the row, a list, a dialog, no row at all) is not empty.
+    /// `anyWords`: words in the row pass too. They may be the agent's own grey suggestion (a next prompt, a hint Coral
+    /// doesn't know), which reads like a draft: only `ModelSwitch.onlySuggests` tells the two apart.
     /// - agy: its prompt row (`antigravityPromptRow`) with nothing or its mode hint, no list, nothing queued.
-    static func inputEmpty(_ kind: AgentKind, screen: String) -> Bool {
+    static func inputEmpty(_ kind: AgentKind, screen: String, anyWords: Bool = false) -> Bool {
         let bottom = bottomLines(screen)
         guard !working(kind, screen: screen) else { return false }
         let rows = rows(bottom)
@@ -212,14 +273,14 @@ enum ChatLive {
             let rest = rows[at].dropFirst().trimmingCharacters(in: .whitespaces)
             return rest.isEmpty || isAntigravityHint(rest)
         }
-        let marks: [Character] = kind == .codex ? ["›"] : [">", "❯"]
+        let marks: [Character] = kind == .codex ? ["›", "»"] : [">", "❯"]
         guard let at = rows.lastIndex(where: { $0.first.map(marks.contains) == true }) else { return false }
         let rest = rows[at].dropFirst().trimmingCharacters(in: .whitespaces)
         // A numbered list's pointer ("❯ 1. Yes") is a list, not the prompt.
         if rest.first?.isNumber == true { return false }
         let below = at + 1 < rows.count ? rows[at + 1] : nil
         if kind == .codex {
-            guard rest.isEmpty || codexHints.contains(rest) else { return false }
+            guard rest.isEmpty || anyWords || codexHints.contains(rest) else { return false }
             // Nothing of a draft under it: the footer, the composer's bottom border (0.174 draws one, MS0.2), 0.174's
             // status line with its hint row right under it, or the screen's end.
             guard let below else { return true }
@@ -227,7 +288,7 @@ enum ChatLive {
             let after = at + 2 < rows.count ? rows[at + 2] : nil
             return isCodexStatusLine(below) && after.map { $0.contains("? for shortcuts") || isCodexFooter($0) } == true
         }
-        guard rest.isEmpty || (rest.hasPrefix("Try \"") && rest.hasSuffix("\"") && rest.count > 6) else { return false }
+        guard rest.isEmpty || anyWords || (rest.hasPrefix("Try \"") && rest.hasSuffix("\"") && rest.count > 6) else { return false }
         guard at > 0, isBorder(rows[at - 1]), let below, isBorder(below) else { return false }
         return true
     }
@@ -245,10 +306,10 @@ enum ChatLive {
     }
 
     /// Codex 0.174's status line under its composer (seen 2026-12-13, MS0.2): the model, maybe its effort, then the
-    /// folder, then maybe the thread's title ("GPT-6-Astra high · ~/coral · Reply OK"). Only trusted with the hint row
+    /// folder, then maybe the thread's title ("GPT-6-Astra high · ~/coral · Reply OK"; 0.180 writes "GPT-6.3 Astra"). Only trusted with the hint row
     /// under it (`inputEmpty`).
     static func isCodexStatusLine(_ row: String) -> Bool {
-        row.wholeMatch(of: /[A-Za-z0-9._\-]+(?: [a-z]+)? · [~\/].*/) != nil
+        row.wholeMatch(of: /[A-Za-z0-9._\-]+(?: [A-Za-z0-9.\-]+){0,4} · [~\/].*/) != nil
     }
 
     static let codexFooterRows: Set<String> = ["? for shortcuts", "⏎ send"]

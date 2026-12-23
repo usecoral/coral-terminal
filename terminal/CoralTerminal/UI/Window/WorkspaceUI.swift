@@ -810,8 +810,41 @@ final class WorkspaceUI {
     /// What the tab's Claude Code screen says of its context ("2% until auto-compact", `ContextUse.claudeScreen`); nil
     /// when the tab has no terminal to read. The window points it at the tab's terminal.
     @ObservationIgnored var contextOnScreen: @MainActor (String) -> ContextUse.Screen? = { _ in nil }
+    /// What each tab's agent asks on its own screen that Chat has no card for (`watchTerminalAsk`).
+    private(set) var terminalAsks: [String: ChatLive.TerminalAsk] = [:]
+    /// Reads that from the tab's screen, never making a terminal. nil in tests and renders.
+    @ObservationIgnored var terminalAskOnScreen: @MainActor (String) -> ChatLive.TerminalAsk? = { _ in nil }
+
+    /// Looks every half second while the tab's Chat shows. A card for the same ask may come right after its state, so
+    /// an ask counts once two looks in a row saw it.
+    func watchTerminalAsk(_ tab: TabItem) async {
+        var last: ChatLive.TerminalAsk?
+        while !Task.isCancelled {
+            let now = terminalAskOnScreen(tab.id)
+            if now == last, terminalAsks[tab.id] != now {
+                withAnimation(Motion.standard) { terminalAsks[tab.id] = now }
+                if let now { announce("\(now.line(tab.agentName)). Command E opens Terminal.") }
+            }
+            last = now
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        // Read again when Chat comes back: it may be answered by then.
+        terminalAsks[tab.id] = nil
+    }
+
     /// T5.1: sends the tab's message box into its agent (the window's `sendMessage`). nil in tests and renders.
     @ObservationIgnored var sendMessage: (@MainActor (TabItem) -> Void)?
+    /// A model or effort picked in the message box goes into the tab's agent. nil in tests and renders.
+    @ObservationIgnored var changeModel: (@MainActor (TabItem, ModelChange, @escaping @MainActor (ModelSwitch.Outcome) -> Void) -> Void)?
+    #if DEBUG
+    /// `-SampleModel`: how the message box's model and effort show in a render.
+    var sampleDial: String?
+    #endif
+    /// What Claude Code asks before a picked model goes in, by tab, until the person answers: the message box shows it
+    /// whenever its tab does.
+    var modelAsks: [String: ModelChange] = [:]
+    /// The open effort line or model list takes the arrows, Return and Esc first; true when it used the key.
+    @ObservationIgnored var dialKeys: (@MainActor (NSEvent) -> Bool)?
     /// T5.1: the session host takes messages for agents (`AgentLink`'s `.linked`), so started Claude Code and Codex
     /// tabs get Chat. Observed, so faces are read again when it changes.
     var liveChat = false

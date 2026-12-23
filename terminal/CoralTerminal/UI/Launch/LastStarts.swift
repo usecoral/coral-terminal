@@ -38,8 +38,9 @@ final class LastStarts {
         lastKind = loaded?.lastKind.flatMap(AgentKind.init(rawValue:))
     }
 
-    /// model nil = Default. projectFolder nil (a sample project): only the overall pick changes.
-    func record(kind: AgentKind, model: String?, projectFolder: String?) {
+    /// model nil = Default. projectFolder nil (a sample project): only the overall pick changes. `started` false: a
+    /// model picked for new chats, so the composer still opens on the agent started last.
+    func record(kind: AgentKind, model: String?, started: Bool = true, projectFolder: String?) {
         guard kind != .shell else { return }
         var next = saved
         next.overall[kind.rawValue] = Pick(model: model)
@@ -50,8 +51,8 @@ final class LastStarts {
             while order.count > Self.projectLimit { next.projects[order.removeFirst()] = nil }
         }
         if next != saved { saved = next }
-        if lastKind != kind { lastKind = kind }
-        if let data = try? JSONEncoder().encode(Stored(saved: saved, order: order, lastKind: kind.rawValue)) {
+        if started, lastKind != kind { lastKind = kind }
+        if let data = try? JSONEncoder().encode(Stored(saved: saved, order: order, lastKind: lastKind?.rawValue)) {
             defaults.set(data, forKey: Self.key)
         }
     }

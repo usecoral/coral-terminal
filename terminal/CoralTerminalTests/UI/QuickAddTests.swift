@@ -576,4 +576,13 @@ final class QuickAddTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent(".coral").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: permissionsFile.path))
     }
+
+    /// A model picked in a chat "for new chats too" is the next start's; the composer still opens on the last agent.
+    func testAModelForNewChatsIsNotAStart() {
+        lastStarts.record(kind: .codex, model: nil, projectFolder: folder)
+        lastStarts.record(kind: .claudeCode, model: "opus", started: false, projectFolder: folder)
+        XCTAssertEqual(lastStarts.pick(kind: .claudeCode, projectFolder: folder)?.model, "opus")
+        XCTAssertEqual(lastStarts.lastKind, .codex)
+        XCTAssertEqual(LastStarts(defaults: UserDefaults(suiteName: suite)!).lastKind, .codex)
+    }
 }

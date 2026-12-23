@@ -200,6 +200,8 @@ struct TabItem: Identifiable, Hashable, Sendable {
     var agentName: String
     /// "Opus", "GPT-5". nil for shells.
     var model: String?
+    /// "medium": how hard its model thinks, as the agent's own file says (`SessionModel`). nil when unknown.
+    var effort: String? = nil
     /// "wt/search-p95", "main".
     var branch: String
     var status: AgentStatus

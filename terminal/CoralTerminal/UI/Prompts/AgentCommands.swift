@@ -21,11 +21,14 @@ struct AgentCommand: Identifiable, Equatable, Sendable {
     let source: Source
     /// The agent draws its own screen for it (a picker): it runs in the Terminal face.
     let opensInTerminal: Bool
+    /// Coral draws it itself, in Chat (/mcp): one Enter runs it.
+    var opensHere = false
 
     var id: String { word }
 
     /// The row's quiet trailing words.
     var trailing: String {
+        if opensHere { return "opens here" }
         if opensInTerminal { return "opens in Terminal" }
         switch source {
         case .builtIn: return "built in"
@@ -62,7 +65,7 @@ enum AgentCommands {
         .init(word: "effort", label: "Set the effort", source: .builtIn, opensInTerminal: true),
         .init(word: "resume", label: "Open an earlier chat", source: .builtIn, opensInTerminal: true),
         .init(word: "permissions", label: "Allow and deny tools", source: .builtIn, opensInTerminal: true),
-        .init(word: "mcp", label: "Manage MCP servers", source: .builtIn, opensInTerminal: true),
+        .init(word: "mcp", label: "Manage MCP servers", source: .builtIn, opensInTerminal: false, opensHere: true),
         .init(word: "usage", label: "Show usage and limits", source: .builtIn, opensInTerminal: true),
         .init(word: "config", label: "Open Claude Code's settings", source: .builtIn, opensInTerminal: true),
     ]

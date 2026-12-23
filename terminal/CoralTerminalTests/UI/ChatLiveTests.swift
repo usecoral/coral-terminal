@@ -246,6 +246,38 @@ final class ChatLiveTests: XCTestCase {
         XCTAssertTrue(ChatLive.agentShowing(.codex, screen: "Trust this folder?\n  enter continue · esc quit", hooked: false))
     }
 
+    /// Claude Code's folder trust as it draws it (2026-12-23). A message's Return would pick "No, exit".
+    func testTodaysFolderTrustTakesNoMessage() {
+        let screen = """
+         Trust this folder?
+         /Users/x/app
+         Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions
+         ❯ No, exit
+           Yes, I trust this folder
+         enter to confirm · esc to cancel
+        """
+        XCTAssertFalse(ChatLive.ready(.claudeCode, screen: screen, started: true))
+        XCTAssertFalse(ChatLive.inputEmpty(.claudeCode, screen: screen))
+        XCTAssertTrue(ChatLive.agentShowing(.claudeCode, screen: screen, hooked: false))
+        XCTAssertEqual(ChatLive.terminalAsk(.claudeCode, screen: screen, needsYou: true, hooked: true), .folderTrust)
+    }
+
+    func testADialogOnlyTheScreenShowsIsNamed() {
+        let trust = "Do you trust the files in this folder?\n❯ 1. Yes, proceed\n  2. No, exit\nEnter to confirm · Esc to cancel"
+        XCTAssertEqual(ChatLive.terminalAsk(.claudeCode, screen: trust, needsYou: true, hooked: true), .folderTrust)
+        XCTAssertEqual(ChatLive.terminalAsk(.claudeCode, screen: trust, needsYou: false, hooked: false), .folderTrust,
+                       "asked before its first hook")
+        XCTAssertNil(ChatLive.terminalAsk(.claudeCode, screen: trust, needsYou: false, hooked: true),
+                     "a reply may hold the same words")
+        XCTAssertEqual(ChatLive.terminalAsk(.codex, screen: "Trust this folder?\n  enter continue · esc quit",
+                                            needsYou: false, hooked: false), .folderTrust)
+        XCTAssertEqual(ChatLive.terminalAsk(.claudeCode, screen: "Pick a login\nEnter to confirm · Esc to cancel",
+                                            needsYou: true, hooked: true), .other)
+        XCTAssertNil(ChatLive.terminalAsk(.claudeCode, screen: "> \n  ? for shortcuts", needsYou: true, hooked: true))
+        XCTAssertNil(ChatLive.terminalAsk(.copilot, screen: trust, needsYou: true, hooked: false))
+        XCTAssertEqual(ChatLive.TerminalAsk.folderTrust.line("Claude 5"), "Claude 5 asks if you trust this folder")
+    }
+
     // MARK: Faces
 
     private func ui(launches: [String: TabLaunch]) throws -> WorkspaceUI {
@@ -255,13 +287,34 @@ final class ChatLiveTests: XCTestCase {
         ui.newAgentFace = { .chat }
         ui.isTerminalOnly = { [unowned ui] id in
             guard let launch = launches[id] else { return false }
-            return !ChatLive.allows(launch, linked: ui.liveChat)
+            return !ChatLive.shows(launch, linked: ui.liveChat)
         }
         return ui
     }
 
+    func testAStartingAgentShowsChatButTakesNoMessage() {
+        let starting = launch(.claudeCode, .starting)
+        XCTAssertTrue(ChatLive.shows(starting, linked: true))
+        XCTAssertFalse(ChatLive.allows(starting, linked: true))
+        XCTAssertTrue(ChatLive.shows(launch(.codex), linked: true))
+        XCTAssertTrue(ChatLive.shows(starting, linked: false), "the link may still be coming up")
+        XCTAssertFalse(ChatLive.shows(launch(.claudeCode), linked: false), "no v5 host")
+        XCTAssertFalse(ChatLive.shows(launch(.copilot, .starting), linked: true))
+        XCTAssertFalse(ChatLive.shows(launch(.claudeCode, .starting, sample: true), linked: true))
+        XCTAssertFalse(ChatLive.shows(launch(.claudeCode, .failed(.noAnswer)), linked: true), "its banner is on Terminal")
+        XCTAssertFalse(ChatLive.shows(launch(.claudeCode, .awaitingRestore), linked: true))
+    }
+
+    func testAStartNeverMovesTheFace() throws {
+        for state in [TabLaunch.State.starting, .started] {
+            let ui = try ui(launches: ["t": launch(.claudeCode, state)])
+            ui.liveChat = true
+            XCTAssertEqual(ui.face(for: tab("t")), .chat, "\(state)")
+        }
+    }
+
     func testATerminalOnlyLaunchedTabStaysOnTerminal() throws {
-        let ui = try ui(launches: ["t": launch(.claudeCode, .starting)])
+        let ui = try ui(launches: ["t": launch(.copilot, .starting)])
         ui.liveChat = true
         let t = tab("t")
         XCTAssertEqual(ui.face(for: t), .terminal)
@@ -283,7 +336,7 @@ final class ChatLiveTests: XCTestCase {
     }
 
     func testFacesMovedByTheLinkAreTold() throws {
-        let ui = try ui(launches: ["t": launch(.claudeCode), "s": launch(.claudeCode, .starting)])
+        let ui = try ui(launches: ["t": launch(.claudeCode), "s": launch(.copilot, .starting)])
         let t = tab("t"), s = tab("s"), shell = tab("sh", kind: .shell)
         ui.liveChat = true
         XCTAssertEqual(ui.face(for: t), .chat)

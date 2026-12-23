@@ -20,6 +20,9 @@ final class ChatTurnTests: XCTestCase {
         XCTAssertEqual(ended([prompt, toolUse, toolResult].joined(separator: "\n")), false)
         XCTAssertEqual(ended([prompt, toolUse, toolResult, answer].joined(separator: "\n")), true)
         XCTAssertEqual(ended([prompt, answer, meta, snapshot].joined(separator: "\n")), true, "meta lines don't count")
+        let model = #"{"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>"}}"#
+        let said = #"{"type":"user","message":{"role":"user","content":"<local-command-stdout>Set model to Opus 5.6</local-command-stdout>"}}"#
+        XCTAssertEqual(ended([prompt, answer, model, said].joined(separator: "\n")), true, "/model runs no turn")
         XCTAssertEqual(ended([answer, prompt].joined(separator: "\n")), false, "the next prompt starts the next turn")
         XCTAssertEqual(ended(#"{"type":"user","toolEndsTurn":true}"#), true)
         XCTAssertNil(ended(snapshot), "nothing decides")

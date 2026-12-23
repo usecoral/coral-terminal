@@ -33,8 +33,16 @@ final class TypedAgents {
     /// another program has the terminal. Chat's image send asks this before it pastes a path or presses Return.
     private(set) var inFront: [String: HookAgent] = [:]
 
+    /// The tabs the host has said so of, an agent or none: `inFront` alone can't tell "none" from "not said yet".
+    private var said: Set<String> = []
+
     init(actions: CoralActions) {
         self.actions = actions
+    }
+
+    /// `agent` is in front, or the host hasn't said who is yet (just after Coral opens). Never once it quit.
+    func mayBeInFront(_ agent: HookAgent, tab: String) -> Bool {
+        said.contains(tab) ? inFront[tab] == agent : true
     }
 
     /// The tab's kind for a host agent; nil for one no tab is made for.
@@ -61,6 +69,7 @@ final class TypedAgents {
     func foreground(_ event: AgentForegroundEvent, tab id: String) {
         let before = inFront[id]
         inFront[id] = event.agent
+        said.insert(id)
         let model = actions.workspace
         guard let tab = model.tabs.first(where: { $0.id == id }) else { return }
         // P8.8: a build room's own agent left: the tab is a Terminal in the room now, never "Closed in" again.
@@ -72,6 +81,7 @@ final class TypedAgents {
                 $0.kind = .shell
                 $0.agentName = AgentKind.shell.displayName
                 $0.model = nil
+                $0.effort = nil
                 $0.status = .idle
                 $0.detail = "ended"
             }
@@ -103,6 +113,7 @@ final class TypedAgents {
 
     func forget(_ tab: String) {
         inFront[tab] = nil
+        said.remove(tab)
         previous[tab] = nil
         reported[tab] = nil
         reportedUnder[tab] = nil
@@ -131,6 +142,7 @@ final class TypedAgents {
             $0.kind = kind
             $0.agentName = name
             $0.model = nil
+            $0.effort = nil
             $0.detail = ""
             $0.last = "Just started."
             // Its hooks may have spoken already; with none yet it shows no state, never a made-up "working".
@@ -151,6 +163,7 @@ final class TypedAgents {
             $0.kind = .shell
             $0.agentName = AgentKind.shell.displayName
             $0.model = nil
+            $0.effort = nil
             $0.status = .idle
             $0.noHooks = false
             $0.detail = $0.branch

@@ -9,12 +9,15 @@ struct ModelOption: Hashable, Sendable {
     var detail: String
     /// Shown under More, not on top.
     var more: Bool
+    /// The effort levels it runs at, least first ("low", "xhigh"); none when the agent names none.
+    var efforts: [String]
 
-    init(id: String, name: String, detail: String = "", more: Bool = false) {
+    init(id: String, name: String, detail: String = "", more: Bool = false, efforts: [String] = []) {
         self.id = id
         self.name = name
         self.detail = detail
         self.more = more
+        self.efforts = efforts
     }
 }
 
@@ -48,11 +51,11 @@ enum AgentModelLists {
             break
         }
         guard let entries else { return nil }
-        struct Entry { var value: String; var resolved: String?; var name: String?; var detail: String? }
+        struct Entry { var value: String; var resolved: String?; var name: String?; var detail: String?; var efforts: [String] }
         let all = entries.compactMap { e -> Entry? in
             guard let value = e["value"] as? String else { return nil }
             return Entry(value: value, resolved: e["resolvedModel"] as? String, name: e["displayName"] as? String,
-                         detail: e["description"] as? String)
+                         detail: e["description"] as? String, efforts: Effort.levels(e["supportedEffortLevels"] as? [String] ?? []))
         }
         let fallback = all.first { $0.value == "default" }
         let others = all.filter { $0.value != "default" }
@@ -72,7 +75,8 @@ enum AgentModelLists {
             let pinned = e.value == e.resolved
             if pinned, aliased.contains(e.value) { continue }
             guard isSafeID(e.value), seen.insert(e.value).inserted else { continue }
-            options.append(ModelOption(id: e.value, name: e.name ?? e.value, detail: e.detail ?? "", more: pinned))
+            options.append(ModelOption(id: e.value, name: e.name ?? e.value, detail: e.detail ?? "", more: pinned,
+                                       efforts: e.efforts))
         }
         return options.isEmpty ? nil : ModelList(kind: .claudeCode, defaultName: defaultName, options: options)
     }
@@ -91,7 +95,9 @@ enum AgentModelLists {
             if names[slug] == nil { names[slug] = name }
             let visibility = e["visibility"] as? String
             guard visibility == nil || visibility == "list", isSafeID(slug), seen.insert(slug).inserted else { continue }
-            options.append(ModelOption(id: slug, name: name, detail: e["description"] as? String ?? "", more: false))
+            options.append(ModelOption(id: slug, name: name, detail: e["description"] as? String ?? "", more: false,
+                                       efforts: Effort.levels((e["supported_reasoning_levels"] as? [[String: Any]] ?? [])
+                                           .compactMap { $0["effort"] as? String })))
         }
         guard !options.isEmpty else { return nil }
         let defaultName = config.flatMap(codexDefaultModel).map { names[$0] ?? $0 }
