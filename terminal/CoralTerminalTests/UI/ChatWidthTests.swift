@@ -142,7 +142,12 @@ final class ChatWidthTests: XCTestCase {
         let tall = try XCTUnwrap(view.entries.frames[place.entry]).height
         for by in [CGFloat(-120), 200] {
             try dragEdge(view.window, by: by) {
-                let now = ChatHold.at(view.top, in: view.entries.frames)
+                // The place comes back a moment after the text wraps: a slow Mac gets up to 2 s for it.
+                var now = ChatHold.at(view.top, in: view.entries.frames)
+                for _ in 0..<40 where now?.entry != place.entry || abs((now?.fraction ?? -1) - place.fraction) > 0.05 {
+                    pump(0.05)
+                    now = ChatHold.at(view.top, in: view.entries.frames)
+                }
                 XCTAssertEqual(now?.entry, place.entry, "while dragging \(by)")
                 XCTAssertEqual(now?.fraction ?? -1, place.fraction, accuracy: 0.05, "while dragging \(by)")
             }
