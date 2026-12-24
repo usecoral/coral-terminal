@@ -13,12 +13,12 @@ final class IconUsageTests: XCTestCase {
         // terminal/CoralTerminalTests/UI/IconUsageTests.swift → terminal/CoralTerminal
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("CoralTerminal")
+            .appendingPathComponent("CoralTerminal").resolvingSymlinksInPath()
         let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
         var checked = 0
         var found: [String] = []
         for case let url as URL in files where url.pathExtension == "swift" {
-            let relative = String(url.path.dropFirst(app.path.count + 1))
+            let relative = String(url.resolvingSymlinksInPath().path.dropFirst(app.path.count + 1))
             checked += 1
             guard Self.allowlist[relative] == nil else { continue }
             let text = try String(contentsOf: url, encoding: .utf8)

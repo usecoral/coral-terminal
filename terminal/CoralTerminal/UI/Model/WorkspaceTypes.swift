@@ -198,6 +198,15 @@ struct TabItem: Identifiable, Hashable, Sendable {
     var kind: AgentKind
     /// "Claude 1", "Codex 3". Shells use the shell's name.
     var agentName: String
+    /// "Claude" for "Claude 1": the number only keeps `agentName` unique.
+    var shortName: String { PreviewPolicy.agentWord(agentName) }
+    /// How another tab's words name this agent: its title, one line of at most 40 characters (a title can come from a
+    /// program), or "Claude" with none.
+    var otherName: String {
+        let line = title.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard isAgent, !line.isEmpty, line != agentName else { return shortName }
+        return line.count > 40 ? line.prefix(39) + "…" : line
+    }
     /// "Opus", "GPT-5". nil for shells.
     var model: String?
     /// "medium": how hard its model thinks, as the agent's own file says (`SessionModel`). nil when unknown.

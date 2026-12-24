@@ -37,6 +37,8 @@ python3 -I terminal/scripts/test-watchdog.py --silence 120 [--no-kill] [--report
 
 Runs the command under a pseudo-terminal and prints its output unchanged. It follows each test that has started and not yet passed, failed or skipped (XCTest and Swift Testing lines). If nothing is printed for `--silence` seconds (default 120), it prints a banner with the stuck test names and how long they have run. Then, unless `--no-kill`, it sends SIGINT, waits 10 s, SIGTERM, waits 10 s, SIGKILL to the process group it started (never anything else).
 
+In a parallel run (`dev-build.sh test`'s default) xcodebuild prints no line when a test starts, so a hang is still stopped but not named: run again with `-parallel-testing-enabled NO` to see which test it is.
+
 `--report FILE` writes the stuck test names, one per line (empty if no test was running).
 
 Exit codes: 124 the watchdog stopped a hang; otherwise the command's own status (128 plus the signal number if it died on a signal).

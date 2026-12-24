@@ -547,6 +547,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             starter?.handoffs?.tabClosed(tab)
             ui?.chats.sends.tabClosed(tab)
             ui?.chats.prompts.clear(tab)
+            ui?.chats.mentions.tabClosed(tab)
             #if CORAL_MEMORY
             if let agySession = AntigravityPromptWatch.shared.takeSession(forTab: tab) {
                 let fallbackFolder = self?.model.launches[tab]?.workingFolder
@@ -565,6 +566,37 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         }
         ui.sendMessage = { [weak self] tab in self?.sendMessage(tab) }
         ui.changeModel = { [weak self] tab, change, done in self?.changeModel(tab, change, done: done) }
+        // T5.24: agents mentioned from a message box.
+        ui.mentionCandidates = { [weak self, weak model] tab in
+            guard let model else { return [] }
+            return MentionMenu.candidates(for: tab, tabs: model.tabs, projects: model.projects, hidden: [])
+                .filter { self?.ui.chats.mentions.current($0.id) != nil }
+        }
+        ui.mentionTab = { [weak model] id in model?.tabs.first { $0.id == id } }
+        ui.mentionAlias = { [weak self] id in
+            guard let self else { return nil }
+            #if DEBUG
+            // A sample tab has no session: its place stands in.
+            if self.model.launches[id] == nil, LaunchArgument.integer("SampleMentionsOn") == 1 {
+                return self.model.tabs.firstIndex { $0.id == id }.map { "c\($0 + 1)" }
+            }
+            #endif
+            return MentionAliases.shared.alias(self.store.session(of: id))
+        }
+        ui.chats.mentions.run = { [weak model] id in
+            guard let model, model.tabs.contains(where: { $0.id == id }) else { return nil }
+            #if DEBUG
+            if model.launches[id] == nil, LaunchArgument.integer("SampleMentionsOn") != nil { return "sample" }
+            #endif
+            // It quit and nothing took its place yet.
+            if AgentActs.shared.hasEnded(id) { return nil }
+            // An agent the person opened, back after a relaunch, may have no key: it still runs.
+            return model.launches[id].map { $0.resumeKey ?? "running" }
+        }
+        ui.chats.mentions.session = { [weak self] in self?.sendIdentity($0).session }
+        ui.chats.mentions.isOn = { MentionMenu.isOn }
+        ui.cancelMention = { [weak self] in self?.cancelMention($0) }
+        store.mentionPasted = { [weak self] tab, mention in self?.mentionPasted(mention, in: tab) }
         ui.sendQueuedNow = { [weak self] tab, item in
             guard let self else { return }
             // Never into an open ask: the words would answer it.
@@ -3045,8 +3077,10 @@ extension WorkspaceWindowController: AgentLinkListener {
                 #endif
                 starter.handoffs?.agentGone(tab)
                 ui.chats.sends.agentGone(tab)
+                ui.chats.mentions.agentGone(tab)
             } else {
                 starter.handoffs?.agentState(AgentStatus(e.state), of: tab)
+                ui.chats.mentions.heard(tab)
                 // The person's held message goes first: its send marks the person busy before a mod's pump looks.
                 promptsHeard(AgentStatus(e.state), after: before, tab: tab)
                 ui.chats.sends.agentState(AgentStatus(e.state), of: tab)
@@ -3152,8 +3186,13 @@ extension WorkspaceWindowController {
         // The person's own version of an email or message the agent wrote rides along with their words (Figma CC6).
         // A message that waits in the queue takes them when it goes, so one taken out of the queue loses none.
         let edited = DraftEdits.carries(typed) ? DraftEdits.shared.forNextMessage(in: ui.chats.draftsKey(for: tab.id)) : []
-        let text = notes.isEmpty ? typed : typed.isEmpty ? notes : notes + "\n\n" + typed
+        let words = notes.isEmpty ? typed : typed.isEmpty ? notes : notes + "\n\n" + typed
+        // Files in the box go as their paths, under the words.
+        let files = fromBox ? ui.chats.draftFiles.riding(with: words, tab: tab.id) : []
+        let text = StartFiles.task(words, paths: files.map(\.file.path))
         let images = fromBox ? ui.chats.draftImages.images(for: tab.id, in: ui.images) : []
+        // Only those the person picked or pasted, still in the words as they go (T5.24).
+        let mentions = queued.map { AgentMention.used(in: typed, $0.mentions) } ?? ui.chats.mentions.used(in: typed, of: tab.id)
         guard MessageSend.Message(text: text, images: images).hasText || !images.isEmpty else { return }
         let status = model.tabs.first(where: { $0.id == tab.id })?.status
         // Chat shows before its agent runs: a message waits in the queue for the agent's first stop, or in the box.
@@ -3164,8 +3203,9 @@ extension WorkspaceWindowController {
                 actions.showToast(Toast(text: "\(tab.agentName) is still starting. Your message is still \(fromBox ? "here" : "queued")."))
                 return
             }
-            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id)
+            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id, mentions: mentions)
             ui.clearComposer(tab.id)
+            if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
             changes?.clearMessageNotes()
             ui.announce("Queued. It goes when \(tab.agentName) is ready.")
             return
@@ -3196,17 +3236,20 @@ extension WorkspaceWindowController {
                     actions.showToast(Toast(text: "An image can't wait in the queue. Send it when \(tab.agentName) stops."))
                     return
                 }
+                if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
                 return sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
-                               changes: changes, fromBox: fromBox, edited: edited)
+                               changes: changes, fromBox: fromBox, edited: edited, mentions: mentions)
             }
-            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id)
+            ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id, mentions: mentions)
             ui.clearComposer(tab.id)
+            if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
             changes?.clearMessageNotes()
             ui.announce("Queued. It goes when \(tab.agentName) stops.")
             return
         }
+        if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
         sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
-                changes: changes, fromBox: fromBox, edited: edited)
+                changes: changes, fromBox: fromBox, edited: edited, mentions: mentions)
     }
 
     /// Which agent run a queued message is for: the launch's start (a start again makes a new one). Empty in the
@@ -3215,11 +3258,19 @@ extension WorkspaceWindowController {
 
     func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
                          session: UUID, link: AgentLink, changes: ChangesState?, fromBox: Bool,
-                 edited: [DraftEdits.Waiting] = []) {
+                 edited: [DraftEdits.Waiting] = [], mentions: [AgentMention] = []) {
+        // Off, a mention is only words: the agent isn't told it may do what the host would refuse.
+        let meant = mentions
+        let mentions = meant.filter { ui.chats.mentions.canGrant($0, from: tab.id) }
+        if let lost = meant.first(where: { !mentions.contains($0) }) {
+            ui.showToast(Toast(text: MentionMenu.isOn ? "\(lost.title) quit or started over. Mention it again."
+                                   : "\(tab.shortName) can't message \(lost.title): Agents can start agents is off"))
+        }
         // File chips (T5.13) in the form this agent takes them.
         let folder = launch.workingFolder ?? model.projects.first { $0.id == tab.projectID }?.folder
-        let message = MessageSend.Message(text: ComposerFileChips.forAgent(text, kind: launch.kind, folder: folder),
-                                          images: images, edited: edited)
+        let message = MessageSend.Message(text: ComposerFileChips.forAgent(text, kind: launch.kind, folder: folder)
+                                              + AgentMention.note(mentions),
+                                          images: images, edited: edited, mentions: mentions)
         DraftEdits.shared.ride(edited)
         if fromBox {
             ui.clearComposer(tab.id)
@@ -3242,7 +3293,10 @@ extension WorkspaceWindowController {
             }
             // Images pasted into its terminal earlier go out with this message too (T5.7).
             let riding = self.imagesRidingAlong(in: tab.id)
+            // The person's message is the permission, so it starts as that goes in and never was if it doesn't.
+            let allowed = self.ui.chats.mentions.grant(message.mentions, from: tab.id)
             let outcome = await MessageSend.deliver(message, kind: launch.kind, seams: seams)
+            if outcome != .sent, outcome != .unconfirmed { self.ui.chats.mentions.takeBack(allowed) }
             if outcome == .sent { self.ui.chats.sends.personSendEnded(tab.id, sent: true, at: started) }
             // The tab closed meanwhile: nothing to show, and nothing to put back.
             guard self.hasTab(tab.id) else { return .stopped }
@@ -3306,6 +3360,7 @@ extension WorkspaceWindowController {
     private func returnQueued(_ tab: String, why: String) {
         let held = ui.chats.prompts.takeAll(tab)
         guard !held.isEmpty, let item = model.tabs.first(where: { $0.id == tab }) else { return }
+        ui.chats.mentions.put(held.flatMap(\.mentions), in: tab)
         ui.restoreComposer(tab, text: held.map(\.text).joined(separator: "\n\n"))
         actions.showToast(Toast(text: "\(item.agentName) \(why). Your queued messages are back in the box."))
     }
@@ -3733,6 +3788,29 @@ extension WorkspaceWindowController {
         }
         openSQL(sql, tab: tab.id)
         return true
+    }
+
+    /// The person pasted Copy mention's copy at an agent's own prompt in Terminal: the paste is the permission (T5.24).
+    private func mentionPasted(_ mention: AgentMention, in tabID: String) {
+        guard MentionMenu.isOn, let tab = model.tabs.first(where: { $0.id == tabID }), tab.isAgent,
+              let other = ui.mentionCandidates(tab).first(where: { $0.id == mention.tab })?.tab else { return }
+        Task { @MainActor in
+            // The words name the tab by its short id: they must be that tab's now, or they would name another.
+            await MentionAliases.shared.refresh()
+            guard let now = ui.mention(of: other.id), now.alias == mention.alias, now.run == mention.run,
+                  !ui.chats.mentions.grant([now], from: tabID).isEmpty else { return }
+            ui.showToast(Toast(text: "\(tab.shortName) can send \(now.title) one message"))
+        }
+    }
+
+    /// Cancel on a mention's receipt: its message leaves the other tab's queue too.
+    func cancelMention(_ grant: MentionGrant) {
+        guard let nonce = ui.chats.mentions.cancel(grant.id) else { return }
+        if let held = ui.chats.sends.held[grant.to]?.first(where: { $0.send.nonce == nonce }) {
+            ui.chats.sends.cancel(held.id, tab: grant.to)
+            return
+        }
+        ui.chats.mentions.ended(nonce: nonce, .cancelled)
     }
 
     /// Text for the tab's agent, not sent: in front of the message box's own in Chat, else pasted at its prompt.
@@ -4525,6 +4603,33 @@ extension WorkspaceWindowController {
 // MARK: Sample sends (I3, renders only)
 
 extension WorkspaceWindowController {
+    /// `-SampleMention`: a mention between the sample's first two agents that take one. Nothing is typed.
+    func showSampleMention(_ kind: String) {
+        let agents = model.tabs.filter { $0.kind == .claudeCode || $0.kind == .codex }
+        guard let from = agents.first(where: { $0.kind == .claudeCode && $0.status != .needsYou }),
+              let to = agents.first(where: { $0.id != from.id && $0.projectID == from.projectID }),
+              let mention = ui.mention(of: to.id, known: "c7") else { return }
+        let words = "Tests pass. Rebase on main."
+        let shown = kind == "incoming" ? to : from
+        actions.perform(.tabFocus(shown.id))
+        ui.setFace(.chat, for: shown)
+        switch kind {
+        case "chip":
+            ui.chats.mentions.put([mention], in: from.id)
+            ui.restoreComposer(from.id, text: "Fix the p95 test. When it passes, tell \(mention.token) to resume")
+        case "waiting": ui.chats.mentions.grant([mention], from: from.id)
+        case "sent":
+            guard let id = ui.chats.mentions.grant([mention], from: from.id).first else { return }
+            ui.chats.mentions.use(id, nonce: "sample", preview: words)
+            ui.chats.mentions.ended(nonce: "sample", .sent)
+        case "incoming":
+            guard case .success(let send) = AgentSendText.make(sender: .agent(tab: from.id, name: from.agentName), tab: to.id,
+                                                               body: .text(words), key: "sample", lead: .mention) else { return }
+            ui.chats.sends.markSample(send, agentName: to.agentName, at: Date())
+        default: break
+        }
+    }
+
     /// `-SampleAgentSend held` puts the waiting strip (I3.2c) over the open agent tab's message box; `sent` puts the
     /// "From GitHub" bubble (I3.3) at the end of its Chat. Sample data only: nothing is stored, typed or pasted, and the
     /// strip's Cancel only takes it away.

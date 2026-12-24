@@ -270,6 +270,9 @@ _coral_ti_tab() {
   fi
   (( _coral_ti_list++ ))
   _coral_ti_at="${CURSOR}"$'\0'"${BUFFER}"
+  # The line as it is now goes out before its list: zle draws only after this widget, or once it has read what was
+  # typed ahead, and a line that changes after its list makes the host drop the pick.
+  zle -R
   _coral_ti_report t "n=${_coral_ti_list}" "w=${words}" "s=${shows}" "k=${(j::)_coral_ti_kinds}"
 }
 

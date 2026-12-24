@@ -854,6 +854,8 @@ final class ChatStore {
     @ObservationIgnored var imagesInMessages: @MainActor (_ tab: String, _ found: [ConversationImage]) -> Void = { _, _ in }
     /// The images waiting in each tab's message box (T5.7), kept the same way.
     @ObservationIgnored let draftImages = DraftImages()
+    /// The files waiting there with them, kept the same way.
+    @ObservationIgnored let draftFiles = DraftFiles()
     /// Which stored picture each image of a conversation turned out to be (T5.7), for the thumbnails under a prompt.
     @ObservationIgnored let transcriptImages = TranscriptImages()
     /// A live tab's agent, the session id it was started with (Claude Code's `--session-id`; Codex has none until
@@ -891,6 +893,8 @@ final class ChatStore {
     let sends = AgentSendQueue()
     /// What the person sent while the agent worked, held until it stops (docs/42 item 3).
     let prompts = PromptQueue()
+    /// The agents mentioned in this window's messages, and what each mention allows (T5.24).
+    let mentions = MentionGrants()
 
     init(files: SessionFiles = SessionFiles(), realSessions: Bool = SampleChats.realSessions) {
         self.files = files

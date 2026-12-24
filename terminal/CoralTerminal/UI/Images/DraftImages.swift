@@ -45,6 +45,11 @@ final class DraftImages {
         }
     }
 
+    /// The same for a picture file dropped on the box. nil when it can't be kept as an image: it goes as a file then.
+    func addDropped(_ file: URL, tab: String, store: PastedImageStore) async -> PastedImage? {
+        await store.saveDropped(file, tab: tab).map { added($0, store: store) }
+    }
+
     /// A saved image takes its place after the others. The store is told it waits here, so it is never dropped
     /// to make room and no Return in the terminal sends it.
     private func added(_ image: PastedImage, store: PastedImageStore) -> PastedImage {
@@ -92,11 +97,13 @@ final class DraftImages {
 }
 
 /// The message box's images (T5.7), a row of chips above the text in pasted order: a small thumbnail, "Image" and
-/// a × each. A click on a thumbnail (or Space or Return on it) opens Quick Look on the draft's images; × takes
+/// a × each, then its files (`DraftFiles`) with their icon and name. A click on a thumbnail (or Space or Return on it) opens Quick Look on the draft's images; × takes
 /// the image out. Tab reaches the chips before the text.
 struct DraftImageChips: View {
     let images: [PastedImage]
     let remove: (PastedImage) -> Void
+    var files: [StartFile] = []
+    var removeFile: (StartFile) -> Void = { _ in }
     /// Quick Look opened from a click: the keyboard goes back to the text.
     let opened: () -> Void
 
@@ -113,9 +120,13 @@ struct DraftImageChips: View {
                 }
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
             }
+            ForEach(files) { file in
+                StartFileChip(file: file) { removeFile(file) }
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+            }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Images in this message")
+        .accessibilityLabel(files.isEmpty ? "Images in this message" : "Attached to this message")
     }
 }
 

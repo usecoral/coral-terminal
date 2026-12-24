@@ -932,6 +932,9 @@ final class SurfaceView: NSView, @preconcurrency NSTextInputClient, CoolableSurf
     /// Told the folder each time the shell reports one, before each prompt (T2.11 watches for a cloned repo).
     var folderReported: ((String) -> Void)?
 
+    /// Told when ⌘V puts in what Copy mention copied (T5.24).
+    var mentionPasted: ((AgentMention) -> Void)?
+
     func shellReportedFolder(_ folder: String?) {
         shellReported = true
         if let folder, !folder.isEmpty {
@@ -945,6 +948,7 @@ final class SurfaceView: NSView, @preconcurrency NSTextInputClient, CoolableSurf
     /// An image alone on the clipboard goes in as its saved file's path (T5.7, `pasteImage`); all else as ever.
     @objc func paste(_ sender: Any?) {
         if pasteImage(from: NSPasteboard.general) { return }
+        if let mention = MentionPasteboard.read() { mentionPasted?(mention) }
         performBinding("paste_from_clipboard")
     }
     @objc override func selectAll(_ sender: Any?) { performBinding("select_all") }

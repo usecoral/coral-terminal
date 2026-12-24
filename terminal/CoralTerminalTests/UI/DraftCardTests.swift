@@ -1,4 +1,5 @@
 import AppKit
+import CoralKit
 import SwiftUI
 import XCTest
 @testable import CoralTerminal
@@ -118,6 +119,12 @@ final class DraftCardTests: XCTestCase {
                 DraftCard(original: email, edits: edits).environment(\.chatDrafts, ChatDrafts(session: "b") { _ in })
                 DraftCard(original: hebrew, edits: edits).environment(\.chatDrafts, ChatDrafts(session: "a") { _ in })
                 DraftCard(original: message, edits: edits)
+                // CC7: sent with an edit, folded and open; queued.
+                PromptBubble(entry: ConversationEntry(id: "p", kind: .prompt, at: Date(), text: mine.forAgent + "\n\nSend this one?"))
+                SentEditChips(edits: [SentEdit(kind: .email, text: mine.text), SentEdit(kind: .message, text: message.text)], open: 0)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                QueuedBubble(text: message.forAgent + "\n\nAnd post this")
+                QueuedBubble(text: message.forAgent + "\n\nתשלח גם את זה, בבקשה.\nתודה!")
             }
             let (window, root) = host(cards, dark: dark)
             defer { window.close() }

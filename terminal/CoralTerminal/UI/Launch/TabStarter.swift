@@ -1462,9 +1462,31 @@ enum StartFiles {
     /// `task`, then a blank line, "Attached:" and each path on its own line. A path holding a line break or another
     /// control character is left out: it would read as more than one line.
     static func task(_ task: String, paths: [String]) -> String {
-        let clean = paths.filter { path in !path.unicodeScalars.contains { $0.properties.generalCategory == .control } }
+        let clean = paths.filter(isClean)
         guard !clean.isEmpty else { return task }
-        return task + "\n\nAttached:\n" + clean.joined(separator: "\n")
+        return (task.isEmpty ? "" : task + "\n\n") + header + "\n" + clean.joined(separator: "\n")
+    }
+
+    private static let header = "Attached:"
+
+    static func isClean(_ path: String) -> Bool {
+        !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
+    /// `task` undone: the words without their "Attached:" lists, and the paths those held. Several messages joined a
+    /// blank line apart may each have one.
+    static func split(_ text: String) -> (words: String, paths: [String]) {
+        var words: [String] = [], paths: [String] = []
+        for block in text.components(separatedBy: "\n\n") {
+            // Words that ended in a line break leave it at the head of the list.
+            let lines = block.drop { $0 == "\n" }.components(separatedBy: "\n")
+            if lines.count > 1, lines[0] == header, lines.dropFirst().allSatisfy({ $0.hasPrefix("/") }) {
+                paths += lines.dropFirst()
+            } else {
+                words.append(block)
+            }
+        }
+        return (words.joined(separator: "\n\n"), paths)
     }
 
     /// The folders outside `working` that hold the files (a folder attached is its own), each once, in order.

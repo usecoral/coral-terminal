@@ -25,6 +25,8 @@ enum MessageSend {
 
         /// Everything the agent is typed.
         var typed: String { (edited.map(\.draft.forAgent) + [text]).filter { !$0.isEmpty }.joined(separator: "\n\n") }
+        /// The agents mentioned in it (T5.24): allowed as it goes in.
+        var mentions: [AgentMention] = []
 
         /// Whether there are words to type, as the session host reads them: not only space and line breaks.
         var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -32,9 +34,8 @@ enum MessageSend {
 
     /// What a send needs of the window and the tab's terminal.
     struct Seams {
-        /// Waits until the agent can take a message (its prompt is drawn, no dialog in its place); false when it
-        /// never could.
-        var ready: @MainActor () async -> Bool
+        /// Waits until the agent can take a message (its prompt is drawn, no dialog in its place), or says why not.
+        var ready: @MainActor () async -> Readiness
         /// Whether the session host says the agent is the terminal's foreground process now: what it checks
         /// itself before it types a message. A paste and a lone Return don't go through the host, so they ask.
         var inFront: @MainActor () -> Bool
@@ -73,6 +74,8 @@ enum MessageSend {
     enum Failure: Equatable, Sendable {
         /// The agent shows a screen of its own that Return would answer.
         case notReady
+        /// No message box was seen, and no dialog either: the terminal couldn't be read, or shows something else.
+        case notSeen
         case unreachable
         /// The agent isn't the terminal's foreground process.
         case notRunning
@@ -92,8 +95,68 @@ enum MessageSend {
     nonisolated static let boxRows = 14
     nonisolated static let boxRowsBefore = 10
 
+    /// What the wait for the agent's message box came to.
+    enum Readiness: Equatable, Sendable {
+        case ready
+        /// A dialog, a list or a turn that Return must not touch.
+        case ownScreen
+        /// No message box and no dialog: no terminal to read, a blank one, or other words.
+        case notSeen
+
+        var failure: Failure? {
+            switch self {
+            case .ready: nil
+            case .ownScreen: .notReady
+            case .notSeen: .notSeen
+            }
+        }
+    }
+
+    /// One look at the tab for `waitReady`.
+    enum Look: Equatable, Sendable {
+        case closed
+        case noTerminal
+        case screen(String)
+    }
+
+    /// How many times the agent is looked at for its message box, `pollEvery` apart: 3 s in all.
+    nonisolated static let readyPolls = 30
+
+    /// Waits until the agent can take a message. After a relaunch a tab that shows Chat has no terminal yet, only a
+    /// session the host still runs: `open` makes it, once, and says whether it did.
+    ///
+    /// A new terminal is blank until the host's output is on it, and a blank screen says nothing about a dialog
+    /// (`ChatLive.ready` takes it for ready once a hook was heard): it never counts, and the first look with words may
+    /// catch them half drawn, so the one after it decides.
+    static func waitReady(_ kind: AgentKind, open: () -> Bool, look: () -> Look, started: () -> Bool,
+                          sleep: (Duration) async -> Void) async -> Readiness {
+        var drawn = !open()
+        var last = Readiness.notSeen
+        for _ in 0..<readyPolls {
+            switch look() {
+            case .closed: return .notSeen
+            case .noTerminal:
+                drawn = false
+                last = .notSeen
+            case .screen(let screen):
+                if screen.allSatisfy(\.isWhitespace) {
+                    drawn = false
+                    last = .notSeen
+                } else if !drawn {
+                    drawn = true
+                } else if ChatLive.ready(kind, screen: screen, started: started()) {
+                    return .ready
+                } else {
+                    last = ChatLive.ownScreen(kind, screen: screen) ? .ownScreen : .notSeen
+                }
+            }
+            await sleep(pollEvery)
+        }
+        return last
+    }
+
     static func deliver(_ message: Message, kind: AgentKind, seams: Seams) async -> Outcome {
-        guard await seams.ready() else { return .failed(.notReady, imagesIn: false) }
+        if let failure = await seams.ready().failure { return .failed(failure, imagesIn: false) }
         // pi shows no mark for a pasted image: its paths go in the message, and pi's own read tool opens them.
         if kind == .pi, !message.images.isEmpty {
             guard let text = piText(Message(text: message.typed, images: message.images)) else { return .failed(.unreachable, imagesIn: false) }
@@ -123,7 +186,7 @@ enum MessageSend {
             // The images never showed: typing on would put the words right after the paths, or send without them.
             guard shown else { return .failed(.imagesNotShown, imagesIn: true) }
             // The agent may have put up a dialog meanwhile (it asks to run a tool): Return must never answer it.
-            guard await seams.ready() else { return .failed(.notReady, imagesIn: true) }
+            if let failure = await seams.ready().failure { return .failed(failure, imagesIn: true) }
         }
         guard message.hasText else { return returnAlone(imagesIn, seams) }
         switch await seams.type(message.typed) {
@@ -193,8 +256,10 @@ enum MessageSend {
     /// What goes back into the message box for messages that didn't go out, oldest first: their words a blank line
     /// apart, and their images. A message whose images are in the agent's box already gives only its words.
     nonisolated static func returned(_ messages: [(message: Message, imagesIn: Bool)]) -> Message {
-        Message(text: messages.map(\.message.text).filter { !$0.isEmpty }.joined(separator: "\n\n"),
-                images: messages.flatMap { $0.imagesIn ? [] : $0.message.images })
+        // Coral's note about a mention is put on again when it is sent again.
+        Message(text: messages.map { AgentMention.withoutNote($0.message.text) }.filter { !$0.isEmpty }.joined(separator: "\n\n"),
+                images: messages.flatMap { $0.imagesIn ? [] : $0.message.images },
+                mentions: messages.flatMap(\.message.mentions))
     }
 }
 
@@ -259,22 +324,25 @@ extension WorkspaceWindowController {
         model.tabs.contains { $0.id == tabID }
     }
 
-    /// The tab's terminal for a send: only one that is there and alive. A send never makes one.
+    /// The tab's terminal for a send: only one that is there and alive. A send never starts a shell; it only opens
+    /// the terminal of a session that still runs (`sendReady`).
     func sendSurface(_ tabID: String) -> SurfaceView? {
         hasTab(tabID) ? store.existing(tabID) : nil
     }
 
     /// Waits up to 3 s, looking every 100 ms, until the tab's agent can take a message: Claude Code's prompt box
     /// is drawn, and neither agent shows a dialog that Return would answer (`ChatLive`). False at once for a tab
-    /// that closed.
-    func sendReady(_ tabID: String, kind: AgentKind) async -> Bool {
-        for _ in 0..<30 {
-            guard hasTab(tabID) else { return false }
-            if let screen = sendSurface(tabID)?.viewportText(),
-               ChatLive.ready(kind, screen: screen, started: model.hasHostState(of: tabID)) { return true }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return false
+    /// that closed. A tab reattached after a relaunch gets its terminal here if it has none yet.
+    func sendReady(_ tabID: String, kind: AgentKind) async -> MessageSend.Readiness {
+        await MessageSend.waitReady(
+            kind,
+            open: { hasTab(tabID) && store.openReattached(tabID) },
+            look: {
+                guard hasTab(tabID) else { return .closed }
+                return sendSurface(tabID)?.viewportText().map { .screen($0) } ?? .noTerminal
+            },
+            started: { model.hasHostState(of: tabID) },
+            sleep: { try? await Task.sleep(for: $0) })
     }
 
     /// What `MessageSend` needs of this window for `tab`, whose agent is `agent`: its terminal's screen, paste
@@ -291,7 +359,7 @@ extension WorkspaceWindowController {
         }
         let before = Before()
         return MessageSend.Seams(
-            ready: { [weak self] in await self?.sendReady(id, kind: kind) ?? false },
+            ready: { [weak self] in await self?.sendReady(id, kind: kind) ?? .notSeen },
             inFront: { [weak self] in self?.typedAgents.inFront[id] == agent },
             screen: { [weak self] in self?.sendSurface(id)?.viewportText() },
             handing: { [weak self] images, shown in
@@ -363,11 +431,12 @@ extension WorkspaceWindowController {
             back.insert((message, imagesIn), at: 0)
             toast = switch failure {
             case .notReady:
-                // agy takes a message only while idle (`ChatLive.antigravityReady`).
-                tab.kind == .antigravity && sendSurface(tab.id)?.viewportText()
-                    .map({ ChatLive.working(.antigravity, screen: $0) }) == true
+                // agy and pi take a message only while idle (`ChatLive.antigravityReady`, `piReady`).
+                (tab.kind == .antigravity || tab.kind == .pi) && sendSurface(tab.id)?.viewportText()
+                    .map({ ChatLive.working(tab.kind, screen: $0) }) == true
                     ? "\(tab.agentName) is working. Send again when it stops."
                     : "\(tab.agentName) has its own screen open. Answer it in Terminal."
+            case .notSeen: "Couldn't see \(tab.agentName)'s message box. Look in Terminal."
             case .notRunning: "\(tab.agentName) isn't running in this tab."
             case .busy: "\(tab.agentName) is still reading what you typed. Send again in a moment."
             case .tooLong: "That message is too long to send."
@@ -376,6 +445,7 @@ extension WorkspaceWindowController {
             }
         }
         let returned = MessageSend.returned(back)
+        ui.chats.mentions.put(returned.mentions, in: tab.id)
         if !returned.text.isEmpty { ui.restoreComposer(tab.id, text: returned.text) }
         ui.chats.draftImages.restore(returned.images, tab: tab.id, store: ui.images)
         actions.showToast(Toast(text: toast))

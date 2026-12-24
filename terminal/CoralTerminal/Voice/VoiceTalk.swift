@@ -445,7 +445,10 @@ final class VoiceTalk {
             }
             deliveries.remove(at: index)
             let combined = Self.joined(window.ui.chats.drafts[tab.id] ?? "", words)
+            // The agents mentioned in the draft stay mentioned.
+            let mentioned = window.ui.chats.mentions.boxes[tab.id] ?? []
             window.ui.clearComposer(tab.id)
+            window.ui.chats.mentions.put(mentioned, in: tab.id)
             window.ui.restoreComposer(tab.id, text: combined)
             if send { window.ui.sendMessage?(tab) }
         }

@@ -284,11 +284,19 @@ final class TerminalHandoffsTests: XCTestCase {
         return url.path
     }
 
+    /// One turn end, with its look for a name over: a turn that ends during a look starts none of its own.
     private func turn(_ handoffs: TerminalHandoffs, _ id: String) async {
+        await looked(handoffs, id)
         handoffs.agentState(.done, of: id)
+        await looked(handoffs, id)
         for _ in 0..<400 { await Task.yield() }
         try? await Task.sleep(for: .milliseconds(50))
         for _ in 0..<40 { await Task.yield() }
+    }
+
+    private func looked(_ handoffs: TerminalHandoffs, _ id: String) async {
+        for _ in 0..<1000 where handoffs.naming.contains(id) { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(handoffs.naming.contains(id), "the look for a name ends")
     }
 
     func testOwnHandoffFileNamesATerminalTab() async throws {

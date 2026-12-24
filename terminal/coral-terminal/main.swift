@@ -45,6 +45,7 @@ let baseHelp = """
     default 600), then @SEQ; on timeout "timeout ALIAS..." and exit 1. --after SEQ: only a turn that began after SEQ.
     stop sends Ctrl-C and prints "stopped ALIAS" once the agent left its tab, or "interrupted ALIAS" when it is still
     open after 2 s (its turn ended; stop it again to end it). list --mine says "ended" for an agent that left.
+    send reaches the tabs this one started, and once each one the person mentioned to it (@c7 in their message).
     Exit codes: 0 ok, 1 no or timeout, 2 usage, 3 no window, 4 a limit, 5 not from a Coral tab, 6 off.
     """
 #if MISSIONS

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// SP2: a blank in the message box. The characters it covers carry one `BlankMark` (a new object per blank, so two
 /// blanks side by side stay two). Unfilled, they spell the blank's name and are outlined in coral; filled, they
@@ -17,6 +18,8 @@ extension NSAttributedString.Key {
     static let coralBlank = NSAttributedString.Key("CoralTerminal.blank")
     /// T5.13: an `@path` naming a file or folder in the project, drawn as a chip (`ComposerFileChips`).
     static let coralFileChip = NSAttributedString.Key("CoralTerminal.fileChip")
+    /// T5.24: a mentioned agent (`AgentChipMark`), drawn as a chip with its mark (`ComposerAgentChips`).
+    static let coralAgentChip = NSAttributedString.Key("CoralTerminal.agentChip")
 }
 
 /// Draws each blank's pill behind its glyphs: a coral outline on a coral wash while empty, a gray pill once
@@ -43,6 +46,20 @@ final class BlankLayoutManager: NSLayoutManager {
                 box.origin.x = max(box.origin.x, origin.x)
                 Theme.blankFilledNS.setFill()
                 NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+            }
+        }
+        storage.enumerateAttribute(.coralAgentChip, in: chars) { value, range, _ in
+            guard let mark = value as? AgentChipMark else { return }
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var first = true
+            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                    in: container) { rect, _ in
+                var box = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: 0, dy: 0.5)
+                box.origin.x = max(box.origin.x, origin.x)
+                Theme.blankFilledNS.setFill()
+                NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+                if first { mark.chip.draw(in: NSRect(x: box.minX + 3, y: box.midY - 8, width: 16, height: 16)) }
+                first = false
             }
         }
         storage.enumerateAttribute(.coralBlank, in: chars) { value, range, _ in
@@ -304,5 +321,153 @@ enum ComposerFileChips {
             out.replaceCharacters(in: NSRange(location: chip.range.location, length: 1), with: "")
         }
         return out as String
+    }
+}
+
+/// T5.24 (Figma AM3): how a mentioned agent's chip looks now, from its tab.
+struct ComposerAgentChip: Equatable {
+    var mention: AgentMention
+    var kind: AgentKind
+    var status: AgentStatus
+    /// "Codex · done · main", then what the mention lets the chat's agent do.
+    var tip: String
+
+    /// The agent's icon in its state's ring. Drawn by the text view, so the ring stands still; its color follows.
+    @MainActor
+    func draw(in rect: NSRect) {
+        let icon = rect.insetBy(dx: 3.5, dy: 3.5)
+        AgentChipIcons.image(kind, size: icon.width)?.draw(in: icon, from: .zero, operation: .sourceOver, fraction: 1,
+                                                            respectFlipped: true, hints: nil)
+        guard status != .idle else { return }
+        let ring = NSBezierPath()
+        let sweep: CGFloat = status == .working ? 290 : 360
+        ring.appendArc(withCenter: NSPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2 - 0.75, startAngle: -90,
+                       endAngle: -90 + sweep)
+        ring.lineWidth = 1.25
+        ring.lineCapStyle = .round
+        NSColor(status == .working ? Theme.working : status == .needsYou ? Theme.needs : Theme.done).setStroke()
+        ring.stroke()
+    }
+}
+
+/// The agents' icons as images, once per kind, size and appearance.
+@MainActor
+enum AgentChipIcons {
+    private static var made: [String: NSImage] = [:]
+
+    static func image(_ kind: AgentKind, size: CGFloat) -> NSImage? {
+        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let key = "\(kind)-\(size)-\(dark)"
+        if let image = made[key] { return image }
+        let renderer = ImageRenderer(content: AgentGlyph(kind: kind, size: size).environment(\.colorScheme, dark ? .dark : .light))
+        renderer.scale = 3
+        let image = renderer.nsImage
+        made[key] = image
+        return image
+    }
+}
+
+final class AgentChipMark: NSObject {
+    let chip: ComposerAgentChip
+    init(_ chip: ComposerAgentChip) { self.chip = chip }
+}
+
+/// T5.24: the mentions in the message box, `@c7 (Fix flaky auth test)`, drawn as the agent's mark and its title: the
+/// `@c7 (` and the `)` stay in the text and take no room. Only a mention the person picked or pasted is one
+/// (`AgentMention`); the same words typed or put there by anything else stay plain text.
+@MainActor
+enum ComposerAgentChips {
+    /// The room the mark takes before the title.
+    static let markRoom: CGFloat = 22
+    private static let hidden = NSFont.systemFont(ofSize: 0.1)
+
+    static func chips(in text: String, _ chips: [ComposerAgentChip]) -> [(range: NSRange, chip: ComposerAgentChip)] {
+        guard !chips.isEmpty, text.contains("@") else { return [] }
+        return AgentMention.found(in: text, chips.map(\.mention)).compactMap { found in
+            chips.first { $0.mention == found.mention }.map { (found.range, $0) }
+        }
+    }
+
+    /// Marks the chips in `storage`; true when there are any. Runs after the blanks' own look, which sets the base.
+    @discardableResult
+    static func restyle(_ storage: NSTextStorage, _ all: [ComposerAgentChip], blanks: Bool) -> Bool {
+        let whole = NSRange(location: 0, length: storage.length)
+        let found = chips(in: storage.string, all)
+        storage.beginEditing()
+        storage.removeAttribute(.coralAgentChip, range: whole)
+        storage.removeAttribute(.toolTip, range: whole)
+        if !blanks {
+            storage.removeAttribute(.kern, range: whole)
+            storage.addAttributes([.font: ComposerField.font, .foregroundColor: Theme.textPrimaryNS], range: whole)
+        }
+        for (range, chip) in found {
+            let prefix = NSRange(location: range.location, length: chip.mention.prefixLength)
+            let close = NSRange(location: NSMaxRange(range) - 1, length: 1)
+            storage.addAttributes([.coralAgentChip: AgentChipMark(chip), .toolTip: chip.tip], range: range)
+            storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 14, weight: .medium),
+                                 range: NSRange(location: NSMaxRange(prefix), length: close.location - NSMaxRange(prefix)))
+            for part in [prefix, close] {
+                storage.addAttributes([.font: hidden, .foregroundColor: NSColor.clear], range: part)
+            }
+            storage.addAttribute(.kern, value: markRoom, range: NSRange(location: NSMaxRange(prefix) - 1, length: 1))
+            storage.addAttribute(.kern, value: 6, range: close)
+        }
+        storage.endEditing()
+        return !found.isEmpty
+    }
+
+    /// The chip `index` is strictly inside of: the caret never rests there.
+    static func chip(holding index: Int, in storage: NSAttributedString) -> NSRange? {
+        guard index > 0, index < storage.length else { return nil }
+        var range = NSRange()
+        guard storage.attribute(.coralAgentChip, at: index, longestEffectiveRange: &range,
+                                in: NSRange(location: 0, length: storage.length)) != nil,
+              range.location < index else { return nil }
+        return range
+    }
+
+    /// The chip that ends right before `index`, which one Backspace takes whole.
+    static func chip(endingAt index: Int, in storage: NSAttributedString) -> NSRange? {
+        guard index > 0, index <= storage.length else { return nil }
+        var range = NSRange()
+        guard storage.attribute(.coralAgentChip, at: index - 1, longestEffectiveRange: &range,
+                                in: NSRange(location: 0, length: storage.length)) != nil,
+              NSMaxRange(range) == index else { return nil }
+        return range
+    }
+
+    /// The chip that starts at `index`, which one forward Delete takes whole.
+    static func chip(startingAt index: Int, in storage: NSAttributedString) -> NSRange? {
+        guard index >= 0, index < storage.length else { return nil }
+        var range = NSRange()
+        guard storage.attribute(.coralAgentChip, at: index, longestEffectiveRange: &range,
+                                in: NSRange(location: 0, length: storage.length)) != nil,
+              range.location == index else { return nil }
+        return range
+    }
+
+    /// `range` grown over any chip it cuts through.
+    static func whole(_ range: NSRange, in storage: NSAttributedString) -> NSRange {
+        let start = chip(holding: range.location, in: storage)?.location ?? range.location
+        let end = chip(holding: NSMaxRange(range), in: storage).map(NSMaxRange) ?? NSMaxRange(range)
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// `next` with neither end inside a chip: a caret goes past it the way it was moving, a selection takes it whole,
+    /// or lets it go when that end moved in.
+    static func snapped(_ next: NSRange, from old: NSRange, in storage: NSAttributedString) -> NSRange {
+        if next.length == 0 {
+            guard let chip = chip(holding: next.location, in: storage) else { return next }
+            return NSRange(location: next.location > old.location ? NSMaxRange(chip) : chip.location, length: 0)
+        }
+        let grown = whole(next, in: storage)
+        var (start, end) = (grown.location, NSMaxRange(grown))
+        if next.location == old.location, NSMaxRange(next) < NSMaxRange(old), let chip = chip(holding: NSMaxRange(next), in: storage) {
+            end = max(start, chip.location)
+        } else if NSMaxRange(next) == NSMaxRange(old), next.location > old.location,
+                  let chip = chip(holding: next.location, in: storage) {
+            start = min(end, NSMaxRange(chip))
+        }
+        return NSRange(location: start, length: end - start)
     }
 }

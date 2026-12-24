@@ -57,6 +57,9 @@ final class SurfaceStore {
     func tab(of surface: SurfaceView) -> String? { surfaces.first { $0.value === surface }?.key }
 
     /// The tab's surface, made on first use. nil once its shell ended, or with no engine.
+    /// The person pasted a mention of an agent into this tab's terminal (T5.24).
+    var mentionPasted: ((String, AgentMention) -> Void)?
+
     func surface(for tab: String) -> SurfaceView? {
         if let surface = surfaces[tab] {
             if isAlive(surface) { return surface }
@@ -75,6 +78,7 @@ final class SurfaceStore {
                                         restored: restored != nil, command: command)
         else { return nil }
         surfaces[tab] = surface
+        surface.mentionPasted = { [weak self] mention in self?.mentionPasted?(tab, mention) }
         surface.folderReported = { [weak self] folder in self?.shellFolder?(tab, folder) }
         if let points = textPoints?(tab) { surface.setTextSize(points) }
         surfaceMade?(tab, surface)
@@ -151,6 +155,17 @@ final class SurfaceStore {
     /// (a message on its way into an agent whose tab may have closed meanwhile).
     func existing(_ tab: String) -> SurfaceView? {
         surfaces[tab].flatMap { isAlive($0) ? $0 : nil }
+    }
+
+    /// Whether the tab's session still runs in a host and no terminal shows it yet: reattached after a relaunch, and
+    /// only Chat was open since.
+    func awaitsTerminal(_ tab: String) -> Bool { surfaces[tab] == nil && restoredSessions[tab] != nil }
+
+    /// Makes the terminal of a reattached tab not shown yet, on the session it already has. Never a new shell for any
+    /// other tab. True when it made one.
+    func openReattached(_ tab: String) -> Bool {
+        guard awaitsTerminal(tab) else { return false }
+        return surface(for: tab) != nil
     }
 
     func session(of tab: String) -> UUID? { surfaces[tab]?.session ?? restoredSessions[tab] }

@@ -1,3 +1,4 @@
+import CoralHistory
 import TerminalKit
 import XCTest
 @testable import CoralTerminal
@@ -195,6 +196,53 @@ final class ReplyDraftTests: XCTestCase {
         XCTAssertEqual(blocks.count, 3)
         guard case .draft(let draft) = blocks[1] else { return XCTFail("\(blocks)") }
         XCTAssertEqual(draft.body, "Run this:\n```\nnpm test\n```\nThanks")
+    }
+
+    func testASentMessageShowsItsEditsApartFromThePersonsWords() {
+        let mail = ReplyDraft(kind: .email, to: "a@b.c", subject: "Hi", body: "Run\n```\nnpm test\n```\n\nThanks\n")
+        let note = ReplyDraft(kind: .message, body: "שלום")
+        let message = MessageSend.Message(text: "what did I change?\n\n```\nx\n```", edited: [
+            .init(id: "1", draft: mail), .init(id: "2", draft: note),
+        ])
+        let sent = SentEdit.split(message.typed)
+        XCTAssertEqual(sent.edits, [SentEdit(kind: .email, text: mail.text), SentEdit(kind: .message, text: "שלום")])
+        XCTAssertEqual(sent.words, message.text)
+    }
+
+    /// Claude Code keeps a pasted message in a wrapper of its own.
+    func testTheEditIsFoundInClaudeCodesOwnFile() throws {
+        let typed = MessageSend.Message(text: "what did I change", edited: [
+            .init(id: "1", draft: ReplyDraft(kind: .message, body: "Mine")),
+        ]).typed
+        let line: [String: Any] = ["type": "user", "uuid": "u1", "timestamp": "2026-12-24T14:24:00.000Z", "message": [
+            "role": "user", "content": "\n\n<pasted_content id=\"95b1\">\n\(typed)\n</pasted_content id=\"95b1\">\n"]]
+        let file = FileManager.default.temporaryDirectory.appending(path: "sent-edit-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try (JSONSerialization.data(withJSONObject: line) + Data("\n".utf8)).write(to: file)
+        let entry = try XCTUnwrap(ConversationReader.page(transcriptAt: file.path, before: nil, limit: 10)?.entries.first)
+        let sent = SentEdit.split(entry.text)
+        XCTAssertEqual(sent.edits, [SentEdit(kind: .message, text: "Mine")])
+        XCTAssertEqual(sent.words, "what did I change")
+    }
+
+    /// The edit rides in front, the note about a mentioned agent (T5.24) at the end: the bubble shows neither.
+    func testAnEditAndAMentionBothLeaveThePersonsWords() {
+        let mention = AgentMention(tab: "T", alias: "c2", title: "Fix auth", run: nil)
+        let typed = ReplyDraft(kind: .message, body: "Mine").forAgent + "\n\nshow it to \(mention.token)" + AgentMention.note([mention])
+        let sent = SentEdit.split(typed)
+        XCTAssertEqual(sent.edits, [SentEdit(kind: .message, text: "Mine")])
+        XCTAssertEqual(AgentMention.withoutNote(sent.words), "show it to @c2 (Fix auth)")
+    }
+
+    func testOnlyWhatCoralWritesLeavesASentMessage() {
+        let lead = "I edited the message you wrote. My version:\n"
+        for text in ["hello", lead, lead + "```message\nMine\n```", lead + "```message\nMine\n```\n\n",
+                     lead + "```message\nMine\n\nno end", lead + "```email\nMine\n```\n\nhi", lead + "``message\nMine\n``\n\nhi",
+                     "Look: " + lead + "```message\nMine\n```\n\nhi", lead + "```message\nMi\u{200B}ne\n```\n\nhi"] {
+            let sent = SentEdit.split(text)
+            XCTAssertEqual(sent.edits, [], text)
+            XCTAssertEqual(sent.words, text)
+        }
     }
 
     func testAFailedMessageComesBackWithoutTheEditInIt() {

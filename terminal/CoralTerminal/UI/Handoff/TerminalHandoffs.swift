@@ -95,7 +95,7 @@ final class TerminalHandoffs {
     @ObservationIgnored private var named: [String: String] = [:]
     /// By tab: the session file whose start was read for a name, and how many more turns may look for its title.
     @ObservationIgnored private var nameChecks: [String: (path: String, looksLeft: Int)] = [:]
-    @ObservationIgnored private var naming: Set<String> = []
+    @ObservationIgnored private(set) var naming: Set<String> = []
     /// By tab: the one look for its title, `titleLookAgain` after a look that found none.
     @ObservationIgnored private var titleLooks: [String: Task<Void, Never>] = [:]
 

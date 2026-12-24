@@ -12,6 +12,8 @@ final class PromptQueue {
         var text: String
         /// The agent run it was sent to (its launch and session): it never goes to another.
         var agent: String
+        /// The agents mentioned in it (T5.24): allowed only once it goes, and only those its words still hold.
+        var mentions: [AgentMention] = []
     }
 
     private(set) var items: [String: [Item]] = [:]
@@ -20,8 +22,8 @@ final class PromptQueue {
 
     func items(for tab: String) -> [Item] { items[tab] ?? [] }
 
-    func add(_ text: String, agent: String, tab: String) {
-        items[tab, default: []].append(Item(text: text, agent: agent))
+    func add(_ text: String, agent: String, tab: String, mentions: [AgentMention] = []) {
+        items[tab, default: []].append(Item(text: text, agent: agent, mentions: mentions))
     }
 
     /// Back at the front (one that couldn't go now), keeping its place.
@@ -148,7 +150,7 @@ struct PromptQueueStrip: View {
                     .accessibilityLabel("Edit queued message \(index + 1)")
                 CTButton("Save") { save(item) }
             } else {
-                Text(item.text)
+                Text(item.mentions.isEmpty ? AttributedString(item.text) : AgentMention.shown(item.text))
                     .font(TypeScale.body)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(3)

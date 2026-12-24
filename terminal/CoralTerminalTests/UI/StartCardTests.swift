@@ -67,6 +67,7 @@ final class StartCardTests: XCTestCase {
         XCTAssertEqual(StartFiles.task("Fix the login", paths: ["/a/shot one.png", "/b/spec.pdf"]),
                        "Fix the login\n\nAttached:\n/a/shot one.png\n/b/spec.pdf")
         XCTAssertEqual(StartFiles.task("Go", paths: ["/a/bad\nname.png"]), "Go")
+        XCTAssertEqual(StartFiles.task("", paths: ["/b/spec.pdf"]), "Attached:\n/b/spec.pdf", "a file alone")
     }
 
     /// Claude Code may read each file's folder outside the working folder, each once; inside it needs nothing.

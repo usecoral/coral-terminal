@@ -161,6 +161,7 @@ final class AgentActs {
     func turnedOff() {
         for controller in windows() {
             controller.ui.chats.sends.cancelAgentSends()
+            controller.ui.chats.mentions.endOpen()
             if let ask = AgentStartAsks.shared.asking(in: AnyHashable(ObjectIdentifier(controller.ui))) {
                 AgentStartAsks.shared.withdraw(ask.id)
             }
@@ -497,13 +498,29 @@ final class AgentActs {
     // MARK: send
 
     private func send(_ act: Act, controller: WorkspaceWindowController, caller: TabItem) {
+        // T5.24: a tab the person mentioned to this agent takes one message from it, wherever it stands.
+        let mentions = controller.ui.chats.mentions
+        let mentioned = mentionedTarget(act, controller: controller, caller: caller)
         let found: [(tab: TabItem, session: UUID)]
+        // Its own tree, still on the run it started; else the mention alone lets it.
+        var inTree = true
         switch targets(act, controller: controller, caller: caller) {
         case .success(let list): found = list
-        case .failure(let refusal): return act.refuse(refusal)
+        case .failure(let refusal):
+            guard let mentioned else {
+                if refusal == .usage(Self.notStartedHere), let other = act.relay.targets.first.flatMap(find)?.1,
+                   mentions.isUsed(from: caller.id, to: other.id) {
+                    return act.answer(.usage, ["The person's mention allowed one message to that agent, and it was used"])
+                }
+                return act.refuse(refusal)
+            }
+            inTree = false
+            act.targets = [mentioned.tab.id]
+            found = [(mentioned.tab, mentioned.session)]
         }
         guard let target = found.first else { return act.answer(.usage, ["send needs ALIAS"]) }
         let tab = target.tab
+        let grant = mentioned?.grant
         #if MISSIONS
         // A stopped, interrupted or paused mission's agents wait for the person, whoever asks (MS3.1 live test).
         if let state = try? database()?.missionToolState(),
@@ -517,7 +534,7 @@ final class AgentActs {
         let model = controller.model
         // A tab at rest starts working on the message: it must fit the tree's working limit, as a start does.
         let root = AgentTrees.root(of: caller.id, in: model.tabs)
-        if let refusal = AgentTrees.checkSend(to: tab, caller: caller.id, tabs: model.tabs, inFlight: limits.inFlight(root: root),
+        if inTree, let refusal = AgentTrees.checkSend(to: tab, caller: caller.id, tabs: model.tabs, inFlight: limits.inFlight(root: root),
                                               booting: { self.isBooting($0) }) {
             return act.refuse(refusal)
         }
@@ -538,26 +555,43 @@ final class AgentActs {
         }
         let nonce = AgentSendText.nonce()
         let send: AgentSend
-        // Only ever the caller's own tree (`targets`): its own child, or one further down.
-        let lead: AgentSendText.LeadRelation = tab.startedBy == caller.id ? .parent : .above
+        // The caller's own tree: its own child, or one further down. Outside it, only an agent the person mentioned.
+        let lead: AgentSendText.LeadRelation = !inTree ? .mention : tab.startedBy == caller.id ? .parent : .above
         switch AgentSendText.make(sender: sender, tab: tab.id, body: .text(text), key: "face:" + nonce, lead: lead,
                                   nonce: nonce) {
         case .success(let made): send = made
         case .failure(let refusal): return act.answer(.usage, ["The text can't be sent (\(refusal))"])
         }
+        // Used before it is queued: an agent at rest may take it at once, and its end finds the mention by the nonce.
+        if let grant { mentions.use(grant.id, nonce: nonce, preview: send.preview) }
         watch(queue)
-        guard queue.add(send, seen: true) == .held else { return act.answer(.no, ["That tab takes no text now"]) }
+        guard queue.add(send, seen: true) == .held else {
+            if grant != nil { mentions.ended(nonce: nonce, .failed) }
+            return act.answer(.no, ["That tab takes no text now"])
+        }
         limits.sent(to: tab.id, at: now())
         // A snoozed tab wakes for a message (AS9): its agent is about to work on it.
         controller.actions.wakeEarly(tab.id, because: .message)
         database()?.recordFaceMessage(id: nonce, from: caller.id, to: tab.id, session: controller.sendIdentity(tab.id).session,
                                       typed: nil, state: "held")
-        let limit = Self.heldLimit
-        Task { @MainActor [weak queue] in
-            try? await Task.sleep(for: limit)
-            queue?.expire(nonce: nonce, tab: tab.id)
+        // One the person asked for waits as long as it takes; Cancel is on its receipt and on the other tab's strip.
+        if grant == nil {
+            let limit = Self.heldLimit
+            Task { @MainActor [weak queue] in
+                try? await Task.sleep(for: limit)
+                queue?.expire(nonce: nonce, tab: tab.id)
+            }
         }
         act.answer(.ok, ["queued {s0}"], sessions: [target.session])
+    }
+
+    /// The one tab this act names, when the person mentioned it to the caller and that message isn't used yet. In the
+    /// caller's own window only.
+    private func mentionedTarget(_ act: Act, controller: WorkspaceWindowController,
+                                 caller: TabItem) -> (tab: TabItem, session: UUID, grant: MentionGrant)? {
+        guard act.relay.targets.count == 1, let session = act.relay.targets.first, let (window, tab) = find(session),
+              window === controller, tab.id != caller.id else { return nil }
+        return controller.ui.chats.mentions.open(from: caller.id, to: tab.id, now: now()).map { (tab, session, $0) }
     }
 
     /// Hears how this window's agent messages end, to keep `face_message` up to date. A mod's sends still go to the
@@ -574,6 +608,7 @@ final class AgentActs {
     }
 
     private func sendEnded(_ send: AgentSend, _ outcome: AgentSendQueue.Outcome) {
+        for controller in windows() { controller.ui.chats.mentions.ended(nonce: send.nonce, outcome, at: now()) }
         let state = switch outcome {
         case .sent, .pasted: "typed"
         case .unconfirmed: "unconfirmed"

@@ -726,13 +726,17 @@ final class WorkspaceUI {
     /// Empties the tab's message box, as a sent message does.
     func clearComposer(_ tabID: String) {
         chats.drafts[tabID] = nil
+        chats.mentions.clearBox(tabID)
         setComposerHasText(false, for: tabID)
         composerClears[tabID, default: 0] += 1
     }
 
     /// Puts a message that didn't go out back in the tab's box, in front of anything typed there since.
     func restoreComposer(_ tabID: String, text: String) {
-        let merged = ChatLive.restored(text, into: chats.drafts[tabID] ?? "")
+        // Its files are chips again, not paths in the words.
+        let words = chats.draftFiles.takeBack(text, tab: tabID)
+        let current = chats.drafts[tabID] ?? ""
+        let merged = words.isEmpty ? current : ChatLive.restored(words, into: current)
         chats.drafts[tabID] = merged
         setComposerHasText(!merged.isEmpty, for: tabID)
         composerRestores[tabID, default: 0] += 1
@@ -845,6 +849,23 @@ final class WorkspaceUI {
         // Read again when Chat comes back: it may be answered by then.
         terminalAsks[tab.id] = nil
         suggestions[tab.id] = nil
+    }
+
+    // MARK: Mentions (T5.24)
+
+    /// The other agents a tab's message box may mention. None in tests and renders.
+    @ObservationIgnored var mentionCandidates: @MainActor (TabItem) -> [MentionMenu.Candidate] = { _ in [] }
+    @ObservationIgnored var mentionTab: @MainActor (String) -> TabItem? = { _ in nil }
+    /// The host's short id for a tab's session, when Coral knows it.
+    @ObservationIgnored var mentionAlias: @MainActor (String) -> String? = { _ in nil }
+
+    /// Cancel on a mention's receipt (the window's `cancelMention`).
+    @ObservationIgnored var cancelMention: @MainActor (MentionGrant) -> Void = { _ in }
+
+    /// `tab` as a mention; nil while its short id isn't known (`known`: the one it was copied with).
+    func mention(of tab: String, known: String? = nil) -> AgentMention? {
+        guard let item = mentionTab(tab), let alias = mentionAlias(tab) ?? known else { return nil }
+        return AgentMention(tab: tab, alias: alias, title: item.otherName, run: chats.mentions.current(tab))
     }
 
     /// T5.1: sends the tab's message box into its agent (the window's `sendMessage`). nil in tests and renders.

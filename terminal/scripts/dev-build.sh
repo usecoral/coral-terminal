@@ -8,6 +8,7 @@
 #
 #   build  (default) builds and prints the app's path.
 #   test   builds, then runs the CoralTerminal tests in the tagged build; extra args go to xcodebuild (-only-testing:…).
+#          Tests run in 4 processes at once; pass -parallel-testing-enabled NO for one at a time.
 #   open   builds, then opens the app (open -n -g, so it never takes the person's focus) and prints its pid.
 #          For looking or captures pass -CoralTerminalBackground 1: the window opens under every other window, and
 #          the run is quiet (-CoralTerminalQuiet 1): no notification, banner, sound or Dock bounce, nothing comes forward.
@@ -23,7 +24,7 @@
 # the person's own Coral Terminal: no pkill by name, no quit by bundle id.
 set -euo pipefail
 
-usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 tag="" dd=""
 while [ $# -gt 0 ]; do
@@ -130,13 +131,15 @@ case "$action" in
     trap 'stop; exit 130' INT TERM
     # NAME=value build settings go to both steps; the rest (-only-testing:…, -resultBundlePath) is for the test run.
     build_args=()
+    parallel=(-parallel-testing-enabled YES -parallel-testing-worker-count 4)
     for arg in "$@"; do
-      case "$arg" in -*) ;; *=*) build_args+=("$arg") ;; esac
+      case "$arg" in -parallel-testing-enabled) parallel=() ;;
+        -parallel-testing-worker-count) parallel=(${parallel[@]+"${parallel[@]:0:2}"}) ;; -*) ;; *=*) build_args+=("$arg") ;; esac
     done
     status=0
     locked "$build_lock" "${xcb[@]}" build-for-testing "${settings[@]}" ${build_args[@]+"${build_args[@]}"} || status=$?
     if [ "$status" = 0 ]; then
-      locked "$test_lock" "${xcb[@]}" test-without-building "${settings[@]}" "$@" || status=$?
+      locked "$test_lock" "${xcb[@]}" test-without-building "${settings[@]}" ${parallel[@]+"${parallel[@]}"} "$@" || status=$?
     fi
     stop
     exit "$status"

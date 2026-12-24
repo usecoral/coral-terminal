@@ -16,7 +16,11 @@ struct ChatEntryView: View {
             UnverifiedModBubble(entry: item.entry)
         case .prompt where item.fromMod != nil:
             // A mod's message (I3.3): Coral's own bubble, which the mod can't style or copy.
-            if let mark = item.fromMod { ModSendBubble(mark: mark, inTranscript: !item.isPendingMod) }
+            // An agent's message reads as a message (AM5); a mod's as the framed data it is.
+            if let mark = item.fromMod, mark.sender.provenance == .agent, mark.sender != .missionEdit,
+               let words = AgentSendText.body(item.entry.text, nonce: mark.nonce) {
+                AgentMessageBubble(mark: mark, text: words)
+            } else if let mark = item.fromMod { ModSendBubble(mark: mark, inTranscript: !item.isPendingMod) }
         case .prompt:
             // Hand off (T5.14): Coral's note request reads as one line; a new tab's first message shows its two files.
             if HandoffPrompt.isRequest(item.entry.text) {
@@ -55,7 +59,10 @@ struct PromptBubble: View {
     var body: some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 6,
                                            topTrailingRadius: 16)
-        let text = chatImages?.text(of: entry) ?? entry.text
+        // An edited email or message rides in front for the agent: here it is a chip over the person's own words.
+        let (edits, whole) = SentEdit.split(chatImages?.text(of: entry) ?? entry.text)
+        // Coral's note about a mentioned agent (T5.24) is a click away, not in the person's words.
+        let text = AgentMention.withoutNote(whole)
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 6) {
                 if entry.origin != .coral, !text.isEmpty {
@@ -68,11 +75,12 @@ struct PromptBubble: View {
                     .font(TypeScale.small)
                     .foregroundStyle(Theme.textTertiary)
             }
+            if !edits.isEmpty { SentEditChips(edits: edits) }
             // A request to change the app's own window shows as its name and words, with the full text a click away.
-            if let asked = AskedLine.parts(entry.text) {
+            if let asked = AskedLine.parts(text) {
                 AskedBubble(pieces: asked, full: entry.text, shape: shape)
             } else if !text.isEmpty {
-                Text(TextDirection.shown(text, in: TextDirection.layout(text)))
+                Text(text == whole ? AttributedString(TextDirection.shown(text, in: TextDirection.layout(text))) : AgentMention.shown(text))
                     .font(TypeScale.prompt)
                     .lineSpacing(3)
                     .foregroundStyle(Theme.textPrimary)
@@ -84,6 +92,7 @@ struct PromptBubble: View {
                     .background(Theme.overlay(0.08), in: shape)
                     .overlay(shape.strokeBorder(Theme.hairline(0.06), lineWidth: 1))
             }
+            if text != whole { GuideText(full: whole) }
             if let chatImages, !entry.images.isEmpty {
                 PromptImages(entry: entry, context: chatImages)
             }
@@ -137,8 +146,6 @@ private struct AskedBubble: View {
     let pieces: AskedLine.Pieces
     let full: String
     let shape: UnevenRoundedRectangle
-    @State private var open = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
@@ -175,6 +182,19 @@ private struct AskedBubble: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("About \(pieces.chip): \(pieces.words)")
 
+            GuideText(full: full)
+        }
+    }
+}
+
+/// "with Coral's guide" under a message Coral added words to: a click shows exactly what was sent.
+private struct GuideText: View {
+    let full: String
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
             Button {
                 withAnimation(Motion.standard) { open.toggle() }
             } label: {
@@ -467,24 +487,27 @@ struct QueuedBubble: View {
     var body: some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 6,
                                            topTrailingRadius: 16)
+        let (edits, whole) = SentEdit.split(text)
+        let words = AgentMention.withoutNote(whole)
         VStack(alignment: .trailing, spacing: 6) {
             Text("Queued")
                 .font(TypeScale.small)
                 .foregroundStyle(Theme.textTertiary)
-            Text(TextDirection.shown(text, in: TextDirection.layout(text)))
+                .accessibilityHidden(true)
+            if !edits.isEmpty { SentEditChips(edits: edits) }
+            Text(words == whole ? AttributedString(TextDirection.shown(words, in: TextDirection.layout(words))) : AgentMention.shown(words))
                 .font(TypeScale.prompt)
                 .lineSpacing(3)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .readingDirection(of: text)
+                .readingDirection(of: words)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .overlay(shape.strokeBorder(Theme.hairline(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                .accessibilityLabel("Queued: \(words)")
         }
         .padding(.leading, 64)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Queued: \(text)")
     }
 }
 

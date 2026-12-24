@@ -149,6 +149,14 @@ final class TabMenus: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         if !tab.branch.isEmpty { menu.addItem(item("Copy branch", .clipboardWrite(tab.branch))) }
         menu.addItem(item("Copy title", .clipboardWrite(tab.title)))
+        // T5.24: another agent takes it as a mention, pasted in its message box or at its prompt. Never a
+        // named action: only the person's click may copy one.
+        if tab.isAgent, PartAsks.route(for: tab.kind) == .type {
+            let copy = NSMenuItem(title: "Copy mention", action: #selector(copyMention(_:)), keyEquivalent: "")
+            copy.target = self
+            copy.representedObject = id
+            menu.addItem(copy)
+        }
         let folder = (project.path as NSString).expandingTildeInPath
         menu.addItem(item("Copy folder path", .clipboardWrite(folder)))
         // Copilot and opencode get no item: no resume of theirs has been checked against the id their hooks send.
@@ -456,6 +464,22 @@ final class TabMenus: NSObject, NSMenuDelegate {
         if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(item("New group…", .groupNew(tab: id, announce: announce)))
         return menu
+    }
+
+    @objc private func copyMention(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        guard MentionMenu.isOn else {
+            // Never copies words that would allow nothing.
+            return actions.showToast(Toast(text: "Turn on Agents can start agents in Settings › Agents first"))
+        }
+        Task { @MainActor [ui, actions] in
+            if ui.mention(of: id) == nil { await MentionAliases.shared.refresh() }
+            guard let mention = ui.mention(of: id) else {
+                return actions.showToast(Toast(text: "Its agent isn't running yet"))
+            }
+            MentionPasteboard.write(mention)
+            actions.showToast(Toast(text: "Copied. Paste it in another agent's message."))
+        }
     }
 
     private func item(_ title: String, _ action: CoralAction, key: String = "",

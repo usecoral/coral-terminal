@@ -374,6 +374,8 @@ struct MainPane: View {
         .environment(\.allowContext, AllowContext(asks: ui.allowAsks, tab: tab.id, agent: tab.agentName))
         // A sent message's images come from this tab's own (T5.7).
         .environment(\.chatImages, ChatImages(ui: ui, tab: tab.id))
+        .environment(\.chatMentions, ChatMentions(grants: ui.chats.mentions, tab: ui.mentionTab,
+                                                 open: { [actions] in actions.perform(.tabFocus($0)) }, cancel: ui.cancelMention))
         .environment(\.splitSideActive, active && !inBlock)
     }
 
@@ -641,7 +643,8 @@ struct MainPane: View {
             projectName: project?.name, folder: folder, branch: tab.branch,
             lastMessage: {
                 let items = chats.session(for: tab, in: tabs).items
-                return items.last { $0.entry.kind == .prompt && $0.entry.origin != .coral }?.entry.text
+                return items.last { $0.entry.kind == .prompt && $0.entry.origin != .coral }
+                    .map { AgentMention.withoutNote(SentEdit.split($0.entry.text).words) }
             },
             changedFiles: { Array(Set(chats.session(for: tab, in: tabs).codeFiles.values)).sorted() })
     }

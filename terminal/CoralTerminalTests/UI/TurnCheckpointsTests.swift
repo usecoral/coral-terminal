@@ -176,10 +176,11 @@ final class TurnCheckpointsTests: XCTestCase {
     func testAnEmptyFolderFromBeforeTheTurnStays() async throws {
         try FileManager.default.createDirectory(at: repo.appendingPathComponent("uploads"), withIntermediateDirectories: true)
         let start = try await XCTUnwrapAsync(await GitChanges.snapshot(folder: repo.path))
+        // What was made up to a second before the turn counts as the turn's: the folder has to be older than that.
         try await Task.sleep(for: .milliseconds(1100))
+        let turn = Date()
         try write("uploads/tmp.txt", "t\n")
-        let done = try await XCTUnwrapAsync(await TurnCheckpoints.restore(folder: repo.path, to: start.tree, tab: "t",
-                                                                          since: Date().addingTimeInterval(-0.5)))
+        let done = try await XCTUnwrapAsync(await TurnCheckpoints.restore(folder: repo.path, to: start.tree, tab: "t", since: turn))
         XCTAssertEqual(done.removed, ["uploads/tmp.txt"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: repo.appendingPathComponent("uploads").path))
     }

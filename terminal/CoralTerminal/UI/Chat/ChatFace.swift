@@ -225,6 +225,7 @@ struct ChatTranscript: View {
     var changes: ChangesState? = nil
     var entries: ChatEntryFrames? = nil
     var hold: ChatHold? = nil
+    @Environment(\.chatMentions) private var mentions
 
     nonisolated static let margin: CGFloat = 24
     /// The column's own coordinates: an entry's frame in it changes with layout, never with a scroll.
@@ -251,6 +252,7 @@ struct ChatTranscript: View {
         let starting = session.agentStarting
         let live = working ? Self.liveSteps(items) : nil
         let cards = MissionPlacement(tab: tab, items: items, hasOlder: hasOlder)
+        let receipts = MentionPlacement(tab: tab, items: items, hasOlder: hasOlder, mentions: mentions)
         VStack(alignment: .leading, spacing: 16) {
             if hasOlder {
                 ShowEarlier(loading: session.loadingOlder) { session.showEarlier() }
@@ -258,6 +260,7 @@ struct ChatTranscript: View {
                     .transition(.opacity)
             }
             cards.view(.top)
+            receipts.view(.top)
             if let mcpCard, mcpPlace == nil { MCPCardEntry(card: mcpCard) }
             ForEach(items) { item in
                 ChatEntryView(item: item, live: item.id == live)
@@ -273,9 +276,11 @@ struct ChatTranscript: View {
                     .transition(item.id == ChatSession.startTaskID || item.id == session.startTaskTakenBy
                         || session.freshTakenBy.contains(item.id) ? .identity : .opacity)
                 cards.view(.after(item.id))
+                receipts.view(.after(item.id))
                 if let mcpCard, mcpPlace == item.id { MCPCardEntry(card: mcpCard) }
             }
             cards.view(.end)
+            receipts.view(.end)
             // Under the last turn, once it ended and changed files: put them back as the turn found them.
             if !working, !starting, session.fresh.isEmpty, items.last?.entry.kind == .turnEnd, let changes, changes.undoTurn != nil,
                !(changes.session.sets[.thisTurn]?.files.isEmpty ?? true) {

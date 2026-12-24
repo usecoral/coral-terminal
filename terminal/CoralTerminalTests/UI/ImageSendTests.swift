@@ -13,7 +13,7 @@ final class ImageSendTests: XCTestCase {
         var events: [String] = []
         /// One per read; the last one stays. nil: the terminal is gone.
         var screens: [String?] = ["❯ "]
-        var ready = true
+        var ready = MessageSend.Readiness.ready
         /// Whether the session host says the agent is the foreground process, one answer per ask; the last stays.
         var inFront = [true]
         var pastes = true
@@ -68,6 +68,101 @@ final class ImageSendTests: XCTestCase {
 
     private func message(_ text: String, _ images: [PastedImage] = []) -> MessageSend.Message {
         MessageSend.Message(text: text, images: images)
+    }
+
+    // MARK: The wait for the message box
+
+    /// A tab after a relaunch: its session still runs, and its terminal is made only when `open` is asked.
+    @MainActor
+    private final class Reattached {
+        var made: Bool
+        var opens = 0
+        var sleeps = 0
+        /// One per look once the terminal is there; the last stays.
+        var screens: [String]
+        var started = true
+
+        init(made: Bool = false, _ screens: [String]) {
+            self.made = made
+            self.screens = screens
+        }
+
+        func wait(_ kind: AgentKind = .claudeCode, opens can: Bool = true) async -> MessageSend.Readiness {
+            await MessageSend.waitReady(
+                kind,
+                open: {
+                    self.opens += 1
+                    guard !self.made, can else { return false }
+                    self.made = true
+                    return true
+                },
+                look: {
+                    guard self.made else { return .noTerminal }
+                    return .screen(self.screens.count > 1 ? self.screens.removeFirst() : self.screens[0])
+                },
+                started: { self.started },
+                sleep: { _ in self.sleeps += 1 })
+        }
+    }
+
+    private let promptBox = "────\n❯ \n────\n  ? for shortcuts"
+    private let dialog = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEnter to confirm · Esc to cancel"
+
+    /// Seen 2026-12-24: Coral updated itself, the tab came back in Chat, and "yes" came back with "has its own screen
+    /// open", since nothing had made its terminal.
+    func testASendFromChatAfterARelaunchOpensTheTabsTerminal() async {
+        let tab = Reattached(["", "  \n ", promptBox])
+        let readiness = await tab.wait()
+        XCTAssertEqual(readiness, .ready)
+        XCTAssertEqual(tab.opens, 1)
+    }
+
+    /// A blank or half drawn terminal, with hooks heard already, must not count as ready: the dialog is on its way.
+    func testADialogDrawnAfterARelaunchIsNeverAnswered() async {
+        for screens in [["", dialog], ["", "Do you want to proceed?", dialog], [dialog]] {
+            let readiness = await Reattached(screens).wait()
+            XCTAssertEqual(readiness, .ownScreen, "\(screens)")
+        }
+    }
+
+    func testATerminalThatCannotBeReadIsNotCalledADialog() async {
+        let none = Reattached([promptBox])
+        var readiness = await none.wait(opens: false)
+        XCTAssertEqual(readiness, .notSeen)
+        XCTAssertEqual(none.sleeps, MessageSend.readyPolls)
+        for kind in [AgentKind.claudeCode, .codex] {
+            readiness = await Reattached([""]).wait(kind)
+            XCTAssertEqual(readiness, .notSeen, "a blank screen says nothing")
+        }
+        let starting = Reattached(made: true, ["Welcome to Claude Code"])
+        starting.started = false
+        readiness = await starting.wait()
+        XCTAssertEqual(readiness, .notSeen)
+    }
+
+    func testAnOpenTerminalIsReadAtOnce() async {
+        let tab = Reattached(made: true, [promptBox])
+        let readiness = await tab.wait()
+        XCTAssertEqual(readiness, .ready)
+        XCTAssertEqual(tab.sleeps, 0)
+    }
+
+    func testAClosedTabEndsTheWait() async {
+        var sleeps = 0
+        let readiness = await MessageSend.waitReady(.claudeCode, open: { false }, look: { .closed }, started: { true },
+                                                    sleep: { _ in sleeps += 1 })
+        XCTAssertEqual(readiness, .notSeen)
+        XCTAssertEqual(sleeps, 0)
+    }
+
+    /// Only a session the host still runs gets a terminal from a send; any other tab would get a new shell.
+    func testOnlyAReattachedTabAwaitsItsTerminal() {
+        let store = SurfaceStore()
+        store.restore("back", session: UUID(), folder: "/tmp")
+        store.prepare("new", folder: "/tmp", line: nil)
+        XCTAssertTrue(store.awaitsTerminal("back"))
+        XCTAssertFalse(store.awaitsTerminal("new"))
+        XCTAssertFalse(store.openReattached("new"))
     }
 
     // MARK: One message
@@ -248,7 +343,7 @@ final class ImageSendTests: XCTestCase {
             var seams = tab.seams
             seams.ready = {
                 tab.events.append("ready")
-                return !dialog.up
+                return dialog.up ? .ownScreen : .ready
             }
             seams.pasted = { _ in dialog.up = true }
             let outcome = await MessageSend.deliver(message(text, [image("p-1-aa")]), kind: .claudeCode, seams: seams)
@@ -261,10 +356,16 @@ final class ImageSendTests: XCTestCase {
     func testWhatDoesNotGoOutSaysWhyAndWhereItsImagesAre() async {
         let one = [image("p-1-aa")]
         var tab = Tab()
-        tab.ready = false
+        tab.ready = .ownScreen
         var outcome = await MessageSend.deliver(message("hi", one), kind: .claudeCode, seams: tab.seams)
         XCTAssertEqual(outcome, .failed(.notReady, imagesIn: false))
         XCTAssertEqual(tab.events, ["ready"], "a dialog is up: nothing is pasted into it")
+
+        tab = Tab()
+        tab.ready = .notSeen
+        outcome = await MessageSend.deliver(message("hi", one), kind: .claudeCode, seams: tab.seams)
+        XCTAssertEqual(outcome, .failed(.notSeen, imagesIn: false))
+        XCTAssertEqual(tab.wentIn, [])
 
         tab = Tab()
         tab.pastes = false

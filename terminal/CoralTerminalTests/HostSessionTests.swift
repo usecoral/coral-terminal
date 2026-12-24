@@ -126,7 +126,9 @@ final class HostSessionTests: XCTestCase {
         try client.waitFor("DONE")
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: dir + "/bytes")), Data(Array(0...255)))
 
-        client.type("stty raw -echo; printf 'S%sT' TAR; cat \(file); printf 'E%sD' N; stty sane\n")
+        // From a script: an interactive bash 3.2 can print "child setpgid" as it starts cat, in among the bytes.
+        try Data("stty raw -echo; printf START; cat \(file); printf END; stty sane\n".utf8).write(to: URL(fileURLWithPath: dir + "/send"))
+        client.type("/bin/sh \(Shell.quote(dir + "/send"))\n")
         let between = try client.waitFor("START", then: "END")
         XCTAssertEqual(between, Array(0...255))
     }

@@ -157,7 +157,7 @@ public enum FaceMCP {
             "name": ["type": "string", "description": "The tab's title"],
          ], required: ["agent"])],
         ["name": "send_to_agent",
-         "description": "Send a message to an agent you started. It is typed when that agent next stops. Returns \"queued c7 @SEQ\": pass SEQ as `after` to wait_for_agents to wait for the reply to this message.",
+         "description": "Send a message to an agent you started, or to one the person mentioned to you (such as @c7): that one takes one message per mention, and you can't read its replies or stop it. It is typed when that agent next stops. Returns \"queued c7 @SEQ\": pass SEQ as `after` to wait_for_agents to wait for the reply to this message.",
          "inputSchema": schema(["agent_id": agentID, "text": ["type": "string"]], required: ["agent_id", "text"])],
         ["name": "wait_for_agents",
          "description": "Wait until agents finish their turn (or stop, ask the person, or change). Returns a line per agent as it gets there, such as \"c7 done\", then @SEQ. On timeout it returns \"timeout c8\": call it again to keep waiting.",

@@ -26,6 +26,8 @@ final class ServersPieceTests: XCTestCase {
         BundledMods.enabledOverride = { _ in false }
         manager = PartsManager(folder: folder, client: PartsRunnerClient())
         await manager.client.setPacing(.zero)
+        // The runner is the whole process's: what earlier classes left loaded would take places a full folder needs.
+        for id in (await manager.client.stats())?.parts.keys.map({ $0 }) ?? [] { await manager.client.unload(part: id) }
         manager.loadsCoralsOwn = true
         window = try TestModWindow("w1")
         let windows: [any ModActionWindow] = [window]
@@ -379,7 +381,7 @@ final class ServersPieceTests: XCTestCase {
                 .write(to: mod.appendingPathComponent("view.js"), atomically: true, encoding: .utf8)
         }
         await scan()
-        XCTAssertTrue(manager.isBundled("github"))
+        XCTAssertTrue(manager.isBundled("github"), "\(String(describing: manager.parts["github"]?.problem))")
         XCTAssertTrue(manager.isBundled(ServersPiece.id))
         let persons = manager.parts.keys.filter { $0.hasPrefix("m") && manager.parts[$0]?.problem == nil }
         // GitHub, the person's to turn on, takes one of their places; Coral's own pieces take none.

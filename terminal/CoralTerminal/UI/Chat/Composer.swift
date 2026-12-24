@@ -16,7 +16,7 @@ import SwiftUI
 /// filled, and Esc takes the prompt back out.
 struct ComposerBar: View {
     /// The placeholder's second part.
-    static let hint = " / for commands, @ for files"
+    static let hint = " / for commands, @ for agents and files"
 
     let tab: TabItem
     let ui: WorkspaceUI
@@ -44,6 +44,14 @@ struct ComposerBar: View {
     @State private var caret = 0
     @State private var fileResult: FileMenu.Result?
     @State private var fileEntries: [FileMenu.Entry]?
+    /// The `@` menu as last ranked, agents and files (T5.24), and whether "Show all" was picked.
+    @State private var mentionMenu: MentionMenu?
+    @State private var allAgents = false
+    /// Files are being dragged over the box.
+    @State private var dropping = false
+    /// Picture files being read into images: a send waits for them, so none misses its message.
+    @State private var reading: Task<Void, Never>?
+    @State private var sendsWhenRead = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The open side of a split, or a tab on its own (T1.2): only it takes the keyboard on a focus request.
     @Environment(\.splitSideActive) private var active
@@ -121,6 +129,7 @@ struct ComposerBar: View {
 
     private var box: some View {
         let images = ui.chats.draftImages.images(for: tab.id, in: ui.images)
+        let files = ui.chats.draftFiles.files(for: tab.id)
         let edited = DraftEdits.shared.forNextMessage(in: ui.chats.draftsKey(for: tab.id))
         return VStack(alignment: .leading, spacing: 16) {
             if let changes = ui.changes(for: tab), !changes.session.comments.isEmpty || !changes.notes.isEmpty {
@@ -139,8 +148,8 @@ struct ComposerBar: View {
                 }
                 .transition(.opacity)
             }
-            if !images.isEmpty {
-                DraftImageChips(images: images, remove: removeImage) { focusComposer() }
+            if !images.isEmpty || !files.isEmpty {
+                DraftImageChips(images: images, remove: removeImage, files: files, removeFile: removeFile) { focusComposer() }
                     // The first chip brings the row with it: the row comes in the way a chip does.
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
             }
@@ -171,7 +180,8 @@ struct ComposerBar: View {
                 }
                 ComposerField(text: $text, focusRequest: active ? ui.composerFocusRequest : ownFocus, tabID: tab.id, onReturn: sendNow,
                               handle: handle, onKey: key, onBlanks: blanksChanged, onImage: pasteImage,
-                              onBackspaceAtStart: removeLastImage, onCaret: { caret = $0 }, chipFolder: filesFolder)
+                              onFiles: addFiles, onBackspaceAtStart: removeLastAttached, onCaret: { caret = $0 }, chipFolder: filesFolder,
+                              agentChips: agentChips, onMention: pasteMention)
                     // While talking the live words stand in its place; it keeps its text and caret underneath.
                     .opacity(talking ? 0 : 1)
                     .accessibilityHidden(talking)
@@ -233,6 +243,24 @@ struct ComposerBar: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: Theme.coral.opacity(talking ? 0.35 : 0), radius: 14)
+        // A drag of files over the box: a coral edge, chips when it lands (as on the New agent card).
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(Theme.coral, lineWidth: 1.5)
+                .opacity(dropping ? 1 : 0)
+                .allowsHitTesting(false)
+                .animation(Motion.hover, value: dropping)
+        }
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            Task { @MainActor in
+                var urls: [URL] = []
+                for provider in providers {
+                    if let url = await StartCard.fileURL(from: provider) { urls.append(url) }
+                }
+                _ = addFiles(urls)
+            }
+            return true
+        }
         .animation(.easeOut(duration: 0.15), value: talking)
         // The models, over the box's own top edge, right above their name.
         .overlay(alignment: .bottomTrailing) {
@@ -253,9 +281,9 @@ struct ComposerBar: View {
                 .frame(height: 0)
                 .overlay(alignment: .bottom) {
                     // The @ menu (T5.13).
-                    if let result = fileMenu {
-                        FileMenuView(result: result, selection: min(menuSelection, max(result.rows.count - 1, 0)),
-                                     projectName: context.projectName, agentName: context.agentName, pick: addFile)
+                    if let menu = atMenu {
+                        MentionMenuView(menu: menu, selection: min(menuSelection, max(menu.rows.count - 1, 0)),
+                                        projectName: context.projectName, agentName: context.agentName, pick: pickMention)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, 8)
                             .transition(riseTransition)
@@ -274,14 +302,22 @@ struct ComposerBar: View {
                 }
         }
         .animation(.easeOut(duration: 0.15), value: menuRows != nil)
-        .animation(.easeOut(duration: 0.15), value: fileMenu != nil)
-        .onChange(of: fileQuery) { _, _ in refreshFiles() }
+        .animation(.easeOut(duration: 0.16), value: atMenu != nil)
+        .onChange(of: fileQuery) { old, new in
+            if (old == nil) != (new == nil) {
+                allAgents = false
+                // The host's short ids, ready by the time one is picked.
+                if new != nil, mentionsOn { Task { await MentionAliases.shared.refresh() } }
+            }
+            refreshFiles()
+        }
         .onChange(of: fileEntries) { _, _ in refreshFiles() }
         .animation(Motion.standard, value: blanks.current)
         .animation(Motion.standard, value: picks)
         .animation(Motion.standard, value: blanks.count > 0)
         // A chip comes or goes and the box grows or shrinks with it.
         .animation(reduceMotion ? Motion.hover : Motion.standard, value: images.map(\.id))
+        .animation(reduceMotion ? Motion.hover : Motion.standard, value: files.map(\.id))
         .animation(reduceMotion ? Motion.hover : Motion.standard, value: edited.map(\.id))
         .trustSheet(item: $saveDraft) { draft in
             SavePromptSheet(draft: draft, model: prompts) { saveDraft = nil }
@@ -549,11 +585,11 @@ struct ComposerBar: View {
         saveDraft = SavePromptDraft(text: message, projectKey: context.projectKey, projectName: context.projectName)
     }
 
-    // MARK: The @ menu (T5.13)
+    // MARK: The @ menu (T5.13, T5.24)
 
     /// The `@` word at the caret while the menu may show: not over the `/` menu, a prompt's blanks, or after Esc.
     private var fileQuery: FileMenu.Query? {
-        guard filesFolder != nil, fill == nil || blanks.count == 0, menuDismissedAt != text,
+        guard fill == nil || blanks.count == 0, menuDismissedAt != text,
               SlashMenu.query(for: text) == nil else { return nil }
         return FileMenu.query(in: text, caret: caret)
     }
@@ -566,16 +602,37 @@ struct ComposerBar: View {
         return context.folder
     }
 
-    private var fileMenu: FileMenu.Result? {
-        fileQuery == nil ? nil : fileResult
+    /// The menu while it shows. Its order is the one it was ranked in, so no row moves under the pointer; what each
+    /// agent is doing is live.
+    private var atMenu: MentionMenu? {
+        guard fileQuery != nil, var menu = mentionMenu else { return nil }
+        for s in menu.sections.indices {
+            for r in menu.sections[s].rows.indices {
+                guard case .agent(var row) = menu.sections[s].rows[r], let now = ui.mentionTab(row.id) else { continue }
+                row.candidate.tab = now
+                menu.sections[s].rows[r] = .agent(row)
+            }
+        }
+        return menu
     }
 
-    /// Ranks the project's files for the word at the caret; the first `@` starts reading them.
+    private var mentionsOn: Bool { MentionMenu.isOn }
+
+    /// Ranks the agents and the project's files for the word at the caret; the first `@` starts reading the files.
     private func refreshFiles() {
-        guard let query = fileQuery, let folder = filesFolder else {
+        guard let query = fileQuery else {
             fileResult = nil
+            mentionMenu = nil
             return
         }
+        refreshFileRows(query)
+        mentionMenu = MentionMenu.build(word: query.word, agents: ui.mentionCandidates(tab),
+                                        files: filesFolder == nil ? nil : fileResult, expanded: allAgents, isOn: mentionsOn)
+        menuSelection = 0
+    }
+
+    private func refreshFileRows(_ query: FileMenu.Query) {
+        guard let folder = filesFolder else { return }
         if fileEntries == nil || fileResult == nil {
             fileEntries = ProjectFiles.shared.entries(for: folder) { [folder] in
                 fileEntries = ProjectFiles.shared.entries(for: folder) {}
@@ -587,7 +644,66 @@ struct ComposerBar: View {
             changed[file.path] = (file.added, file.removed)
         }
         fileResult = FileMenu.result(word: query.word, entries: entries, changed: changed)
-        menuSelection = 0
+    }
+
+    private func pickMention(_ row: MentionMenu.Row) {
+        switch row {
+        case .file(let file): addFile(file)
+        case .agent(let agent): addAgent(agent.candidate.tab)
+        case .allAgents:
+            allAgents = true
+            refreshFiles()
+            focusComposer()
+        case .turnOn:
+            menuDismissedAt = text
+            SettingsWindowController.shared.show(page: .agents)
+        }
+    }
+
+    /// Puts `other` in as a chip in place of the `@` word. Its short id is the host's: asked for when not known yet.
+    private func addAgent(_ other: TabItem) {
+        guard let query = fileQuery else { return }
+        if let mention = ui.mention(of: other.id) { return put(mention, at: query.range) }
+        let typed = text
+        Task { @MainActor in
+            await MentionAliases.shared.refresh()
+            // The words may have changed meanwhile: then the pick is made again, never put somewhere else.
+            guard text == typed, let query = fileQuery else { return }
+            guard let mention = ui.mention(of: other.id) else {
+                return ui.showToast(Toast(text: "\(other.shortName) isn't running in that tab yet"))
+            }
+            put(mention, at: query.range)
+        }
+    }
+
+    private func put(_ mention: AgentMention, at range: NSRange, spaced: Bool = false) {
+        ui.chats.mentions.put([mention], in: tab.id)
+        handle.replace(range, with: (spaced ? " " : "") + mention.token + " ")
+        ui.announce("\(mention.title) added. \(tab.shortName) can send it one message.")
+        focusComposer()
+    }
+
+    /// ⌘V of Copy mention's own copy: a chip, when it names another agent here. False pastes its words as words.
+    private func pasteMention(_ pasted: AgentMention) -> Bool {
+        guard mentionsOn, ui.mentionCandidates(tab).contains(where: { $0.id == pasted.tab }),
+              let mention = ui.mention(of: pasted.tab, known: pasted.alias), mention.run == pasted.run,
+              let range = handle.selection else { return false }
+        // Right after a word it would be part of that word, not a mention.
+        let before = range.location > 0 && range.location <= (text as NSString).length
+            ? (text as NSString).substring(with: NSRange(location: range.location - 1, length: 1)) : " "
+        put(mention, at: range, spaced: before.rangeOfCharacter(from: .whitespacesAndNewlines) == nil)
+        return true
+    }
+
+    /// The chips in the box, each with its agent as it is now.
+    private var agentChips: [ComposerAgentChip] {
+        (ui.chats.mentions.boxes[tab.id] ?? []).compactMap { mention in
+            guard let other = ui.mentionTab(mention.tab) else { return nil }
+            let state = [other.shortName, other.status.sectionTitle.lowercased(), other.branch]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+            return ComposerAgentChip(mention: mention, kind: other.kind, status: other.status,
+                                     tip: "\(state)\n\(tab.shortName) can send it one message")
+        }
     }
 
     /// Puts `row` in as a chip in place of the `@` word.
@@ -604,24 +720,30 @@ struct ComposerBar: View {
     private func key(_ key: ComposerKey) -> Bool {
         // Only with nothing typed, so no menu is open and no blank waits. Return never sends it unread.
         if let suggestion, key == .tab || key == .right {
+            // The agent's own words: a mention in them is never the person's.
+            ui.chats.mentions.clearBox(tab.id)
             handle.replace(NSRange(location: 0, length: 0), with: suggestion)
             ui.announce(suggestion)
             return true
         }
-        if let result = fileMenu {
-            let rows = result.rows
+        if let menu = atMenu {
+            let rows = menu.rows
             switch key {
             case .up, .down:
                 guard !rows.isEmpty else { return true }
                 let step = key == .down ? 1 : -1
                 menuSelection = (min(menuSelection, rows.count - 1) + step + rows.count) % rows.count
-                let row = rows[menuSelection]
-                ui.announce(row.entry.name + (row.entry.folder ? ", folder" : "") + (row.secret ? ", holds secrets" : ""))
+                ui.announce(rows[menuSelection].spoken)
+                return true
+            case .commandUp, .commandDown:
+                guard !rows.isEmpty else { return true }
+                menuSelection = menu.jump(from: min(menuSelection, rows.count - 1), down: key == .commandDown)
+                ui.announce(rows[menuSelection].spoken)
                 return true
             case .enter, .tab:
                 // Nothing matches: the @ word stays as typed.
                 guard !rows.isEmpty else { return key == .tab }
-                addFile(rows[min(menuSelection, rows.count - 1)])
+                pickMention(rows[min(menuSelection, rows.count - 1)])
                 return true
             case .escape:
                 menuDismissedAt = text
@@ -646,7 +768,7 @@ struct ComposerBar: View {
             case .escape:
                 menuDismissedAt = text
                 return true
-            case .shiftTab, .right:
+            case .shiftTab, .right, .commandUp, .commandDown:
                 return false
             }
         }
@@ -678,7 +800,7 @@ struct ComposerBar: View {
             withAnimation(Motion.standard) { fill = nil }
             ui.announce("Prompt taken out")
             return true
-        case .right:
+        case .right, .commandUp, .commandDown:
             return false
         }
     }
@@ -686,6 +808,17 @@ struct ComposerBar: View {
     private func sendNow() {
         guard blanks.unfilled == 0 else {
             handle.selectNextBlank(backward: false)
+            return
+        }
+        if let reading {
+            guard !sendsWhenRead else { return }
+            sendsWhenRead = true
+            Task { @MainActor in
+                await reading.value
+                if self.reading == reading { self.reading = nil }
+                sendsWhenRead = false
+                sendNow()
+            }
             return
         }
         // A level still being picked goes in before the message.
@@ -717,7 +850,55 @@ struct ComposerBar: View {
         focusComposer()
     }
 
-    /// Backspace in an empty box takes the last chip. False with no chip: the key goes on.
+    /// Files dropped on the box, or copied in Finder and pasted: a chip each. A picture goes in as an image does;
+    /// one that can't (an SVG, too large) is a file like the rest.
+    private func addFiles(_ urls: [URL]) -> Bool {
+        let (drafts, store, id) = (ui.chats.draftImages, ui.images, tab.id)
+        let pictures = urls.filter { StartFile(file: $0, pasted: nil).isImage }
+        addChips(urls.filter { !pictures.contains($0) })
+        if !pictures.isEmpty {
+            let earlier = reading
+            reading = Task { @MainActor in
+                await earlier?.value
+                for picture in pictures {
+                    if await drafts.addDropped(picture, tab: id, store: store) != nil {
+                        ui.announce("Image added")
+                    } else {
+                        addChips([picture])
+                    }
+                }
+            }
+        }
+        focusComposer()
+        return true
+    }
+
+    private func addChips(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let (added, refused) = ui.chats.draftFiles.add(urls, tab: tab.id)
+        if added > 0 { ui.announce(added == 1 ? "File added" : "\(added) files added") }
+        switch refused {
+        case .limit: ui.showToast(Toast(text: "Up to \(StartFiles.limit) files"))
+        case .name: ui.showToast(Toast(text: "Couldn't add a file: its name has a line break"))
+        case nil: break
+        }
+    }
+
+    private func removeFile(_ file: StartFile) {
+        ui.chats.draftFiles.remove(file, tab: tab.id)
+        ui.announce("Removed \(file.name)")
+        focusComposer()
+    }
+
+    /// Backspace in an empty box takes the last chip: the files stand after the images. False with no chip.
+    private func removeLastAttached() -> Bool {
+        if let file = ui.chats.draftFiles.removeLast(tab: tab.id) {
+            ui.announce("Removed \(file.name)")
+            return true
+        }
+        return removeLastImage()
+    }
+
     private func removeLastImage() -> Bool {
         guard ui.chats.draftImages.removeLast(tab: tab.id, store: ui.images) != nil else { return false }
         ImageQuickLook.prune()
@@ -993,7 +1174,7 @@ struct ComposerField: NSViewRepresentable {
     var onBlanks: ((BlankState) -> Void)?
     /// A box that takes images (T5.7): ⌘V with an image alone on the clipboard hands its data here.
     var onImage: ((Data) -> Void)?
-    /// A box that takes files (the start card): files pasted or dropped hand their URLs here; true when taken.
+    /// A box that takes files: files pasted or dropped hand their URLs here; true when taken.
     /// Taken first, before `onImage`; a box without it pastes a file's name as ever.
     var onFiles: (([URL]) -> Bool)?
     /// A fresh press of Backspace in an empty box: true when it was used (the last image chip went).
@@ -1002,6 +1183,10 @@ struct ComposerField: NSViewRepresentable {
     var onCaret: ((Int) -> Void)?
     /// The project's folder: each `@path` naming something in it is drawn as a file chip (T5.13).
     var chipFolder: String?
+    /// The agents mentioned here, drawn as chips (T5.24).
+    var agentChips: [ComposerAgentChip] = []
+    /// A box that takes mentions: Copy mention's own copy pasted here; true when it became a chip.
+    var onMention: ((AgentMention) -> Bool)?
 
     static let lineHeight: CGFloat = 20
     static let maxLines: CGFloat = 6
@@ -1059,6 +1244,9 @@ struct ComposerField: NSViewRepresentable {
         if onFiles != nil {
             view.filesHandler = { [weak coordinator = context.coordinator] urls in coordinator?.parent.onFiles?(urls) ?? false }
         }
+        if onMention != nil {
+            view.mentionHandler = { [weak coordinator = context.coordinator] in coordinator?.parent.onMention?($0) ?? false }
+        }
         view.backspaceAtStart = { [weak coordinator = context.coordinator] in
             coordinator?.parent.onBackspaceAtStart?() ?? false
         }
@@ -1082,6 +1270,7 @@ struct ComposerField: NSViewRepresentable {
             context.coordinator.setPlain(text)
             context.coordinator.updating = false
         }
+        context.coordinator.restyleAgents()
         view.tabID = tabID
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
@@ -1117,6 +1306,9 @@ struct ComposerField: NSViewRepresentable {
         private var styled = false
         /// The last restyle found file chips, so the next one clears them even if the text has no `@` left.
         private var chipped = false
+        /// The agent chips as last drawn, and whether any were: a change of state redraws them.
+        private var drawnAgents: [ComposerAgentChip] = []
+        private var agentsChipped = false
         private var glowTimer: Timer?
 
         init(_ parent: ComposerField) {
@@ -1157,8 +1349,32 @@ struct ComposerField: NSViewRepresentable {
             if let folder = parent.chipFolder, !view.hasMarkedText(), chipped || storage.string.contains("@") {
                 chipped = ComposerFileChips.restyle(storage, folder: folder)
             }
+            drawAgents()
             if parent.text != view.string { parent.text = view.string }
             report()
+        }
+
+        private func drawAgents() {
+            guard let view, let storage = view.textStorage, !view.hasMarkedText(),
+                  agentsChipped || !parent.agentChips.isEmpty else { return }
+            drawnAgents = parent.agentChips
+            agentsChipped = ComposerAgentChips.restyle(storage, parent.agentChips,
+                                                       blanks: !ComposerBlanks.blanks(in: storage).isEmpty)
+        }
+
+        /// A mention came, or its agent changed state: the chips are drawn again, the text untouched.
+        func restyleAgents() {
+            guard parent.agentChips != drawnAgents else { return }
+            drawAgents()
+            if view?.hasMarkedText() != true { drawnAgents = parent.agentChips }
+            view?.needsDisplay = true
+        }
+
+        /// The caret never rests inside an agent chip, and a selection takes it whole.
+        func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
+                      toCharacterRange next: NSRange) -> NSRange {
+            guard agentsChipped, !textView.hasMarkedText(), let storage = textView.textStorage else { return next }
+            return ComposerAgentChips.snapped(next, from: old, in: storage)
         }
 
         func report() {
@@ -1192,6 +1408,7 @@ struct ComposerField: NSViewRepresentable {
         /// Typing right after a filled blank starts plain text instead of growing the pill; inside one it stays in.
         func textView(_ textView: NSTextView, shouldChangeTypingAttributes oldTypingAttributes: [String: Any],
                       toAttributes newTypingAttributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+            if newTypingAttributes[.coralAgentChip] != nil { return ComposerBlanks.baseAttributes() }
             guard newTypingAttributes[.coralBlank] != nil, let storage = textView.textStorage else {
                 return newTypingAttributes
             }
@@ -1207,6 +1424,15 @@ struct ComposerField: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            // ⌥⌫ and its like stop at a word: a chip they cut goes whole, never in pieces.
+            if agentsChipped, replacementString == "", range.length > 0, !textView.hasMarkedText(),
+               let storage = textView.textStorage {
+                let whole = ComposerAgentChips.whole(range, in: storage)
+                if whole != range {
+                    textView.insertText("", replacementRange: whole)
+                    return false
+                }
+            }
             let (result, filled) = ComposerBlanks.willChange(range, replacement: replacementString, in: textView)
             if let filled { glow(filled) }
             return result == .allow
@@ -1553,7 +1779,7 @@ struct WaitingGlyph: Shape {
 
 /// The keys the `/` menu and the blanks may use.
 enum ComposerKey: Equatable {
-    case up, down, enter, commandEnter, escape, tab, shiftTab, right
+    case up, down, enter, commandEnter, escape, tab, shiftTab, right, commandUp, commandDown
 
     /// ↑ ↓ → ↵ ⌘↵ Esc Tab ⇧Tab with no other modifiers (⇧↵ stays a new line); nil for anything else.
     init?(_ event: NSEvent) {
@@ -1561,6 +1787,8 @@ enum ComposerKey: Equatable {
         switch (event.keyCode, mods) {
         case (126, []): self = .up
         case (125, []): self = .down
+        case (126, .command): self = .commandUp
+        case (125, .command): self = .commandDown
         case (124, []): self = .right
         case (36, []), (76, []): self = .enter
         case (36, .command), (76, .command): self = .commandEnter
@@ -1609,6 +1837,8 @@ final class ComposerHandle {
         view.insertText(value, replacementRange: range)
     }
 
+    var selection: NSRange? { view?.selectedRange() }
+
     func selectNextBlank(backward: Bool) {
         guard let view else { return }
         ComposerBlanks.selectNext(in: view, backward: backward)
@@ -1632,10 +1862,18 @@ final class ComposerTextView: NSTextView {
     var tabID: String?
     /// Set in a box that takes images (T5.7): gets the data of an image pasted alone.
     var imageHandler: ((Data) -> Void)?
-    /// Set in a box that takes files (the start card): gets the files pasted or dropped; true when it took them.
+    /// Set in a box that takes files: gets the files pasted or dropped; true when it took them.
     var filesHandler: (([URL]) -> Bool)?
     /// Asked on a fresh press of Backspace in an empty box; true when it used the key.
     var backspaceAtStart: (() -> Bool)?
+
+    /// Set in a box that takes mentions (T5.24): gets the agent Copy mention copied; true when it became a chip.
+    var mentionHandler: ((AgentMention) -> Bool)?
+
+    private func pasteMention() -> Bool {
+        guard let mentionHandler, let mention = MentionPasteboard.read() else { return false }
+        return mentionHandler(mention)
+    }
 
     /// The file URLs on a pasteboard (Finder's copy, a drag), local files only.
     static func fileURLs(on pasteboard: NSPasteboard) -> [URL] {
@@ -1669,12 +1907,12 @@ final class ComposerTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if takeFilesOrImage(from: NSPasteboard.general) { return }
+        if pasteMention() || takeFilesOrImage(from: NSPasteboard.general) { return }
         super.paste(sender)
     }
 
     override func pasteAsPlainText(_ sender: Any?) {
-        if takeFilesOrImage(from: NSPasteboard.general) { return }
+        if pasteMention() || takeFilesOrImage(from: NSPasteboard.general) { return }
         super.pasteAsPlainText(sender)
     }
 
@@ -1706,7 +1944,20 @@ final class ComposerTextView: NSTextView {
         let repeating = NSApp.currentEvent.map { $0.type == .keyDown && $0.isARepeat } ?? false
         if DraftImages.backspaceTakesImage(empty: string.isEmpty, repeating: repeating, composing: hasMarkedText()),
            backspaceAtStart?() == true { return }
+        // One press takes an agent's chip whole.
+        if deleteChip(textStorage.flatMap { ComposerAgentChips.chip(endingAt: selectedRange().location, in: $0) }) { return }
         super.deleteBackward(sender)
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        if deleteChip(textStorage.flatMap { ComposerAgentChips.chip(startingAt: selectedRange().location, in: $0) }) { return }
+        super.deleteForward(sender)
+    }
+
+    private func deleteChip(_ chip: NSRange?) -> Bool {
+        guard let chip, selectedRange().length == 0, !hasMarkedText() else { return false }
+        insertText("", replacementRange: chip)
+        return true
     }
 
     /// Whether the box's menu or blanks used this key. The window calls it before it routes keys elsewhere.

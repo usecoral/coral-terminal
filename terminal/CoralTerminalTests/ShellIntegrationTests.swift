@@ -645,6 +645,10 @@ final class ShellIntegrationTests: XCTestCase {
         let commands = try choices()
         XCTAssertEqual(commands.items.map(\.word).sorted(), ["pull", "push"])
         XCTAssertTrue(commands.items.allSatisfy { $0.line.contains(" -- ") && $0.kind == .other }, "\(commands.items)")
+        // The line is drawn, with what both choices start with, before its list goes out: one that changed after its
+        // list, in a later read of a busy Mac, made the host drop the pick.
+        let sent = try shell.waitFor(text: ";t;n=\(commands.list);")
+        XCTAssertTrue(sent.text.contains("fakedb pu"), sent.text.debugDescription)
         // A pick for an older list, or past the end, does nothing; the right one goes in with its space.
         try app.send(.shellPick(ShellPickRequest(session: session, list: folders.list, index: 1)))
         try app.send(.shellPick(ShellPickRequest(session: session, list: commands.list, index: 3)))

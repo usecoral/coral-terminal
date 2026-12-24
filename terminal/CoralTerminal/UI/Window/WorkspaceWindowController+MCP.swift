@@ -116,7 +116,9 @@ extension WorkspaceWindowController {
             } finish: { [weak self] _, outcome, behind in
                 // The person's messages that waited behind it go back to their box, not lost with it.
                 if outcome != .sent, let first = behind.first {
-                    self?.sendEnded(tab, first, outcome == .stopped ? .stopped : .failed(.notReady, imagesIn: false),
+                    let unseen = outcome == .failed(.notSeen, imagesIn: false)
+                    self?.sendEnded(tab, first, outcome == .stopped ? .stopped
+                                        : .failed(unseen ? .notSeen : .notReady, imagesIn: false),
                                     behind: Array(behind.dropFirst()))
                 }
                 continuation.resume(returning: outcome == .sent)

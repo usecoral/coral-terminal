@@ -360,7 +360,7 @@ struct StartCard: View {
         files = []
     }
 
-    private static func fileURL(from provider: NSItemProvider) async -> URL? {
+    static func fileURL(from provider: NSItemProvider) async -> URL? {
         await withCheckedContinuation { done in
             _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
         }
@@ -796,7 +796,7 @@ struct StartFileChips: View {
     }
 }
 
-private struct StartFileChip: View {
+struct StartFileChip: View {
     let file: StartFile
     let remove: () -> Void
 

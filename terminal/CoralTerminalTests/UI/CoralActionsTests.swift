@@ -251,7 +251,9 @@ final class CoralActionsTests: XCTestCase {
         let menu = try XCTUnwrap(menus.contextMenu(for: tab.id))
         let items = leaves(menu).filter { $0.view == nil }
         XCTAssertGreaterThan(items.count, 10)
-        for item in items {
+        // Copy mention is the person's click alone: an action by name could be run by a mod, and what it copies lets one
+        // agent message another (T5.24).
+        for item in items where item.title != "Copy mention" {
             XCTAssertTrue(item is CoralActionMenuItem, "\(item.title) runs a named action")
         }
         var performed: [CoralAction] = []

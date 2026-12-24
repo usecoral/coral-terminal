@@ -199,20 +199,33 @@ enum ChatLive {
         }
     }
 
-    /// The dialog at the bottom of the agent's screen, in its message box's place; nil with none. `needsYou`: its tab
-    /// says it waits for the person. `hooked`: the host heard a hook from it. A hooked agent that doesn't wait asks
-    /// nothing, whatever words its screen holds; one with no hook yet may be at its first question.
-    static func terminalAsk(_ kind: AgentKind, screen: String, needsYou: Bool, hooked: Bool) -> TerminalAsk? {
-        guard needsYou || !hooked, !working(kind, screen: screen) else { return nil }
-        let bottom = bottomLines(screen)
-        let asks = switch kind {
+    /// Whether `bottom` holds the hint row of a dialog drawn in the message box's place.
+    private static func asks(_ kind: AgentKind, bottom: String) -> Bool {
+        switch kind {
         case .claudeCode: claudeDialog(bottom)
         case .codex: codexList(bottom)
         case .antigravity: antigravityListMarks.contains(where: bottom.contains)
         case .pi: piListMarks.contains(where: bottom.contains)
         default: false
         }
-        guard asks else { return nil }
+    }
+
+    /// Whether something on `screen` is why a message can't go in: a dialog, pi's own pickers, or a turn of an agent
+    /// that takes messages only while idle.
+    static func ownScreen(_ kind: AgentKind, screen: String) -> Bool {
+        let bottom = bottomLines(screen)
+        if asks(kind, bottom: bottom) { return true }
+        if kind == .pi, piPicker(rows(bottom)) { return true }
+        return (kind == .pi || kind == .antigravity) && working(kind, screen: screen)
+    }
+
+    /// The dialog at the bottom of the agent's screen, in its message box's place; nil with none. `needsYou`: its tab
+    /// says it waits for the person. `hooked`: the host heard a hook from it. A hooked agent that doesn't wait asks
+    /// nothing, whatever words its screen holds; one with no hook yet may be at its first question.
+    static func terminalAsk(_ kind: AgentKind, screen: String, needsYou: Bool, hooked: Bool) -> TerminalAsk? {
+        guard needsYou || !hooked, !working(kind, screen: screen) else { return nil }
+        let bottom = bottomLines(screen)
+        guard asks(kind, bottom: bottom) else { return nil }
         let words = bottom.lowercased()
         return words.contains("trust") && (words.contains("folder") || words.contains("director") || words.contains("workspace"))
             ? .folderTrust : .other

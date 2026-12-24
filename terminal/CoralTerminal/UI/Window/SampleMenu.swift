@@ -233,6 +233,13 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 }
             }
         }
+        // T5.24, renders only: `-SampleMentionsOn 1` lets the @ menu list the sample's agents (with `-SampleComposerText
+        // "@"`); `-SampleMention chip|waiting|sent|incoming|off` shows a chip in the box, a receipt, or the other chat's bubble.
+        if let kind = LaunchArgument.string("SampleMention") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated { WorkspaceWindowController.current?.showSampleMention(kind) }
+            }
+        }
         // `-SampleFile PATH` opens that file in the pane on the right of the selected tab (`-SampleFileSource 1`: its
         // source); `-SampleAllCode 1` opens All code over its Chat (with `-SampleChatFile`). Screenshots only (P0.4).
         if LaunchArgument.string("SampleFile") != nil || LaunchArgument.integer("SampleAllCode") == 1 {
