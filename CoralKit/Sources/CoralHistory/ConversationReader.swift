@@ -45,17 +45,20 @@ public enum ConversationReader {
     /// `failure`: why the live agent's last turn stopped (`TurnSummary.failure`), shown in place of its
     /// turn end. Nil when the file can't be read.
     public static func page(transcriptAt path: String, before: String?, limit: Int, working: Bool = false,
-                            failure: String? = nil) -> Page? {
-        page(transcriptAt: path, before: before, limit: limit, working: working, failure: failure, maxBytes: maxBytes)
+                            failure: String? = nil, cache: TranscriptCache? = nil) -> Page? {
+        page(transcriptAt: path, before: before, limit: limit, working: working, failure: failure, maxBytes: maxBytes,
+             cache: cache)
     }
 
     /// `page`, reading the last `maxBytes`. Each line is decoded whole and dropped when the page is built: a
-    /// prompt's pasted images leave only where they sit in the file (`ConversationEntry.images`).
+    /// prompt's pasted images leave only where they sit in the file (`ConversationEntry.images`). With `cache`, for
+    /// a caller that reads the same file again and again, only the lines added since its last read are decoded.
     static func page(transcriptAt path: String, before: String?, limit: Int, working: Bool, failure: String?,
-                     maxBytes: Int) -> Page? {
-        guard let tail = Transcript.tailSlice(path, maxBytes: maxBytes) else { return nil }
+                     maxBytes: Int, cache: TranscriptCache? = nil) -> Page? {
+        guard let (lines, spans) = cache.map({ $0.located(path, maxBytes: maxBytes) })
+            ?? Transcript.tailSlice(path, maxBytes: maxBytes).map({ Transcript.locatedLines($0.data, start: $0.start) })
+        else { return nil }
         let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
-        let (lines, spans) = Transcript.locatedLines(tail.data, start: tail.start)
         let all = entries(lines: lines, working: working, failure: failure,
                           source: PastedImages.Source(path: path, spans: spans))
         var page = slice(all, before: before, limit: limit, truncated: size > maxBytes)
@@ -212,8 +215,8 @@ public enum ConversationReader {
                 let id = message?["id"]?.string
                 for block in message?["content"]?.array ?? [] {
                     switch block["type"]?.string {
-                    case "text":
-                        b.reply(block["text"]?.string ?? "", at: at, messageID: id)
+                    case "text", "thinking":
+                        b.reply(Transcript.saidText(block, in: line) ?? "", at: at, messageID: id)
                     case "tool_use":
                         let input = block["input"] ?? .null
                         guard let step = claudeStep(block["name"]?.string ?? "", input) else { continue }

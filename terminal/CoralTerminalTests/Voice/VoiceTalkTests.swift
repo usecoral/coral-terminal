@@ -131,6 +131,8 @@ final class VoiceTalkTests: XCTestCase {
         XCTAssertEqual(hint(talking: .hold), "let go to send · esc cancel")
         XCTAssertEqual(hint(talking: .hold, send: false), "let go to stop · esc cancel")
         XCTAssertEqual(hint(talking: .click), "click to send · esc cancel")
+        XCTAssertEqual(ComposerBar.hintLine(unfilledBlanks: 0, fillLine: "", talking: nil, empty: true, talkKey: true,
+                                            sendWhenStop: true, suggests: true), "tab to use suggestion")
         XCTAssertEqual(hint(blanks: 1, talking: .hold), "let go to send · esc cancel")
         XCTAssertFalse(hint(talking: .click).contains("\u{2014}"))
     }

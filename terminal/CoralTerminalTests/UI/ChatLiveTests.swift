@@ -34,6 +34,38 @@ final class ChatLiveTests: XCTestCase {
         XCTAssertEqual(ChatLive.hookAgent(.pi), .pi)
     }
 
+    // MARK: suggestion (screens as Claude Code 2.1.357 draws them, 2026-12-24)
+
+    private func claude(_ prompt: String, footer: String = "  ⏵⏵ auto mode on (shift+tab to cycle)", width: Int = 60) -> String {
+        let rule = String(repeating: "─", count: width)
+        return "⏺ Should I fix it?\n\n\(rule)\n\(prompt)\n\(rule)\n\(footer)\n"
+    }
+
+    private func suggests(_ screen: String, row: Int = 3, column: Int = 2, kind: AgentKind = .claudeCode) -> String? {
+        ChatLive.suggestion(kind, screen: screen, cursor: (row, column))
+    }
+
+    func testASuggestionHasTheCursorInFrontOfIt() {
+        XCTAssertEqual(suggests(claude("❯ yes, fix it")), "yes, fix it")
+        XCTAssertEqual(suggests(claude("❯ yes, fix it and\n  add the test", width: 20)), "yes, fix it and add the test")
+    }
+
+    func testADraftIsNoSuggestion() {
+        XCTAssertNil(suggests(claude("❯ yes, fix it"), column: 13))
+        // The caret on a draft's empty second line is at column 2 too, a row further down.
+        XCTAssertNil(suggests(claude("❯ hello\n  "), row: 4))
+    }
+
+    func testNothingIsSuggestedByAnEmptyBoxAnExampleADialogOrAWorkingAgent() {
+        XCTAssertNil(suggests(claude("❯ ")))
+        XCTAssertNil(suggests(claude("❯ Try \"refactor <filepath>\"")))
+        XCTAssertNil(suggests(claude("❯ yes, fix it", footer: "  esc to interrupt")))
+        XCTAssertNil(suggests(claude("❯ No, exit", footer: " enter to confirm · esc to cancel")))
+        XCTAssertNil(suggests("❯ yes, fix it", row: 0))
+        XCTAssertNil(suggests(claude("❯ yes, fix it"), row: 90))
+        XCTAssertNil(suggests(claude("❯ yes, fix it"), kind: .codex))
+    }
+
     // MARK: pi (screens as pi 1.10 draws them in a 100-column terminal, 2026-12-15)
 
     private let piRule = String(repeating: "─", count: 100)

@@ -2363,6 +2363,8 @@ private struct ProjectActivityMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Keeps the clock running while the arc closes, so the spin never freezes mid-turn.
     @State private var settling = false
+    /// It has spun for a moment: Core Animation turns it from here (`LiveMotion`).
+    @State private var steady = false
 
     private static let spinPeriod: TimeInterval = 1.1
     private static let sweep: CGFloat = 0.75
@@ -2372,7 +2374,8 @@ private struct ProjectActivityMark: View {
     private static let doneScale: CGFloat = 6 / 9
 
     var body: some View {
-        let running = !reduceMotion && (working || settling)
+        let handed = steady && working && !reduceMotion
+        let running = !reduceMotion && !handed && (working || settling)
         let color = working ? Theme.working : Theme.done
         TimelineView(.animation(paused: !running)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
@@ -2390,14 +2393,24 @@ private struct ProjectActivityMark: View {
                     .opacity(working ? 0 : 1)
             }
         }
+        .opacity(handed ? 0 : 1)
+        .overlay {
+            if handed {
+                LiveMotion(shape: .arc(radius: (Self.diameter - Self.line) / 2, line: Self.line, sweep: Self.sweep,
+                                       period: Self.spinPeriod), color: color)
+            }
+        }
+        .transaction(value: handed) { $0.animation = nil }
         .frame(width: Self.diameter, height: Self.diameter)
         .scaleEffect(working ? 1 : Self.doneScale)
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.status, value: working)
         .task(id: working) {
-            guard !working else { settling = false; return }
-            settling = true
+            steady = false
+            settling = !working
             try? await Task.sleep(for: .seconds(0.6))
-            if !Task.isCancelled { settling = false }
+            guard !Task.isCancelled else { return }
+            settling = false
+            steady = working
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

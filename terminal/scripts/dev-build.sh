@@ -7,19 +7,23 @@
 #   scripts/dev-build.sh --tag NAME --derived-data DIR [build | test [xcodebuild args…] | open [app args…] | stop | clean]
 #
 #   build  (default) builds and prints the app's path.
-#   test   runs the CoralTerminal tests in the tagged build; extra args go to xcodebuild (-only-testing:…).
+#   test   builds, then runs the CoralTerminal tests in the tagged build; extra args go to xcodebuild (-only-testing:…).
 #   open   builds, then opens the app (open -n -g, so it never takes the person's focus) and prints its pid.
 #          For looking or captures pass -CoralTerminalBackground 1: the window opens under every other window, and
 #          the run is quiet (-CoralTerminalQuiet 1): no notification, banner, sound or Dock bounce, nothing comes forward.
 #   stop   ends this build's app, its socket host and its agent host, by pid and by its own paths only.
 #   clean  stop, unregister the agent if this build registered one, delete the data folder and DIR.
 #
+# Don't wrap this script in lockf: it takes the locks itself. Builds, one at a time across sessions, hold
+# /tmp/coral-xcb.lock; test runs, one at a time, hold /tmp/coral-test.lock, so nobody's build waits for a test run.
+# Called under `lockf /tmp/coral-xcb.lock` anyway, it takes neither, and the caller's lock covers all of it.
+#
 # NAME: lowercase letters, digits and dashes, up to 24. DIR: the session's scratchpad (e.g. <scratchpad>/dd), never
 # inside the repo. Data lives in ~/Library/Application Support/Coral Terminal Dev/NAME. Nothing here ever touches
 # the person's own Coral Terminal: no pkill by name, no quit by bundle id.
 set -euo pipefail
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 tag="" dd=""
 while [ $# -gt 0 ]; do
@@ -63,10 +67,32 @@ settings=(
 xcb=(xcodebuild -project "$here/CoralTerminal.xcodeproj" -scheme CoralTerminal -configuration Debug
      -destination 'platform=macOS' -derivedDataPath "$dd")
 
+build_lock="/tmp/coral-xcb.lock"
+test_lock="/tmp/coral-test.lock"
+
+# Whether a caller up the process tree runs this under `lockf` on the build lock: taking it again would wait forever.
+caller_has_lock() {
+  local p=$$ line
+  while [ "${p:-0}" -gt 1 ]; do
+    line="$(ps -o command= -p "$p" 2>/dev/null || true)"
+    case "$line" in lockf\ *"$build_lock"*|/usr/bin/lockf\ *"$build_lock"*) return 0 ;; esac
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ' || true)"
+  done
+  return 1
+}
+wrapped=0
+case "$action" in build|test|open) if caller_has_lock; then wrapped=1; fi ;; esac
+
+# locked LOCK CMD…: runs CMD holding LOCK. -k keeps the file, so no two holders lock different files.
+locked() {
+  local lock="$1"; shift
+  if [ "$wrapped" = 1 ]; then "$@"; else /usr/bin/lockf -k "$lock" "$@"; fi
+}
+
 build() {
   local log="$dd/dev-build-$tag.log"
   mkdir -p "$dd"
-  if ! "${xcb[@]}" build "${settings[@]}" >"$log" 2>&1; then
+  if ! locked "$build_lock" "${xcb[@]}" build "${settings[@]}" >"$log" 2>&1; then
     grep -E "error:|BUILD FAILED" "$log" | head -20 >&2
     echo "dev-build: build failed; full log: $log" >&2; exit 1
   fi
@@ -102,8 +128,16 @@ case "$action" in
     # The test app (and its socket host) runs outside xcodebuild's process group: a watchdog's SIGINT or SIGTERM
     # stops them here, by their paths.
     trap 'stop; exit 130' INT TERM
+    # NAME=value build settings go to both steps; the rest (-only-testing:…, -resultBundlePath) is for the test run.
+    build_args=()
+    for arg in "$@"; do
+      case "$arg" in -*) ;; *=*) build_args+=("$arg") ;; esac
+    done
     status=0
-    "${xcb[@]}" test "${settings[@]}" "$@" || status=$?
+    locked "$build_lock" "${xcb[@]}" build-for-testing "${settings[@]}" ${build_args[@]+"${build_args[@]}"} || status=$?
+    if [ "$status" = 0 ]; then
+      locked "$test_lock" "${xcb[@]}" test-without-building "${settings[@]}" "$@" || status=$?
+    fi
     stop
     exit "$status"
     ;;

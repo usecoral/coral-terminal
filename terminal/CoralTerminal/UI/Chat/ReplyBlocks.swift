@@ -21,7 +21,7 @@ struct ReplyBlocks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
-                view(block)
+                view(block, at: i)
                     .readingDirection(Self.direction(of: block))
                     .padding(.top, i == 0 ? 0 : Self.gap(after: blocks[i - 1], before: block))
             }
@@ -38,7 +38,8 @@ struct ReplyBlocks: View {
         case .paragraph(let s), .heading(let s): text = s
         case .list(let items): text = items.first?.text ?? ""
         case .table(let table): text = table.header.joined(separator: " ")
-        case .code: return .leftToRight
+        // A card keeps its head in place and turns its own text.
+        case .code, .draft: return .leftToRight
         }
         return TextDirection.isRightToLeft(text) ? .rightToLeft : nil
     }
@@ -49,7 +50,7 @@ struct ReplyBlocks: View {
         return 12
     }
 
-    @ViewBuilder private func view(_ block: ReplyBlock) -> some View {
+    @ViewBuilder private func view(_ block: ReplyBlock, at index: Int) -> some View {
         switch block {
         case .paragraph(let s):
             ReplyText(s)
@@ -62,6 +63,8 @@ struct ReplyBlocks: View {
             ReplyTable(table: table)
         case .code(let code):
             CodeBlockView(code: code)
+        case .draft(let draft):
+            DraftCard(original: draft, index: index)
         }
     }
 }

@@ -815,11 +815,25 @@ final class WorkspaceUI {
     /// Reads that from the tab's screen, never making a terminal. nil in tests and renders.
     @ObservationIgnored var terminalAskOnScreen: @MainActor (String) -> ChatLive.TerminalAsk? = { _ in nil }
 
+    /// The next prompt each tab's agent suggests in its own prompt row (`ChatLive.suggestion`), offered in the empty
+    /// message box.
+    private(set) var suggestions: [String: String] = [:]
+    /// Reads that from the tab's screen, never making a terminal. nil in tests and renders.
+    @ObservationIgnored var suggestionOnScreen: @MainActor (String) -> String? = { _ in nil }
+
+    /// The message box used it or sent something else: it leaves without waiting for the next look.
+    func dropSuggestion(_ tab: String) { suggestions[tab] = nil }
+
     /// Looks every half second while the tab's Chat shows. A card for the same ask may come right after its state, so
     /// an ask counts once two looks in a row saw it.
     func watchTerminalAsk(_ tab: TabItem) async {
         var last: ChatLive.TerminalAsk?
+        var lastSuggestion: String?
         while !Task.isCancelled {
+            // Two looks in a row for this one too: a screen half drawn, or a message on its way in, is neither.
+            let suggestion = suggestionOnScreen(tab.id)
+            if suggestion == lastSuggestion, suggestions[tab.id] != suggestion { suggestions[tab.id] = suggestion }
+            lastSuggestion = suggestion
             let now = terminalAskOnScreen(tab.id)
             if now == last, terminalAsks[tab.id] != now {
                 withAnimation(Motion.standard) { terminalAsks[tab.id] = now }
@@ -830,6 +844,7 @@ final class WorkspaceUI {
         }
         // Read again when Chat comes back: it may be answered by then.
         terminalAsks[tab.id] = nil
+        suggestions[tab.id] = nil
     }
 
     /// T5.1: sends the tab's message box into its agent (the window's `sendMessage`). nil in tests and renders.

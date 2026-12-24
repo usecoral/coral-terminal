@@ -20,7 +20,7 @@ final class BlockCatalogTests: XCTestCase {
     }
 
     private static func declares(_ type: String, in text: String) -> Bool {
-        TrustLayerTests.code(text).contains { $0.range(of: #"\bstruct \#(type)\b"#, options: .regularExpression) != nil }
+        text.contains(type) && TrustLayerTests.code(text).contains { $0.range(of: #"\bstruct \#(type)\b"#, options: .regularExpression) != nil }
     }
 
     func testTheCatalogListsEachBlock() {

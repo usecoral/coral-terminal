@@ -1,4 +1,9 @@
 {
+  "0.2.22": [
+    "Emails and messages as cards you can edit and copy.",
+    "Claude's suggested next message, in Chat's box.",
+    "Messages show at once, and long chats open faster."
+  ],
   "0.2.21": [
     "Change the model and effort beside Send.",
     "Hold Right ⌥ to talk to your agents.",

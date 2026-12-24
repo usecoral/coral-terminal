@@ -135,7 +135,10 @@ final class ChatWidthTests: XCTestCase {
         XCTAssertEqual(view.top, view.end, accuracy: 2, "still at the end")
 
         // Halfway up, inside an entry: the same words stay at the top, wider and narrower.
-        view.scroll.contentView.scroll(to: CGPoint(x: 0, y: view.end * 0.45))
+        // In a reply of several lines: a one-line prompt wouldn't wrap differently.
+        let reply = try XCTUnwrap(view.entries.frames.values.filter { $0.height > 100 && $0.minY > view.end * 0.4 }
+            .min { $0.minY < $1.minY })
+        view.scroll.contentView.scroll(to: CGPoint(x: 0, y: reply.minY + reply.height * 0.3))
         view.scroll.reflectScrolledClipView(view.scroll.contentView)
         pump(0.3)
         let place = try XCTUnwrap(ChatHold.at(view.top, in: view.entries.frames))

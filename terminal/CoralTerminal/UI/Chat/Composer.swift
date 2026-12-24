@@ -58,6 +58,8 @@ struct ComposerBar: View {
     private var settings: TerminalSettings { .shared }
     /// This box is being talked into (Figma V1.2).
     private var talking: Bool { talk.isListening(tab.id) }
+    /// The next prompt the agent suggests, while the box is empty: Tab or → puts it in.
+    private var suggestion: String? { text.isEmpty && !talking ? ui.suggestions[tab.id] : nil }
 
     /// This box takes the keyboard: through the window's request on the canvas, by itself in a block.
     private func focusComposer() {
@@ -119,10 +121,23 @@ struct ComposerBar: View {
 
     private var box: some View {
         let images = ui.chats.draftImages.images(for: tab.id, in: ui.images)
+        let edited = DraftEdits.shared.forNextMessage(in: ui.chats.draftsKey(for: tab.id))
         return VStack(alignment: .leading, spacing: 16) {
             if let changes = ui.changes(for: tab), !changes.session.comments.isEmpty || !changes.notes.isEmpty {
                 ComposerChips(state: changes)
                     .transition(.opacity)
+            }
+            if !edited.isEmpty {
+                ChipFlow(spacing: 6) {
+                    ForEach(edited) { waiting in
+                        ComposerChip(text: "Edited \(waiting.draft.kind.rawValue)", note: true) {
+                            DraftEdits.shared.hold(waiting.id)
+                            ui.announce("Your edited \(waiting.draft.kind.rawValue) stays out of the message")
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .transition(.opacity)
             }
             if !images.isEmpty {
                 DraftImageChips(images: images, remove: removeImage) { focusComposer() }
@@ -136,6 +151,15 @@ struct ComposerBar: View {
             ZStack(alignment: .topLeading) {
                 if talking {
                     liveWords
+                        .transition(.opacity)
+                } else if text.isEmpty, let suggestion {
+                    Text(suggestion)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(3)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Suggestion: \(suggestion). Tab uses it.")
+                        .id(suggestion)
                         .transition(.opacity)
                 } else if text.isEmpty {
                     (Text("Message \(tab.agentName)").foregroundStyle(Theme.textTertiary)
@@ -153,6 +177,7 @@ struct ComposerBar: View {
                     .accessibilityHidden(talking)
             }
             .animation(Motion.hover, value: text.isEmpty)
+            .animation(Motion.hover, value: suggestion)
             .animation(.easeOut(duration: 0.15), value: talking)
             if let name = blanks.current, !picks.isEmpty {
                 PicksRow(blank: name, picks: picks, selection: pickSelection) { value in fillCurrent(value) }
@@ -257,6 +282,7 @@ struct ComposerBar: View {
         .animation(Motion.standard, value: blanks.count > 0)
         // A chip comes or goes and the box grows or shrinks with it.
         .animation(reduceMotion ? Motion.hover : Motion.standard, value: images.map(\.id))
+        .animation(reduceMotion ? Motion.hover : Motion.standard, value: edited.map(\.id))
         .trustSheet(item: $saveDraft) { draft in
             SavePromptSheet(draft: draft, model: prompts) { saveDraft = nil }
         }
@@ -282,7 +308,10 @@ struct ComposerBar: View {
             if menuDismissedAt != nil, menuDismissedAt != new { menuDismissedAt = nil }
             menuSelection = 0
         }
-        .onChange(of: ui.composerClears[tab.id] ?? 0) { text = "" }
+        .onChange(of: ui.composerClears[tab.id] ?? 0) {
+            ui.dropSuggestion(tab.id)
+            text = ""
+        }
         .onChange(of: ui.composerRestores[tab.id] ?? 0) { text = ui.chats.drafts[tab.id] ?? "" }
         .onChange(of: menuRows != nil) { _, open in if open { loadCommands() } }
         .onChange(of: prompts.saveRequest?.id) { _, _ in
@@ -406,12 +435,12 @@ struct ComposerBar: View {
     private var hintLine: String {
         Self.hintLine(unfilledBlanks: blanks.unfilled, fillLine: fillLine, talking: talking ? talk.listening?.mode : nil,
                       empty: text.isEmpty, talkKey: settings.talkKey == .rightOption,
-                      sendWhenStop: settings.talkSendWhenStop)
+                      sendWhenStop: settings.talkSendWhenStop, suggests: suggestion != nil)
     }
 
-    /// Pure. While talking: how it ends. Empty and idle with the key on: how to talk. Else ⇧↵.
+    /// Pure. While talking: how it ends. With a suggestion: its key. Empty and idle with the key on: how to talk. Else ⇧↵.
     nonisolated static func hintLine(unfilledBlanks: Int, fillLine: String, talking: VoiceTalk.Mode?, empty: Bool,
-                                     talkKey: Bool, sendWhenStop: Bool) -> String {
+                                     talkKey: Bool, sendWhenStop: Bool, suggests: Bool = false) -> String {
         if let talking {
             let ends = switch (talking, sendWhenStop) {
             case (.hold, true): "let go to send"
@@ -422,6 +451,7 @@ struct ComposerBar: View {
             return ends + " · esc cancel"
         }
         if unfilledBlanks > 0 { return fillLine }
+        if suggests { return "tab to use suggestion" }
         if empty, talkKey { return sendWhenStop ? "hold right ⌥ to talk, let go to send" : "hold right ⌥ to talk" }
         return "⇧↵ new line"
     }
@@ -572,6 +602,12 @@ struct ComposerBar: View {
 
     /// Keys the menu or the blanks use. True when used; anything else types as usual.
     private func key(_ key: ComposerKey) -> Bool {
+        // Only with nothing typed, so no menu is open and no blank waits. Return never sends it unread.
+        if let suggestion, key == .tab || key == .right {
+            handle.replace(NSRange(location: 0, length: 0), with: suggestion)
+            ui.announce(suggestion)
+            return true
+        }
         if let result = fileMenu {
             let rows = result.rows
             switch key {
@@ -590,7 +626,7 @@ struct ComposerBar: View {
             case .escape:
                 menuDismissedAt = text
                 return true
-            case .commandEnter, .shiftTab:
+            case .commandEnter, .shiftTab, .right:
                 return false
             }
         }
@@ -610,7 +646,7 @@ struct ComposerBar: View {
             case .escape:
                 menuDismissedAt = text
                 return true
-            case .shiftTab:
+            case .shiftTab, .right:
                 return false
             }
         }
@@ -642,6 +678,8 @@ struct ComposerBar: View {
             withAnimation(Motion.standard) { fill = nil }
             ui.announce("Prompt taken out")
             return true
+        case .right:
+            return false
         }
     }
 
@@ -1515,14 +1553,15 @@ struct WaitingGlyph: Shape {
 
 /// The keys the `/` menu and the blanks may use.
 enum ComposerKey: Equatable {
-    case up, down, enter, commandEnter, escape, tab, shiftTab
+    case up, down, enter, commandEnter, escape, tab, shiftTab, right
 
-    /// ↑ ↓ ↵ ⌘↵ Esc Tab ⇧Tab with no other modifiers (⇧↵ stays a new line); nil for anything else.
+    /// ↑ ↓ → ↵ ⌘↵ Esc Tab ⇧Tab with no other modifiers (⇧↵ stays a new line); nil for anything else.
     init?(_ event: NSEvent) {
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         switch (event.keyCode, mods) {
         case (126, []): self = .up
         case (125, []): self = .down
+        case (124, []): self = .right
         case (36, []), (76, []): self = .enter
         case (36, .command), (76, .command): self = .commandEnter
         case (53, []): self = .escape

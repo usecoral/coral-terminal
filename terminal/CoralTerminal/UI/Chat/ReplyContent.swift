@@ -9,8 +9,11 @@ enum ReplyBlock: Equatable, Sendable {
     case list([AgentReply.Item])
     case table(AgentReply.Table)
     case code(CodeContent)
+    /// Text to paste elsewhere (`ReplyDraft`): a chat's replies only.
+    case draft(ReplyDraft)
 
-    static func make(_ text: String) -> [ReplyBlock] {
+    /// `drafts`: `email` and `message` fences become copy cards; without it (a file, a plan, a mod) they stay code.
+    static func make(_ text: String, drafts: Bool = false) -> [ReplyBlock] {
         let fences = CodeContent.fenceInfo(text)
         return AgentReply.blocks(text).map { block in
             switch block {
@@ -18,7 +21,8 @@ enum ReplyBlock: Equatable, Sendable {
             case .heading(let s): .heading(s)
             case .list(let items): .list(items)
             case .table(let t): .table(t)
-            case .code(let s): .code(CodeContent(s, info: fences[s]))
+            case .code(let s):
+                if drafts, let draft = ReplyDraft(s, info: fences[s]) { .draft(draft) } else { .code(CodeContent(s, info: fences[s])) }
             }
         }
     }
@@ -147,10 +151,11 @@ struct CodeContent: Equatable, Sendable {
         var body: [Substring]?
         var info = ""
         var indent = 0
+        var ticks = 3
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if body != nil {
-                if line.hasPrefix("```") {
+                if AgentReply.closesFence(line, ticks: ticks) {
                     let joined = body!.joined(separator: "\n").trimmingCharacters(in: .newlines)
                     if !info.isEmpty, !joined.isEmpty {
                         out[joined] = info
@@ -161,6 +166,7 @@ struct CodeContent: Equatable, Sendable {
                     body!.append(raw)
                 }
             } else if line.hasPrefix("```") {
+                ticks = line.prefix { $0 == "`" }.count
                 info = line.drop { $0 == "`" }.trimmingCharacters(in: .whitespaces)
                 indent = raw.prefix(while: \.isWhitespace).count
                 body = []

@@ -362,6 +362,17 @@ public enum Transcript {
         line["isSidechain"]?.bool != true
     }
 
+    /// What a block of an assistant `line` says to the user: a text block's text, or a progress update. Claude Code
+    /// saves some updates as `thinking` blocks on a line marked `thinkingDisplay: "updates"` and shows them like any
+    /// reply. Nil for other blocks, and for thinking without that mark, which it doesn't show as said.
+    static func saidText(_ block: JSONValue, in line: JSONValue) -> String? {
+        switch block["type"]?.string {
+        case "text": return block["text"]?.string
+        case "thinking" where line["thinkingDisplay"]?.string == "updates": return block["thinking"]?.string
+        default: return nil
+        }
+    }
+
     /// A user prompt (typed text or a slash command), as opposed to tool results, meta lines, local
     /// command output, or interrupt markers.
     static func isPrompt(_ line: JSONValue) -> Bool {

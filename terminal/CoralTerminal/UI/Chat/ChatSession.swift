@@ -21,7 +21,7 @@ struct ChatItem: Identifiable, Equatable, Sendable {
 
     init(_ entry: ConversationEntry) {
         self.entry = entry
-        blocks = entry.kind == .reply ? ReplyBlock.make(entry.text) : []
+        blocks = entry.kind == .reply ? ReplyBlock.make(entry.text, drafts: true) : []
         id = entry.id
     }
 
@@ -80,6 +80,13 @@ final class ChatSession {
     @ObservationIgnored var folder: String?
     @ObservationIgnored private var fileQueued: [String] = []
     @ObservationIgnored private var sent: [(id: UUID, text: String, at: Date)] = []
+    /// What the person just sent to an agent at rest, shown as their message from the moment they press send until the
+    /// file has it: the agent writes its file a moment later. Never among `items`, which are only the file's.
+    private(set) var fresh: [ChatItem] = []
+    /// Messages shown as sent that haven't gone in yet, oldest first (they go in one at a time).
+    @ObservationIgnored private var going: [UUID] = []
+    /// The file's prompts that took a fresh message's place: each shows where that message was, with no transition.
+    @ObservationIgnored private(set) var freshTakenBy: Set<String> = []
     /// What mods sent into this tab (I3.3, `AgentSendQueue`), oldest first, and the file's prompt each one turned out
     /// to be, by mark: the same prompt stays marked on every read.
     @ObservationIgnored private var modMarks: [ModSendMark] = []
@@ -96,6 +103,46 @@ final class ChatSession {
 
     /// A message sent from Chat waits at most this long to show up in the file.
     nonisolated static let sentLimit: TimeInterval = 600
+
+    // MARK: What is drawn
+
+    /// How many of the newest entries Chat draws when it opens: every entry drawn is laid out, so a long
+    /// conversation would make each click on its tab wait. "Show earlier" draws more.
+    nonisolated static let drawnAtOpen = 30
+    nonisolated static let drawnMore = 60
+    /// Past this many, the reader's next send (which goes to the end anyway) draws only the newest again.
+    nonisolated static let drawnLimit = 120
+    /// The first entry drawn; nil: all of them.
+    private(set) var drawnFrom: String?
+
+    /// The entries Chat draws: the newest ones, from `drawnFrom`.
+    var drawn: [ChatItem] {
+        guard let drawnFrom else { return items }
+        // The entry may have gone (a mod's bubble that became the file's copy).
+        guard let i = items.firstIndex(where: { $0.id == drawnFrom }) else { return items.suffix(Self.drawnAtOpen) }
+        return Array(items[i...])
+    }
+
+    /// There is more before the first entry drawn, read already or still in the file.
+    var hasEarlier: Bool { hasOlder || drawnFrom != nil && drawnFrom != items.first?.id }
+
+    /// Only the newest entries from now on: Chat was left, or its reader goes to the end.
+    func drawNewest() {
+        let first = items.count > Self.drawnAtOpen ? items[items.count - Self.drawnAtOpen].id : nil
+        if first != drawnFrom { drawnFrom = first }
+    }
+
+    /// "Show earlier": entries already read first, then the page before them.
+    func showEarlier() {
+        guard let anchor = drawn.first?.id, let i = items.firstIndex(where: { $0.id == anchor }), i > 0 else {
+            loadOlder()
+            return
+        }
+        drawnFrom = i > Self.drawnMore ? items[i - Self.drawnMore].id : nil
+        change = .prepended(anchor: anchor)
+        revision += 1
+    }
+
     private(set) var loadingOlder = false
     /// Entries that arrived at the end since the last refresh (the "↓ N new" pill counts them).
     private(set) var appended = 0
@@ -156,12 +203,17 @@ final class ChatSession {
     /// Points the session at a file (nil: no session). A new file starts over.
     func setFile(_ url: URL?, working: Bool? = nil) {
         guard url != file || state == .loading else { return }
+        let found = file == nil && url != nil
         file = url
         if let working { self.working = working }
         generation += 1
         modified = nil
         // Another conversation (`/clear`, a new session): what waited for the old one won't show in it.
         sent = []
+        // The first message is what makes the agent write a file: it stays until that file shows it.
+        if !found { fresh = [] }
+        freshTakenBy = []
+        drawnFrom = nil
         startTaskTakenBy = nil
         lastTurnEnded = nil
         fileQueued = []
@@ -267,6 +319,35 @@ final class ChatSession {
         reload()
     }
 
+    /// Reads the file again as it changes, while Chat shows it: a reply shows as the agent writes it, not on the next
+    /// 2 s check. Ends when the task is cancelled.
+    func followChanges() async {
+        guard let file else { return }
+        for await _ in Self.changes(of: file.path) {
+            // Lines come in bursts, and a slow read must not run back to back (`refreshIfChanged` keeps the same rule).
+            let wait = max(0.12, lastRead.addingTimeInterval(max(0.3, lastReadTook * 2.5)).timeIntervalSinceNow)
+            try? await Task.sleep(for: .seconds(wait))
+            while reading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(30)) }
+            guard !Task.isCancelled, file == self.file else { return }
+            await refreshIfChanged()
+        }
+    }
+
+    /// Yields when the file is written; changes that come before the last one was taken count as one.
+    nonisolated private static func changes(of path: String) -> AsyncStream<Void> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { stream in
+            let fd = open(path, O_EVTONLY | O_CLOEXEC)
+            // The 2 s check still sees it.
+            guard fd >= 0 else { stream.finish(); return }
+            let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend],
+                                                                   queue: .global(qos: .userInitiated))
+            source.setEventHandler { stream.yield() }
+            source.setCancelHandler { close(fd) }
+            stream.onTermination = { _ in source.cancel() }
+            source.resume()
+        }
+    }
+
     private func locateFile() async {
         guard let locate, !locating else { return }
         locating = true
@@ -284,11 +365,12 @@ final class ChatSession {
         let path = file.path
         let working = working
         let folder = folder
+        let known = Self.unmarked(items)
         reading = true
         let started = Date()
         Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                Self.read(path, before: nil, working: working, folder: folder)
+                Self.read(path, before: nil, working: working, folder: folder, known: known)
             }.value
             guard let self else { return }
             self.reading = false
@@ -325,6 +407,8 @@ final class ChatSession {
             let older = page.items.filter { !known.contains($0.id) }
             self.hasOlder = page.hasOlder
             guard !older.isEmpty else { return }
+            // All that was read shows once the reader asked for a page before it.
+            self.drawnFrom = nil
             self.items = older + self.items
             self.change = .prepended(anchor: anchor)
             self.revision += 1
@@ -338,6 +422,10 @@ final class ChatSession {
     private(set) var revealRequest: (id: String, serial: Int)?
 
     func reveal(_ id: String) {
+        // Before the entries drawn: draw from a little above it.
+        if let i = items.firstIndex(where: { $0.id == id }), !drawn.contains(where: { $0.id == id }) {
+            drawnFrom = items[max(0, i - 5)].id
+        }
         revealRequest = (id, (revealRequest?.serial ?? 0) + 1)
     }
 
@@ -346,14 +434,80 @@ final class ChatSession {
     private(set) var awaiting = false
     @ObservationIgnored private var awaitTimeout: Task<Void, Never>?
 
+    /// The person pressed send: their message shows at once, before the agent has it, and the face goes to the end.
+    /// Gives its id for `sendFailed`; nil when there is nothing to show (a command, images with no words).
+    func sending(_ text: String, now: Date = Date()) -> UUID? {
+        endRequests += 1
+        if drawn.count > Self.drawnLimit { drawNewest() }
+        setAwaiting(true)
+        guard let text = Self.shownWhenSent(text) else { return nil }
+        let id = UUID()
+        going.append(id)
+        withAnimation(Motion.standard) {
+            if working {
+                sent.append((id, text, now))
+                queued = Self.queued(file: fileQueued, sent: sent)
+            } else {
+                fresh.append(ChatItem(ConversationEntry(id: id.uuidString, kind: .prompt, at: now, text: text, origin: .mac)))
+            }
+        }
+        return id
+    }
+
+    /// It went in.
+    func sendArrived(_ id: UUID?) { going.removeAll { $0 == id } }
+
+    /// It didn't go in: its words are back in the message box, or Coral can't say, so it no longer shows as sent.
+    /// `behind`: nor did any message that waited behind it (`SendLine`).
+    func sendFailed(_ id: UUID?, behind: Bool) {
+        let gone = Set(behind ? going + [id].compactMap { $0 } : [id].compactMap { $0 })
+        going.removeAll { gone.contains($0) }
+        if going.isEmpty { setAwaiting(false) }
+        guard !gone.isEmpty else { return }
+        withAnimation(Motion.standard) {
+            sent.removeAll { gone.contains($0.id) }
+            fresh.removeAll { message in gone.contains { $0.uuidString == message.id } }
+            queued = Self.queued(file: fileQueued, sent: sent)
+        }
+    }
+
+    /// What a sent message shows as before the file has it. A command (`/clear`, `!ls`) may never show as a prompt.
+    private static func shownWhenSent(_ text: String?) -> String? {
+        guard let text = normalized(text), !text.isEmpty, !text.hasPrefix("/"), !text.hasPrefix("!") else { return nil }
+        return text
+    }
+
+    /// Fresh messages the file still doesn't show, and its prompts that are the others: any prompt of the person's
+    /// written since (the agent may keep the words another way; one with no time counts when it isn't among the entries read `before`).
+    /// One the agent queued shows in its queue instead.
+    nonisolated static func stillFresh(_ fresh: [ChatItem], items: [ChatItem], before: Set<String> = [], fileQueued: [String] = [],
+                                       now: Date = Date()) -> (left: [ChatItem], takenBy: Set<String>) {
+        guard !fresh.isEmpty else { return ([], []) }
+        var prompts = items.filter { $0.entry.kind == .prompt && $0.fromMod == nil && !$0.unverifiedMod }
+        var inQueue = fileQueued.compactMap { normalized(withoutPlaceholders($0)) }
+        var takenBy: Set<String> = []
+        let left = fresh.filter { message in
+            guard let at = message.entry.at, now.timeIntervalSince(at) < sentLimit else { return false }
+            if let i = inQueue.firstIndex(of: message.entry.text) {
+                inQueue.remove(at: i)
+                return false
+            }
+            guard let i = prompts.firstIndex(where: { prompt in
+                prompt.entry.at.map { $0 >= at - 1 } ?? !before.contains(prompt.id)
+            }) else { return true }
+            takenBy.insert(prompts.remove(at: i).id)
+            return false
+        }
+        return (left, takenBy)
+    }
+
     /// The reader's message went in: the face shows the end and follows the reply. Sent while the agent works, the
     /// message waits as queued until the agent's file has it (an idle agent reads it at once). A command (`/clear`,
     /// `!ls`) may never show as a prompt, so it doesn't wait.
     func showEnd(sent text: String? = nil) {
         endRequests += 1
         setAwaiting(true)
-        guard working, let text = Self.normalized(text), !text.isEmpty, !text.hasPrefix("/"), !text.hasPrefix("!")
-        else { return }
+        guard working, let text = Self.shownWhenSent(text) else { return }
         sent.append((UUID(), text, Date()))
         withAnimation(Motion.standard) { queued = Self.queued(file: fileQueued, sent: sent) }
     }
@@ -498,14 +652,24 @@ final class ChatSession {
         (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
     }
 
-    nonisolated static func read(_ path: String, before: String?, working: Bool, folder: String? = nil) -> ReadResult {
+    /// The files read last, decoded: a file is read again on every change while its Chat shows.
+    nonisolated private static let cache = TranscriptCache()
+
+    /// `known`: entries read before; one that didn't change is used again, its text already laid out in blocks.
+    nonisolated static func read(_ path: String, before: String?, working: Bool, folder: String? = nil,
+                                 known: [ChatItem] = []) -> ReadResult {
         let modified = modificationDate(path)
         // The newest page only: an older one says nothing about now.
         let ended = before != nil ? nil
             : Transcript.tail(path, minBytes: 64 << 10, maxBytes: 256 << 10) { turnEnded($0) != nil }.flatMap(turnEnded)
-        guard let page = ConversationReader.page(transcriptAt: path, before: before, limit: pageSize, working: working)
+        guard let page = ConversationReader.page(transcriptAt: path, before: before, limit: pageSize, working: working,
+                                                 cache: cache)
         else { return ReadResult(page: nil, modified: modified, turnEnded: ended) }
-        let items = page.entries.filter { $0.kind != .unknown }.map { ChatItem($0) }
+        let byID = Dictionary(known.map { ($0.entry.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let items = page.entries.filter { $0.kind != .unknown }.map { entry in
+            if let old = byID[entry.id], old.entry == entry { return old }
+            return ChatItem(entry)
+        }
         let mentions = CodeFiles.mentions(items, folder: folder)
         return ReadResult(page: .init(items: items, hasOlder: page.hasOlder, now: page.now, queued: page.queued,
                                       codeFiles: CodeFiles.match(items, also: Array(mentions.values)),
@@ -544,7 +708,7 @@ final class ChatSession {
         }
         let first = state != .loaded
         // The start task was on screen (T5.16): the file's own copy of it takes its place, where it is.
-        let takenBy = startTask.flatMap { Self.takesStart($0, page: page) }
+        let startTakenBy = startTask.flatMap { Self.takesStart($0, page: page) }
         // Keep older entries already on screen: everything before the new page's first entry stays.
         var merged = page.items
         var olderKept = false
@@ -565,15 +729,18 @@ final class ChatSession {
         if !page.mentions.isEmpty { mentions.merge(page.mentions) { _, new in new } }
         sent = Self.unseen(sent, items: merged, fileQueued: page.queued)
         let waiting = Self.queued(file: page.queued, sent: sent)
-        let changed = merged != items || page.now != now || waiting != queued
+        let (left, takenBy) = Self.stillFresh(fresh, items: merged, before: Set(current.map(\.id)), fileQueued: page.queued)
+        let changed = merged != items || page.now != now || waiting != queued || left != fresh
         guard changed || first else { return }
         // From the start task the column fades to the file's entries; its own copy of the task swaps in place.
         withAnimation(first && startTask == nil ? nil : Motion.standard) {
             if startTask != nil {
-                startTaskTakenBy = takenBy
+                startTaskTakenBy = startTakenBy
                 startTask = nil
             }
             items = merged
+            freshTakenBy.formUnion(takenBy)
+            fresh = left
             hasOlder = olderKept ? hasOlder : page.hasOlder
             now = page.now
             queued = waiting
@@ -581,6 +748,7 @@ final class ChatSession {
             if !first { appended += newAtEnd }
             if newAtEnd > 0, let last = lastReal, last.entry.kind != .prompt { awaiting = false }
         }
+        if first { drawNewest() }
         change = first ? .reset : .updated
         revision += 1
     }
@@ -761,6 +929,10 @@ final class ChatStore {
         return session
     }
 
+    /// The chat the tab's edited drafts belong to (`DraftEdits`): its session file, once it has one. The
+    /// whole path: every Antigravity and Copilot session file has the same name.
+    func draftsKey(for tabID: String) -> String? { sessions[tabID]?.file?.path }
+
     /// "Open session file…": the tab reads this file instead (until the window closes).
     func open(_ url: URL, for tab: TabItem) {
         overrides[tab.id] = url
@@ -938,6 +1110,13 @@ final class ChatStore {
         }
         return live.sessionID
     }
+
+    /// The person pressed send in the tab's message box (`ChatSession.sending`).
+    func sending(_ tabID: String, text: String) -> UUID? { sessions[tabID]?.sending(text) }
+
+    func sendArrived(_ tabID: String, _ id: UUID?) { sessions[tabID]?.sendArrived(id) }
+
+    func sendFailed(_ tabID: String, _ id: UUID?, behind: Bool) { sessions[tabID]?.sendFailed(id, behind: behind) }
 
     /// The reader's message went into the tab's agent (T5.1): its Chat face scrolls to the end.
     func showEnd(_ tabID: String, sent text: String? = nil) {

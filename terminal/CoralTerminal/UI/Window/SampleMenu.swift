@@ -211,6 +211,23 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                     else { return }
                     controller.ui.setFace(.chat, for: tab)
                     controller.ui.chats.drafts[tab.id] = ""
+                    // `-SampleDraftEdit 1`: the chat's first copy card with a word changed, so its chip shows (CC6).
+                    if LaunchArgument.integer("SampleDraftEdit") == 1 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            MainActor.assumeIsolated {
+                                let session = controller.ui.chats.session(for: tab, in: controller.model.tabs)
+                                let drafts = session.items.flatMap { item in
+                                    item.blocks.enumerated().compactMap { i, block in
+                                        if case .draft(let d) = block { (draft: d, place: "\(item.id)#\(i)") } else { nil }
+                                    }
+                                }
+                                guard let chat = controller.ui.chats.draftsKey(for: tab.id), let first = drafts.first else { return }
+                                var mine = first.draft
+                                mine.body = mine.body.replacingOccurrences(of: "You were right", with: "Good catch")
+                                DraftEdits.shared.set(mine, for: first.draft, session: chat, place: first.place)
+                            }
+                        }
+                    }
                     controller.ui.restoreComposer(tab.id, text: text)
                     controller.ui.focusComposer()
                 }
@@ -299,6 +316,45 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                         MainActor.assumeIsolated {
                             guard let path = LaunchArgument.string("SampleModelShot"), path.hasPrefix("/"), path.hasSuffix(".png"),
+                                  let view = controller.window.contentView,
+                                  let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+                            view.cacheDisplay(in: view.bounds, to: bitmap)
+                            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                        }
+                    }
+                }
+            }
+        }
+        // `-SampleSuggestion TEXT` draws Claude Code's prompt box with TEXT suggested in it on a Claude tab's terminal, so
+        // its Chat offers it the way a live one does; `-SampleSuggestionDraft 1` puts the cursor after TEXT, as in a
+        // draft, and nothing is offered; `-SampleSuggestionShot PATH.png` then draws the window. Renders only.
+        if let words = LaunchArgument.string("SampleSuggestion") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                MainActor.assumeIsolated {
+                    guard let controller = WorkspaceWindowController.current,
+                          let tab = controller.model.tabs.first(where: { $0.kind == .claudeCode && controller.model.ask(for: $0.id) == nil })
+                    else { return }
+                    controller.actions.perform(.tabFocus(tab.id))
+                    controller.ui.setFace(.chat, for: tab)
+                    let rule = String(repeating: "\u{2500}", count: 40)
+                    let column = LaunchArgument.integer("SampleSuggestionDraft") == 1 ? 3 + words.count : 3
+                    let surface = controller.store.surface(for: tab.id)
+                    // Once the tab's own shell has drawn its prompt, which would go over the box.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        MainActor.assumeIsolated {
+                            surface?.showSampleOutput(
+                                "\u{1B}[2J\u{1B}[HShould I fix it?\r\n\r\n\(rule)\r\n\u{276F} \u{1B}[38;5;240m\(words)\u{1B}[39m\r\n\(rule)\r\n  ? for shortcuts\u{1B}[4;\(column)H")
+                        }
+                    }
+                    controller.ui.suggestionOnScreen = { [weak controller] id in
+                        guard let surface = controller?.store.existing(id), let cursor = surface.cursorCell,
+                              let screen = surface.activeText() else { return nil }
+                        return ChatLive.suggestion(.claudeCode, screen: screen, cursor: cursor)
+                    }
+                    controller.ui.focusComposer()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                        MainActor.assumeIsolated {
+                            guard let path = LaunchArgument.string("SampleSuggestionShot"), path.hasPrefix("/"), path.hasSuffix(".png"),
                                   let view = controller.window.contentView,
                                   let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
                             view.cacheDisplay(in: view.bounds, to: bitmap)

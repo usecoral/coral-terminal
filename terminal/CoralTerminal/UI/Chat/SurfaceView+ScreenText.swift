@@ -17,6 +17,21 @@ extension SurfaceView {
     /// 10 MB under the renderer's lock on every read. History needs an API Ghostty doesn't have yet.
     func activeText() -> String? { text(GHOSTTY_POINT_ACTIVE) }
 
+    /// The cell the program's cursor is in, from the top left of its screen (`activeText`'s line and column while no
+    /// line above it wraps). nil with no surface or grid.
+    var cursorCell: (row: Int, column: Int)? {
+        guard let surface else { return nil }
+        let size = ghostty_surface_size(surface)
+        // The middle of the cell across and its bottom edge down, in points; `height` is one cell's.
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        guard size.cell_width_px > 0, size.cell_height_px > 0, height > 0 else { return nil }
+        // The scale the engine used, not a window's: with Chat showing, the terminal is in none.
+        let cellWidth = Double(size.cell_width_px) * height / Double(size.cell_height_px)
+        return (Int(((y - Self.gridInset.height) / height).rounded()) - 1,
+                Int(((x - Self.gridInset.width) / cellWidth).rounded(.down)))
+    }
+
     private func text(_ tag: ghostty_point_tag_e) -> String? {
         guard let surface else { return nil }
         let selection = ghostty_selection_s(

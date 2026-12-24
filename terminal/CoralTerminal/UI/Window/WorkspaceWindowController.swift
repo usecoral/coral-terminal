@@ -416,6 +416,14 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
                                         needsYou: self.model.tabs.first { $0.id == tab }?.status == .needsYou,
                                         hooked: self.model.hasHostState(of: tab))
         }
+        ui.suggestionOnScreen = { [weak self] tab in
+            // A tab at work has none, so its screen isn't read.
+            guard let self, let launch = self.model.launches[tab], launch.kind == .claudeCode, launch.state == .started,
+                  self.model.tabs.first(where: { $0.id == tab })?.status != .working,
+                  let surface = self.store.existing(tab), let cursor = surface.cursorCell,
+                  let screen = surface.activeText() else { return nil }
+            return ChatLive.suggestion(launch.kind, screen: screen, cursor: cursor)
+        }
         ui.liveChat = AgentLink.typing
         // No hook ever reached the host for this agent (hooks not installed, or an older coral-hook that doesn't know
         // every host's socket): its own file says when a turn ends or starts, so the tab doesn't stay "working".
@@ -3141,6 +3149,9 @@ extension WorkspaceWindowController {
         }
         let typed = queued?.text ?? ui.chats.drafts[tab.id] ?? ""
         let notes = fromBox ? changes?.messageNotes ?? "" : ""
+        // The person's own version of an email or message the agent wrote rides along with their words (Figma CC6).
+        // A message that waits in the queue takes them when it goes, so one taken out of the queue loses none.
+        let edited = DraftEdits.carries(typed) ? DraftEdits.shared.forNextMessage(in: ui.chats.draftsKey(for: tab.id)) : []
         let text = notes.isEmpty ? typed : typed.isEmpty ? notes : notes + "\n\n" + typed
         let images = fromBox ? ui.chats.draftImages.images(for: tab.id, in: ui.images) : []
         guard MessageSend.Message(text: text, images: images).hasText || !images.isEmpty else { return }
@@ -3186,7 +3197,7 @@ extension WorkspaceWindowController {
                     return
                 }
                 return sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
-                               changes: changes, fromBox: fromBox)
+                               changes: changes, fromBox: fromBox, edited: edited)
             }
             ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id)
             ui.clearComposer(tab.id)
@@ -3195,7 +3206,7 @@ extension WorkspaceWindowController {
             return
         }
         sendNow(tab, text: text, images: images, launch: launch, agent: agent, session: session, link: link,
-                changes: changes, fromBox: fromBox)
+                changes: changes, fromBox: fromBox, edited: edited)
     }
 
     /// Which agent run a queued message is for: the launch's start (a start again makes a new one). Empty in the
@@ -3203,16 +3214,20 @@ extension WorkspaceWindowController {
     static func queueAgent(_ launch: TabLaunch) -> String { launch.scriptID ?? launch.sessionID ?? "" }
 
     func sendNow(_ tab: TabItem, text: String, images: [PastedImage], launch: TabLaunch, agent: HookAgent,
-                         session: UUID, link: AgentLink, changes: ChangesState?, fromBox: Bool) {
+                         session: UUID, link: AgentLink, changes: ChangesState?, fromBox: Bool,
+                 edited: [DraftEdits.Waiting] = []) {
         // File chips (T5.13) in the form this agent takes them.
         let folder = launch.workingFolder ?? model.projects.first { $0.id == tab.projectID }?.folder
         let message = MessageSend.Message(text: ComposerFileChips.forAgent(text, kind: launch.kind, folder: folder),
-                                          images: images)
+                                          images: images, edited: edited)
+        DraftEdits.shared.ride(edited)
         if fromBox {
             ui.clearComposer(tab.id)
             changes?.clearMessageNotes()
             _ = ui.chats.draftImages.take(tab.id, store: ui.images)
         }
+        // It shows in Chat now, not once the agent has read it and written it down.
+        let shown = ui.chats.sending(tab.id, text: message.typed)
         // The person's own message goes before anything a mod holds for this agent (I3).
         ui.chats.sends.personSending(tab.id)
         sends.add(message, tab: tab.id) { [weak self] message in
@@ -3233,14 +3248,17 @@ extension WorkspaceWindowController {
             guard self.hasTab(tab.id) else { return .stopped }
             if outcome == .sent {
                 self.ui.images.markSent(riding)
-                self.ui.chats.showEnd(tab.id, sent: message.text)
+                self.ui.chats.sendArrived(tab.id, shown)
                 try? await Task.sleep(for: .milliseconds(500))
                 self.ui.chats.poke(tab.id)
             }
             return outcome
         } finish: { [weak self] message, outcome, behind in
             // One that never went out holds nothing back.
-            if outcome != .sent { self?.ui.chats.sends.personSendEnded(tab.id, sent: false, at: Date()) }
+            if outcome != .sent {
+                self?.ui.chats.sends.personSendEnded(tab.id, sent: false, at: Date())
+                self?.ui.chats.sendFailed(tab.id, shown, behind: outcome != .nothing)
+            }
             self?.sendEnded(tab, message, outcome, behind: behind)
         }
     }

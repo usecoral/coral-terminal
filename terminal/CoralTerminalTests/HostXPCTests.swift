@@ -123,9 +123,14 @@ final class HostXPCTests: XCTestCase {
     }
 
     /// T4.1: the bundle's helpers, and no coral-attach among them (an incremental build removes one left from before).
+    /// A Debug build also carries coral-memory when the memory package is beside the app (memory is on in dev only).
     func testTheBundleCarriesNoRelay() throws {
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: Self.bundle + "/Contents/Helpers").sorted(),
-                       ["coral-hook", "coral-pty-host", "coral-terminal"])
+        let helpers = try FileManager.default.contentsOfDirectory(atPath: Self.bundle + "/Contents/Helpers").sorted()
+        XCTAssertEqual(helpers.filter { $0 != "coral-memory" }, ["coral-hook", "coral-pty-host", "coral-terminal"])
+        XCTAssertFalse(helpers.contains("coral-attach"))
+        #if !DEBUG
+        XCTAssertFalse(helpers.contains("coral-memory"), "memory ships off: a release build never carries its helper")
+        #endif
     }
 
     // MARK: Streams end to end

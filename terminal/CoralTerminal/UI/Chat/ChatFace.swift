@@ -34,7 +34,7 @@ struct ChatFace: View {
     }
 
     private var shown: Shown {
-        if session.state == .loaded || session.startTask != nil || MCPCards.shared.cards[tab.id] != nil { return .transcript }
+        if session.state == .loaded || session.startTask != nil || !session.fresh.isEmpty || MCPCards.shared.cards[tab.id] != nil { return .transcript }
         if session.agentStarting { return .starting }
         return session.state == .loading ? .loading : .empty
     }
@@ -77,6 +77,8 @@ struct ChatFace: View {
                 await session.refreshIfChanged()
             }
         }
+        .task(id: session.file) { await session.followChanges() }
+        .onDisappear { session.drawNewest() }
         // While the agent starts: looks every 250 ms whether it has drawn its screen (T5.16).
         .task(id: session.agentStarting) {
             // At once too: the agent may have drawn while this face was hidden.
@@ -114,10 +116,13 @@ struct ChatFace: View {
             // All code's "show in chat": the entry comes to the middle of the view.
             .onChange(of: session.revealRequest?.serial) {
                 guard let id = session.revealRequest?.id else { return }
-                if reduceMotion {
-                    proxy.scrollTo(id, anchor: .center)
-                } else {
-                    withAnimation(Motion.standard) { proxy.scrollTo(id, anchor: .center) }
+                // After this pass: an entry from before the ones drawn has just been added.
+                DispatchQueue.main.async {
+                    if reduceMotion {
+                        proxy.scrollTo(id, anchor: .center)
+                    } else {
+                        withAnimation(Motion.standard) { proxy.scrollTo(id, anchor: .center) }
+                    }
                 }
             }
             // The reader's own message went in: show the end, and keep following it as the reply comes.
@@ -238,16 +243,17 @@ struct ChatTranscript: View {
     var body: some View {
         // Until the file has entries, a just-started tab's task is the first message (T5.16).
         let mcp = MCPCards.shared
-        let items = session.items.isEmpty ? session.startTask.map { [$0] } ?? [] : session.items
+        let items = session.items.isEmpty ? session.startTask.map { [$0] } ?? [] : session.drawn
+        let hasOlder = session.hasEarlier
         let mcpCard = mcp.cards[tab.id]
         let mcpPlace = mcpCard.flatMap { MCPCards.place($0.openedAt, in: items) }
         let working = tab.status == .working
         let starting = session.agentStarting
         let live = working ? Self.liveSteps(items) : nil
-        let cards = MissionPlacement(tab: tab, items: items, hasOlder: session.hasOlder)
+        let cards = MissionPlacement(tab: tab, items: items, hasOlder: hasOlder)
         VStack(alignment: .leading, spacing: 16) {
-            if session.hasOlder {
-                ShowEarlier(loading: session.loadingOlder) { session.loadOlder() }
+            if hasOlder {
+                ShowEarlier(loading: session.loadingOlder) { session.showEarlier() }
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
             }
@@ -265,16 +271,21 @@ struct ChatTranscript: View {
                     .id(item.id)
                     // The start task and the file's copy of it look the same: one swaps for the other in place.
                     .transition(item.id == ChatSession.startTaskID || item.id == session.startTaskTakenBy
-                        ? .identity : .opacity)
+                        || session.freshTakenBy.contains(item.id) ? .identity : .opacity)
                 cards.view(.after(item.id))
                 if let mcpCard, mcpPlace == item.id { MCPCardEntry(card: mcpCard) }
             }
             cards.view(.end)
             // Under the last turn, once it ended and changed files: put them back as the turn found them.
-            if !working, !starting, items.last?.entry.kind == .turnEnd, let changes, changes.undoTurn != nil,
+            if !working, !starting, session.fresh.isEmpty, items.last?.entry.kind == .turnEnd, let changes, changes.undoTurn != nil,
                !(changes.session.sets[.thisTurn]?.files.isEmpty ?? true) {
                 UndoTurnButton(state: changes)
                     .transition(.opacity)
+            }
+            // Just sent, and not in the file yet: the file's own copy takes its place, looking the same.
+            ForEach(session.fresh) { item in
+                ChatEntryView(item: item)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             // Right under the newest message, where the eye is: "Thinking" from the send until the agent writes.
             if working || session.awaiting || starting {

@@ -453,6 +453,123 @@ final class SessionFilesTests: XCTestCase {
         XCTAssertTrue(session.queued.isEmpty, "another conversation starts with nothing waiting")
     }
 
+    /// A prompt line as Claude Code writes it, at `at`.
+    private func promptLine(_ text: String, id: String, at: Date) -> String {
+        let stamp = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        return #"{"type":"user","uuid":"\#(id)","timestamp":"\#(stamp)","message":{"role":"user","content":"\#(text)"}}"#
+    }
+
+    @MainActor
+    private func until(_ what: String, _ done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(5)
+        while !done(), Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    @MainActor
+    func testASendToAnAgentAtRestShowsAtOnceAndTheFilesCopyTakesItsPlace() async throws {
+        let old = Date().addingTimeInterval(-600)
+        let file = try write("fresh.jsonl", promptLine("commit", id: "u1", at: old) + "\n")
+        let session = ChatSession(tabID: "t")
+        session.setFile(file, working: false)
+        try await until("read") { session.state == .loaded }
+        let id = session.sending("commit\n")
+        XCTAssertEqual(session.fresh.map(\.entry.text), ["commit"], "shows the moment it is sent")
+        XCTAssertTrue(session.awaiting)
+        XCTAssertEqual(session.items.count, 1, "never among the file's entries")
+        session.sendArrived(id)
+        // An older message with the same words isn't it.
+        session.reload()
+        // lint: allow sleep-then-assert: nothing may change, so there is nothing to poll for
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(session.fresh.count, 1)
+        // The file is followed: no check asks for this read.
+        let follow = Task { await session.followChanges() }
+        defer { follow.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((promptLine("commit", id: "u2", at: Date()) + "\n").utf8))
+        try handle.close()
+        try await until("the file has it") { session.items.count == 2 }
+        XCTAssertTrue(session.fresh.isEmpty)
+        XCTAssertEqual(session.freshTakenBy, [try XCTUnwrap(session.items.last?.id)])
+    }
+
+    @MainActor
+    func testASendThatDidNotGoInStopsShowingWithThoseBehindIt() {
+        let session = ChatSession(tabID: "t")
+        XCTAssertNil(session.sending("/clear"), "a command may never show as a prompt")
+        XCTAssertTrue(session.fresh.isEmpty)
+        let first = session.sending("one")
+        session.sendArrived(first)
+        let second = session.sending("two")
+        _ = session.sending("three")
+        XCTAssertEqual(session.fresh.map(\.entry.text), ["one", "two", "three"])
+        session.sendFailed(second, behind: true)
+        XCTAssertEqual(session.fresh.map(\.entry.text), ["one"], "the one that went in stays")
+        XCTAssertFalse(session.awaiting)
+        session.setWorking(true)
+        let queued = session.sending("four")
+        XCTAssertEqual(session.queued.map(\.text), ["four"], "a working agent's waits as queued")
+        session.sendFailed(queued, behind: false)
+        XCTAssertTrue(session.queued.isEmpty)
+    }
+
+    @MainActor
+    func testAFirstMessageStaysWhileTheAgentsFileIsFound() throws {
+        let session = ChatSession(tabID: "t")
+        session.setFile(nil)
+        _ = session.sending("hello")
+        session.setFile(try write("found.jsonl", ""))
+        XCTAssertEqual(session.fresh.count, 1, "the file it made the agent write")
+        session.setFile(try write("cleared.jsonl", ""))
+        XCTAssertTrue(session.fresh.isEmpty, "another conversation")
+    }
+
+    func testAFreshMessageTheAgentQueuedShowsInTheQueue() {
+        let at = Date()
+        let fresh = [ChatItem(CoralKit.ConversationEntry(id: "f", kind: .prompt, at: at, text: "go on"))]
+        XCTAssertEqual(ChatSession.stillFresh(fresh, items: []).left, fresh)
+        // An agent that writes no times: only a prompt that wasn't there before is it.
+        let undated = [ChatItem(CoralKit.ConversationEntry(id: "p", kind: .prompt, at: nil, text: "go on"))]
+        XCTAssertEqual(ChatSession.stillFresh(fresh, items: undated, before: ["p"]).left, fresh)
+        XCTAssertEqual(ChatSession.stillFresh(fresh, items: undated).takenBy, ["p"])
+        XCTAssertTrue(ChatSession.stillFresh(fresh, items: [], fileQueued: ["go on"]).left.isEmpty)
+        XCTAssertTrue(ChatSession.stillFresh(fresh, items: [], now: at + ChatSession.sentLimit + 1).left.isEmpty)
+    }
+
+    @MainActor
+    func testChatDrawsTheNewestAndShowsEarlierInSteps() async throws {
+        let start = Date().addingTimeInterval(-9000)
+        let lines = (0..<130).map { promptLine("m\($0)", id: "u\($0)", at: start + Double($0)) }
+        let file = try write("long.jsonl", lines.joined(separator: "\n") + "\n")
+        let session = ChatSession(tabID: "t")
+        session.setFile(file, working: false)
+        try await until("read") { session.state == .loaded }
+        XCTAssertEqual(session.items.count, 130)
+        XCTAssertEqual(session.drawn.map(\.entry.text), (100..<130).map { "m\($0)" })
+        XCTAssertTrue(session.hasEarlier)
+        XCTAssertFalse(session.hasOlder, "all of it is read")
+        let anchor = try XCTUnwrap(session.drawn.first?.id)
+        session.showEarlier()
+        XCTAssertEqual(session.drawn.count, 90)
+        XCTAssertEqual(session.change, .prepended(anchor: anchor))
+        session.showEarlier()
+        XCTAssertEqual(session.drawn.count, 130)
+        XCTAssertFalse(session.hasEarlier)
+        session.drawNewest()
+        XCTAssertEqual(session.drawn.count, 30, "Chat was left")
+        let early = session.items[40].id
+        session.reveal(early)
+        XCTAssertTrue(session.drawn.contains { $0.id == early }, "what is brought into view is drawn")
+        _ = session.sending("next")
+        XCTAssertEqual(session.drawn.count, 95, "a few more don't matter")
+        session.showEarlier()
+        _ = session.sending("and next")
+        XCTAssertEqual(session.drawn.count, 30, "the reader goes to the end")
+    }
+
     @MainActor
     func testASendShowsThinkingUntilTheAgentWorks() {
         let session = ChatSession(tabID: "t")

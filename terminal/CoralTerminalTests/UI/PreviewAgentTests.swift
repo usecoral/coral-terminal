@@ -55,7 +55,7 @@ final class PreviewAgentTests: XCTestCase {
         let started = try reply(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_agent","arguments":{"agent":"codex"}}}"#)
         XCTAssertNotNil(started["error"])
         let hello = try reply(#"{"jsonrpc":"2.0","id":3,"method":"initialize","params":{}}"#)
-        XCTAssertEqual((hello["result"] as? [String: Any])?["instructions"] as? String, FacePreview.guide)
+        XCTAssertEqual((hello["result"] as? [String: Any])?["instructions"] as? String, FaceDraft.guide + "\n\n" + FacePreview.guide)
     }
 
     @MainActor

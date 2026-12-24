@@ -31,6 +31,10 @@ enum SampleChats {
             (false, 15, "It waited on the real clock, so a slow run timed out. It now uses a fake clock."),
             (true, 14, "Run it 50 times."),
             (false, 12, "50 of 50 passed."),
+            (true, 11, "Write Dwight a reply, the login problem is fixed."),
+            (false, 11, "Here's a reply to Dwight:\n\n```email\nTo: dwight@example.com\nSubject: Re: Can't sign in\n\nHi Dwight,\n\nYou were right, sign-in failed about one time in ten. We found the cause and fixed it.\n\nThe fix is live, so there's nothing to update on your side. If it happens again, reply here and I'll look the same day.\n\nBest,\nPam\n```\n\nNothing has been sent."),
+            (true, 11, "Same in Hebrew, and a short update for Slack."),
+            (false, 11, "```email\nTo: dwight@example.com\nSubject: ההתחברות תוקנה\n\nהיי דווייט,\n\nצדקת, ההתחברות נכשלה בערך פעם בעשר. מצאנו את הסיבה ותיקנו.\n\nתודה,\nפאם\n```\n\nFor the team channel:\n\n```message\nSign-in is fixed. The flaky auth test was waiting on the real clock; it now passes 50 of 50.\n```"),
         ],
         "claude-3": [
             (true, 25, "Move staging to the new stack, then retire the old one."),

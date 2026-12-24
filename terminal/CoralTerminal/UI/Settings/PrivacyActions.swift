@@ -164,7 +164,7 @@ enum PrivacyActions {
     /// `MEM4.1`), and restarts. When some files stay, says so and offers the folder instead of restarting.
     static func erase(_ settings: TerminalSettings) async {
         guard !agentsWorking else { return }
-        let baseInfo = "Projects, groups, tabs, notes, pasted images, Recently closed, the commands kept for suggestions, snapshots, "
+        let baseInfo = "Projects, groups, tabs, notes, pasted images, emails and messages you edited, Recently closed, the commands kept for suggestions, snapshots, "
             + "settings, permission switches and the copies of your shell file are deleted from this Mac. Your worktrees stay. Coral Terminal "
             + "then starts fresh. This can't be undone."
         #if CORAL_MEMORY

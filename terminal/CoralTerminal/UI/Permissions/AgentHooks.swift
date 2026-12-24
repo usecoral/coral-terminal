@@ -291,8 +291,8 @@ struct AgentHooks: Sendable {
     /// What pi's model reads about the tools, after pi's own system prompt: the server's instructions, which pi shows
     /// no model (pi 1.10's docs/mcp.md), and the lead's guide while Missions is on, as Codex gets it.
     var piToolsGuide: String {
-        guard agentToolsOn else { return FacePreview.guide }
-        var guide = FaceMCP.agentInstructions + "\n\n" + FacePreview.guide
+        guard agentToolsOn else { return FaceDraft.guide + "\n\n" + FacePreview.guide }
+        var guide = FaceMCP.agentInstructions + "\n\n" + FaceDraft.guide + "\n\n" + FacePreview.guide
         #if MISSIONS
         if missionsGuide ?? Self.missions {
             #if CORAL_MEMORY

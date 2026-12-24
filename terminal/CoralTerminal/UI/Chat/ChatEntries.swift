@@ -30,6 +30,7 @@ struct ChatEntryView: View {
         case .reply:
             VStack(alignment: .leading, spacing: 10) {
                 ReplyBlocks(blocks: item.blocks)
+                    .environment(\.chatEntry, item.id)
                 ReplyFiles(text: item.entry.text)
                 // Rules the agent was blocked from (AL5), with the card that allows them.
                 AllowRulesBlock(item: item)
@@ -760,15 +761,19 @@ struct NowLine: View {
     let now: String?
     /// While the agent starts (T5.16): "Starting Codex…" in place of "Thinking".
     var starting: String? = nil
-    @State private var breathe = false
+    @State private var breathes = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
             Circle()
                 .fill(Theme.working)
+                .opacity(breathes ? 0 : 1)
+                // Turned by Core Animation: a SwiftUI animation here drew the whole chat again on every frame.
+                .overlay {
+                    if breathes { LiveMotion(shape: .breathe(diameter: 6, low: 0.35, half: 0.9), color: Theme.working) }
+                }
                 .frame(width: 6, height: 6)
-                .opacity(breathe ? 0.35 : 1)
             Text(starting ?? (now == nil ? "Thinking" : "Writing"))
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.textSecondary)
@@ -787,9 +792,6 @@ struct NowLine: View {
         .animation(Motion.standard, value: starting)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { breathe = true }
-        }
+        .onAppear { breathes = !reduceMotion }
     }
 }

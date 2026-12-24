@@ -51,8 +51,8 @@ public enum TranscriptTail {
             case "assistant":
                 for block in line["message"]?["content"]?.array ?? [] {
                     switch block["type"]?.string {
-                    case "text":
-                        let text = clean(firstLine(block["text"]?.string ?? ""))
+                    case "text", "thinking":
+                        let text = clean(firstLine(Transcript.saidText(block, in: line) ?? ""))
                         if !text.isEmpty { out.append(PeekLine(kind: .text, text: text)) }
                     case "tool_use":
                         let text = clean(describe(tool: block["name"]?.string ?? "", input: block["input"] ?? .null))

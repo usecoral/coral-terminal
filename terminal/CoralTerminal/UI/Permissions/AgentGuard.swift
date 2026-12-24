@@ -542,7 +542,16 @@ own="$(dirname "$0")/agents/$agent"
 [ "$2" = brief ] || { [ -d "$own" ] || mkdir -m 700 "$own"; touch "$own/seen"; } 2>/dev/null
 if [ "$2" = brief ]; then
 	cat >/dev/null
-	[ -f "$own/brief.json" ] && [ ! -L "$own/brief.json" ] && head -c 65536 "$own/brief.json"
+	brief="$own/brief.json"
+	if [ -f "$brief" ] && [ ! -L "$brief" ]; then
+		head -c 65536 "$brief"
+	elif [ "$kind" = codex ]; then
+		# How to mark an email or message for its card in Chat (`FaceDraft.guide`): Codex shows its model no MCP
+		# server's instructions, and `-c developer_instructions` would replace the person's own.
+		cat <<'CORAL_CARDS'
+\#(String(decoding: briefAnswer(FaceDraft.guide), as: UTF8.self))
+CORAL_CARDS
+	fi
 	exit 0
 fi
 lead=

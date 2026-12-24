@@ -115,7 +115,9 @@ private struct AgentStatusRing: View {
     /// Keeps the clock running for a moment after working or needs you ends, so the arc keeps turning while it
     /// closes and the pulse keeps moving while it fades.
     @State private var settling = false
-    @State private var settleToken = 0
+    /// How it has moved for a moment now: Core Animation turns it from here (`LiveMotion`), and the clock below
+    /// stops until the next change.
+    @State private var steady: Motions?
 
     /// Figma's working arc is about 290°.
     static let workingSweep: CGFloat = 0.806
@@ -145,6 +147,26 @@ private struct AgentStatusRing: View {
         }
     }
 
+    /// Everything that changes how the ring moves.
+    private struct Motions: Equatable {
+        var status: AgentStatus
+        var background: Bool
+        var quiet: Bool
+    }
+
+    /// The ring as it moves once a change has settled.
+    private var motion: LiveMotion.Shape {
+        let g = geometry
+        if status == .needsYou {
+            return .pulse(radius: g.ringRadius, line: g.lineWidth, spread: g.pulseSpread, period: Self.pulsePeriod)
+        }
+        if background {
+            return .orbit(radius: g.ringRadius, line: g.lineWidth, dot: max(3, g.lineWidth * 2.6),
+                          ringOpacity: Self.backgroundRingOpacity, period: Self.orbitPeriod)
+        }
+        return .arc(radius: g.ringRadius, line: g.lineWidth, sweep: Self.workingSweep, period: Self.spinPeriod)
+    }
+
     private var ringAnimation: Animation { reduceMotion ? .easeInOut(duration: 0.2) : Motion.status }
 
     var body: some View {
@@ -157,7 +179,9 @@ private struct AgentStatusRing: View {
         let sweep: CGFloat = working && !reduceMotion ? Self.workingSweep : 1
         let staticArc = working && reduceMotion
         let fromIdle = previous == .idle && !idle
-        let running = !reduceMotion && (isLive || settling)
+        let motions = Motions(status: status, background: background, quiet: quiet)
+        let handed = steady == motions && isLive && !reduceMotion
+        let running = !reduceMotion && !handed && (isLive || settling)
         let diameter = 2 * g.ringRadius
         let stroke = StrokeStyle(lineWidth: g.lineWidth, lineCap: .round)
         let color = color
@@ -198,6 +222,12 @@ private struct AgentStatusRing: View {
                 .animation(fromIdle ? nil : ringAnimation) { $0.foregroundStyle(color) }
             }
         }
+        .opacity(handed ? 0 : 1)
+        .overlay {
+            if handed { LiveMotion(shape: motion, color: color) }
+        }
+        // One takes over from the other at the same angle: never a crossfade.
+        .transaction(value: handed) { $0.animation = nil }
         .frame(width: g.ringCanvas, height: g.ringCanvas)
         .opacity(idle ? 0 : 1)
         .scaleEffect(idle && !reduceMotion ? 0.85 : 1)
@@ -208,16 +238,13 @@ private struct AgentStatusRing: View {
             if new != .idle { held = new }
             previous = new
             let wasLive = old == .working || old == .needsYou
-            if wasLive && !isLive {
-                settling = true
-                settleToken &+= 1
-            }
+            if wasLive && !isLive { settling = true }
         }
-        .task(id: settleToken) {
-            guard settling else { return }
+        .task(id: motions) {
             try? await Task.sleep(for: Self.settleTime)
             guard !Task.isCancelled else { return }
             settling = false
+            steady = motions
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

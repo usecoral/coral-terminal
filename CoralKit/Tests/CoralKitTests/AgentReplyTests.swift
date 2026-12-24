@@ -129,6 +129,12 @@ final class AgentReplyTests: XCTestCase {
         XCTAssertEqual(AgentReply.blocks("**a** and **b**"), [.paragraph("**a** and **b**")])
     }
 
+    func testALongerFenceKeepsTheBlocksInsideIt() {
+        XCTAssertEqual(AgentReply.blocks("````message\nRun\n```\nnpm test\n```\nThanks\n````\nDone."),
+                       [.code("Run\n```\nnpm test\n```\nThanks"), .paragraph("Done.")])
+        XCTAssertEqual(AgentReply.blocks("```\na\n`````\nb"), [.code("a"), .paragraph("b")])
+    }
+
     func testLeadKeepsParagraphBreaks() {
         XCTAssertEqual(AgentReply.lead("One.\n\nTwo.\n" + String(repeating: "x ", count: 200)).text, "One.\n\nTwo.")
         XCTAssertEqual(AgentReply.lead("One.\n## Next\n" + String(repeating: "x ", count: 200)).text, "One.")

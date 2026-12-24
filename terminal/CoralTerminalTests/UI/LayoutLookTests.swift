@@ -748,11 +748,13 @@ final class LayoutLookTests: XCTestCase {
         // The agent's mark in the card's corner pulses while it needs the person: two pictures of it are never the
         // same, look or no look. Everything else is.
         func inMark(_ offset: Int) -> Bool { offset % rowBytes / 4 < 48 && offset / rowBytes < 56 }
-        let far = zip(plain, looked).enumerated().filter { !inMark($0.offset) && $0.element.0 != $0.element.1 }
+        // One step of 255 is the renderer's rounding (seen late in a full run), which no one can see; a look is far more.
+        func differs(_ a: UInt8, _ b: UInt8) -> Bool { abs(Int(a) - Int(b)) > 1 }
+        let far = zip(plain, looked).enumerated().filter { !inMark($0.offset) && differs($0.element.0, $0.element.1) }
         XCTAssertEqual(far.count, 0, "at \(Set(far.map { "\($0.offset % rowBytes / 4),\($0.offset / rowBytes)" }).sorted().prefix(12))")
         // And the same card on a look's own canvas would not be: the test can tell a look from none.
         let onLook = try pixels(card.background(Theme.canvas).environment(\.look, look))
-        XCTAssertGreaterThan(zip(plain, onLook).enumerated().filter { !inMark($0.offset) && $0.element.0 != $0.element.1 }.count, 100)
+        XCTAssertGreaterThan(zip(plain, onLook).enumerated().filter { !inMark($0.offset) && differs($0.element.0, $0.element.1) }.count, 100)
     }
 
     // MARK: Fonts

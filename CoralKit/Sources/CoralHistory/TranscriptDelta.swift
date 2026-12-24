@@ -118,8 +118,8 @@ public struct BriefInput: Equatable, Sendable {
     }
 
     /// user: `Transcript.promptText` of prompt lines (`Transcript.isPrompt`), slash commands as their
-    /// `<command-name>` (like TranscriptTail does), each ≤ 1500 chars; claude: each assistant text block
-    /// collapsed, ≤ 600 chars (`limits`, `.brief` by default); step: `TranscriptTail.describe` of each tool_use
+    /// `<command-name>` (like TranscriptTail does), each ≤ 1500 chars; claude: each assistant text block or
+    /// progress update (`Transcript.saidText`) collapsed, ≤ 600 chars (`limits`, `.brief` by default); step: `TranscriptTail.describe` of each tool_use
     /// except TodoWrite.
     /// TodoWrite tool_use with input.todos updates `plan` (last one wins).
     public static func condense(_ lines: [JSONValue], limits: Limits = .brief) -> BriefInput {
@@ -139,8 +139,8 @@ public struct BriefInput: Equatable, Sendable {
             case "assistant":
                 for block in line["message"]?["content"]?.array ?? [] {
                     switch block["type"]?.string {
-                    case "text":
-                        let text = limits.fitReply(block["text"]?.string ?? "")
+                    case "text", "thinking":
+                        let text = limits.fitReply(Transcript.saidText(block, in: line) ?? "")
                         if !text.isEmpty { input.lines.append(.claude(text)) }
                     case "tool_use":
                         let name = block["name"]?.string ?? ""

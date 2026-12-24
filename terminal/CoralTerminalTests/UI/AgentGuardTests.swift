@@ -626,6 +626,11 @@ final class AgentGuardTests: XCTestCase {
         XCTAssertEqual(hook?["hookEventName"] as? String, "SessionStart")
         XCTAssertEqual(hook?["additionalContext"] as? String, "Coral brief: step api.\nChange only api.")
         XCTAssertEqual(try mode(guardFiles.briefURL(agentID: "S1")), 0o600)
+        // Codex without a brief hears how to mark a card (`FaceDraft.guide`), which no other way reaches it.
+        let cards = try run("/bin/sh", [guardFiles.scriptURL.path, "codex", "brief"], input: start,
+                            environment: [PermissionLaunch.agentVariable: "S2"]).out
+        let answer = try JSONSerialization.jsonObject(with: Data(cards.utf8)) as? [String: Any]
+        XCTAssertEqual((answer?["hookSpecificOutput"] as? [String: Any])?["additionalContext"] as? String, FaceDraft.guide)
         // Another agent, no agent, and the guard's own PreToolUse: no brief.
         for env in [[PermissionLaunch.agentVariable: "S2"], [:]] {
             XCTAssertEqual(try run("/bin/sh", [guardFiles.scriptURL.path, "claude", "brief"], input: start, environment: env).out, "")

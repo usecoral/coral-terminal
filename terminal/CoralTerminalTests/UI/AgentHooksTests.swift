@@ -519,6 +519,9 @@ final class AgentHooksTests: XCTestCase {
         XCTAssertEqual(lines.last, guide, "the guide is one line")
         XCTAssertFalse(tools(true, missions: false).codexToolArguments.contains(guide))
         XCTAssertFalse(tools(false, missions: true).codexToolArguments.contains(guide), "no tools, no guide")
+        let plain = tools(true, missions: false, codexConfig: "model = \"x\"\n")
+        try plain.setOn(true)
+        XCTAssertFalse(plain.codexToolArguments.joined().contains("developer_instructions"), "the person's own are never replaced")
         let theirs = tools(true, missions: true, codexConfig: "# mine\n  developer_instructions   = '''\nBe brief\n'''\n")
         try theirs.setOn(true)
         XCTAssertFalse(theirs.codexToolArguments.contains(guide))
@@ -621,7 +624,7 @@ final class AgentHooksTests: XCTestCase {
         try off.setOn(true)
         XCTAssertEqual(off.piToolArguments, ["-e", off.piToolsURL.path])
         XCTAssertTrue(off.piTools().contains(#"args: ["mcp", "--preview-only"]"#))
-        XCTAssertTrue(off.piTools().contains("const GUIDE = " + GuardQuote.json(FacePreview.guide)))
+        XCTAssertTrue(off.piTools().contains("const GUIDE = " + GuardQuote.json(FaceDraft.guide + "\n\n" + FacePreview.guide)))
         let on = tools(true)
         try on.setOn(true)
         XCTAssertEqual(on.piToolArguments, ["-e", on.piToolsURL.path])
@@ -629,11 +632,11 @@ final class AgentHooksTests: XCTestCase {
         let source = on.piTools()
         XCTAssertTrue(source.contains("const FACE = " + GuardQuote.json(face)))
         XCTAssertTrue(source.contains(#"registerMcpServer("coral-terminal", { command: FACE, args: ["mcp"], exposure: "direct""#))
-        XCTAssertTrue(source.contains("const GUIDE = " + GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FacePreview.guide)))
+        XCTAssertTrue(source.contains("const GUIDE = " + GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FaceDraft.guide + "\n\n" + FacePreview.guide)))
         XCTAssertFalse(source.contains("__CORAL_"))
         #if MISSIONS
         XCTAssertFalse(source.contains("Missions:"), "the lead's guide only while Missions is on")
-        XCTAssertTrue(tools(true, missions: true).piTools().contains(GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FacePreview.guide + "\n\n" + FaceMission.leadGuide)))
+        XCTAssertTrue(tools(true, missions: true).piTools().contains(GuardQuote.json(FaceMCP.agentInstructions + "\n\n" + FaceDraft.guide + "\n\n" + FacePreview.guide + "\n\n" + FaceMission.leadGuide)))
         #endif
         // A start Coral makes: card and tools before the person's arguments, once.
         let made = PermissionLaunch.make(kind: .pi, agentID: "A1", rules: PermissionRules(), guard: on.guardFiles, servers: [],

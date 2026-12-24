@@ -19,6 +19,12 @@ enum MessageSend {
     struct Message: Equatable, Sendable {
         var text: String
         var images: [PastedImage] = []
+        /// The person's versions of emails and messages the agent wrote (Figma CC6), typed in front of `text`. Never put
+        /// back into the box with it: they wait as chips there.
+        var edited: [DraftEdits.Waiting] = []
+
+        /// Everything the agent is typed.
+        var typed: String { (edited.map(\.draft.forAgent) + [text]).filter { !$0.isEmpty }.joined(separator: "\n\n") }
 
         /// Whether there are words to type, as the session host reads them: not only space and line breaks.
         var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -90,7 +96,7 @@ enum MessageSend {
         guard await seams.ready() else { return .failed(.notReady, imagesIn: false) }
         // pi shows no mark for a pasted image: its paths go in the message, and pi's own read tool opens them.
         if kind == .pi, !message.images.isEmpty {
-            guard let text = piText(message) else { return .failed(.unreachable, imagesIn: false) }
+            guard let text = piText(Message(text: message.typed, images: message.images)) else { return .failed(.unreachable, imagesIn: false) }
             return await deliver(Message(text: text), kind: kind, seams: seams)
         }
         var imagesIn = false
@@ -120,7 +126,7 @@ enum MessageSend {
             guard await seams.ready() else { return .failed(.notReady, imagesIn: true) }
         }
         guard message.hasText else { return returnAlone(imagesIn, seams) }
-        switch await seams.type(message.text) {
+        switch await seams.type(message.typed) {
         case .answered(.typed): return .sent
         // No agent took the paste (its paths lie on a shell's line at most): the images come back too.
         case .answered(.notRunning): return .failed(.notRunning, imagesIn: false)
@@ -338,6 +344,9 @@ extension WorkspaceWindowController {
     /// those that waited behind it, in order. Images that reached the agent's own box stay there.
     func sendEnded(_ tab: TabItem, _ message: MessageSend.Message, _ outcome: MessageSend.Outcome,
                    behind: [MessageSend.Message]) {
+        for one in [message] + behind {
+            DraftEdits.shared.rideEnded(one.edited, landed: one == message && (outcome == .sent || outcome == .unconfirmed))
+        }
         let toast: String
         var back = behind.map { (message: $0, imagesIn: false) }
         switch outcome {

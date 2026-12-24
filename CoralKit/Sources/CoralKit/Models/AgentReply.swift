@@ -55,6 +55,12 @@ public enum AgentReply {
         }
     }
 
+    /// Whether `line` (trimmed) ends a block whose fence opened with `ticks` backticks: at least as many and nothing
+    /// else, so a message in a longer fence keeps the blocks inside it.
+    public static func closesFence(_ line: String, ticks: Int) -> Bool {
+        line.count >= ticks && line.allSatisfy { $0 == "`" }
+    }
+
     /// `text` (or a `lead`) as blocks: blank lines end a paragraph; lists, headings, tables and code
     /// fences stand alone. Indented lines under a list item belong to it: a fence or a line that is one
     /// `code` span becomes its command, other text joins its text. An unclosed fence runs to the end.
@@ -77,6 +83,8 @@ public enum AgentReply {
             let old = items[items.count - 1].code
             items[items.count - 1].code = old.map { $0 + "\n" + body } ?? body
         }
+        /// The open fence's length.
+        var ticks = 3
         func closeCode() {
             let body = (code ?? []).joined(separator: "\n").trimmingCharacters(in: .newlines)
             if !body.isEmpty {
@@ -93,7 +101,7 @@ public enum AgentReply {
             let underItem = !items.isEmpty && raw.first?.isWhitespace == true
             i += 1
             if code != nil {
-                if line.hasPrefix("```") { closeCode() } else { code?.append(String(raw)) }
+                if closesFence(line, ticks: ticks) { closeCode() } else { code?.append(String(raw)) }
             } else if line.hasPrefix("```") {
                 if underItem {
                     if !paragraph.isEmpty { flush() }
@@ -102,6 +110,7 @@ public enum AgentReply {
                     flush()
                 }
                 code = []
+                ticks = line.prefix { $0 == "`" }.count
             } else if line.isEmpty {
                 // A list stays open across blank lines; what comes next decides.
                 if !paragraph.isEmpty { out.append(.paragraph(paragraph.joined(separator: "\n"))) }

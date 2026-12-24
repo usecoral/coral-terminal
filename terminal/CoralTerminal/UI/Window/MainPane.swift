@@ -285,6 +285,10 @@ struct MainPane: View {
                     ZStack {
                         if face == .chat {
                             ChatFace(tab: tab, session: ui.chats.session(for: tab, in: model.tabs), changes: ui.changes(for: tab))
+                                // Emails and messages to paste elsewhere are edited in place, each kept with this chat.
+                                .environment(\.chatDrafts, ui.chats.draftsKey(for: tab.id).map { chat in
+                                    ChatDrafts(session: chat) { ui.showToast(Toast(text: $0)) }
+                                })
                                 .id(tab.id)
                                 // A terminal is made when its pane first draws, and the agent starts in it: with Chat
                                 // shown from the start, it is made here.

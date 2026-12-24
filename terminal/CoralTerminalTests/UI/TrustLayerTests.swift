@@ -96,10 +96,19 @@ final class TrustLayerTests: XCTestCase {
                           "ServersPiece.swift"],
     ]
 
+    /// Each text's code, kept: several tests read the same few hundred files.
+    private static var scanned: [String: [String]] = [:]
+
     /// `text`'s code, line by line: block and line comments go, and string literals keep only their quotes.
     static func code(_ text: String) -> [String] {
-        let open = text.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        return open.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+        if let kept = scanned[text] { return kept }
+        let open = text.contains("/*")
+            ? text.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression) : text
+        let lines = open.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            // Most lines hold no string and no comment, or are all comment: the walk below is slow in a Debug build.
+            let bare = line.trimmingCharacters(in: .whitespaces)
+            if bare.hasPrefix("//") { return "" }
+            if !bare.contains("\""), !bare.contains("//") { return bare }
             var kept = ""
             var inString = false
             var previous: Character = " "
@@ -117,12 +126,20 @@ final class TrustLayerTests: XCTestCase {
             }
             return kept.trimmingCharacters(in: .whitespaces)
         }
+        scanned[text] = lines
+        return lines
     }
+
+    /// Every match of `presenting` or `dimming` holds one of these: lines without one skip the slow patterns. A new
+    /// alternative in either pattern needs its word here (`testTheCheckCatchesEachKind` has a line for each kind).
+    private static let words = ["sheet(", "alert(", "confirmationDialog(", "fullScreenCover(", "fileImporter(", "fileExporter(",
+                                "fileMover(", "beginSheet", "beginCriticalSheet", "beginModalSession", ".runModal", ".begin",
+                                "black", "Color(white:"]
 
     /// The lines of `text` that present a modal or draw a dim, comments left out.
     static func offenses(in text: String) -> [String] {
         code(text).filter { line in
-            guard !line.isEmpty else { return false }
+            guard words.contains(where: { line.contains($0) }) else { return false }
             let bare = line.replacingOccurrences(of: shadowColor, with: "", options: .regularExpression)
             return line.range(of: presenting, options: .regularExpression) != nil
                 || bare.range(of: dimming, options: .regularExpression) != nil
@@ -150,7 +167,8 @@ final class TrustLayerTests: XCTestCase {
         var strays: [String] = []
         for file in try appFiles() where !file.path.contains("/UI/Trust/") {
             let lines = Self.code(try String(contentsOf: file, encoding: .utf8))
-            for (name, allowed) in Self.callers where !allowed.contains(file.lastPathComponent) {
+            let whole = lines.joined(separator: "\n")
+            for (name, allowed) in Self.callers where !allowed.contains(file.lastPathComponent) && whole.contains(name) {
                 if lines.contains(where: { $0.range(of: #"\b\#(name)\b"#, options: .regularExpression) != nil }) {
                     strays.append("\(file.lastPathComponent) uses \(name)")
                 }

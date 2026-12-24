@@ -293,6 +293,27 @@ enum ChatLive {
         return true
     }
 
+    /// The next prompt Claude Code suggests, grey in its empty prompt row after a turn ("❯ yes, fix it"); nil with none.
+    /// On screen it reads like a draft, but the cursor tells them apart (seen 2026-12-24, 2.1.357): it waits right after
+    /// "❯ " in front of a suggestion, and after the words of a draft. `cursor`: its cell, from the top left. A long
+    /// suggestion wraps onto lines set in by two spaces. Its own "Try "…"" example is no suggestion. The other agents
+    /// have fixed hints only.
+    static func suggestion(_ kind: AgentKind, screen: String, cursor: (row: Int, column: Int)) -> String? {
+        guard kind == .claudeCode, cursor.column == 2, !working(kind, screen: screen),
+              !claudeDialog(bottomLines(screen)) else { return nil }
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        func border(_ row: Int) -> Bool { isBorder(lines[row].trimmingCharacters(in: .whitespaces)) }
+        guard cursor.row > 0, lines.indices.contains(cursor.row), border(cursor.row - 1),
+              let mark = lines[cursor.row].first, mark == "❯" || mark == ">" else { return nil }
+        let rest = lines.indices[(cursor.row + 1)...]
+        guard let end = rest.first(where: border), end - cursor.row <= 6,
+              lines[(cursor.row + 1)..<end].allSatisfy({ $0.hasPrefix("  ") }) else { return nil }
+        let words = unwrapped(String(lines[cursor.row].dropFirst()) + "\n" + lines[(cursor.row + 1)..<end].joined(separator: "\n"))
+        guard !words.isEmpty, !(words.hasPrefix("Try \"") && words.hasSuffix("\"")),
+              !words.hasPrefix("Press up to edit") else { return nil }
+        return words
+    }
+
     /// A line of Claude Code's input box border: box-drawing characters only ("────", "╭───╮", "╰───╯").
     static func isBorder(_ row: String) -> Bool {
         row.count >= 3 && row.unicodeScalars.allSatisfy { (0x2500...0x257F).contains($0.value) }

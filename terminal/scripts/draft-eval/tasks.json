@@ -1,0 +1,17 @@
+[
+ {"id":"m01","kind":"email","ask":"write a reply to Dwight, he emailed that he can't sign in. tell him it's fixed and he doesn't need to do anything"},
+ {"id":"m02","kind":"email","ask":"help me with an email to a vendor, we want a discount because we pay for a full year up front"},
+ {"id":"m03","kind":"email","ask":"תכתוב לי מייל קצר ללקוח שהגרסה החדשה תתעכב בשבוע"},
+ {"id":"m04","kind":"email","ask":"look at docs/architecture.md and write an email to a new developer that explains how the app is put together, keep it short"},
+ {"id":"m05","kind":"email","ask":"someone wrote me this:\n\nHi, do you support lending to people outside the building? Thanks, Angela\n\nanswer her that not yet, maybe next year"},
+ {"id":"m06","kind":"message","ask":"write a slack message for the team that the api port is changing tomorrow at 10"},
+ {"id":"m07","kind":"message","ask":"give me a tweet about shelf, the app in this repo"},
+ {"id":"m08","kind":"message","ask":"what does the lend command do? and write me a whatsapp to my neighbour Oscar asking for my drill back"},
+ {"id":"m09","kind":"message","ask":"write a linkedin post that we launched shelf, 2 short versions so I can pick"},
+ {"id":"m10","kind":"email","ask":"Draft a cold email to a building manager about Shelf. No fluff."},
+ {"id":"n01","kind":null,"ask":"what port does the api use and where is it set?"},
+ {"id":"n02","kind":null,"ask":"write a commit message for a change that renames the items route to things, don't change any files"},
+ {"id":"n03","kind":null,"ask":"show me how to call the items endpoint with curl"},
+ {"id":"n04","kind":null,"ask":"write a function that checks an email address is valid, just show it here, no files"},
+ {"id":"n05","kind":null,"ask":"explain in a few lines how sign in works here"}
+]
