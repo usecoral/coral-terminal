@@ -20,12 +20,12 @@ final class AskIntegrationTests: XCTestCase {
     func testSampleAsksAreTheScreenOneCommandsAsA1Cards() throws {
         let model = sample()
         let rm = try XCTUnwrap(model.ask(for: "claude-1"))
-        XCTAssertEqual(rm.agent, AskAgent(kind: .claudeCode, name: "Claude 1"))
+        XCTAssertEqual(rm.agent, AskAgent(kind: .claudeCode, name: "Claude"))
         guard case .command(let p) = rm.content else { return XCTFail("not a command card") }
         XCTAssertEqual(p.detail, "rm -rf src/")
         XCTAssertEqual(p.reason, "Deletes 48 files. 6 aren't committed.")
         let tf = try XCTUnwrap(model.ask(for: "claude-3"))
-        XCTAssertEqual(tf.agent.name, "Claude 3")
+        XCTAssertEqual(tf.agent.name, "Claude")
         guard case .command(let t) = tf.content else { return XCTFail("not a command card") }
         XCTAssertEqual(t.detail, "terraform destroy -target=module.staging_v1")
         XCTAssertEqual(t.reason, "Removes 14 resources from the old staging stack.")
@@ -40,11 +40,11 @@ final class AskIntegrationTests: XCTestCase {
         let before = model.totalNeedsCount
         model.putAsk(fixture("Q1"), on: "codex-1")
         let ask = try XCTUnwrap(model.ask(for: "codex-1"))
-        XCTAssertEqual(ask.agent, AskAgent(kind: .codex, name: "Codex 1"))
+        XCTAssertEqual(ask.agent, AskAgent(kind: .codex, name: "Codex"))
         XCTAssertEqual(ask.content, fixture("Q1").content)
         let tab = try XCTUnwrap(model.tabs.first { $0.id == "codex-1" })
         XCTAssertEqual(tab.status, .needsYou)
-        XCTAssertEqual(tab.subtitle, "Codex 1 · needs you")
+        XCTAssertEqual(tab.subtitle, "Codex · needs you")
         XCTAssertEqual(model.totalNeedsCount, before + 1)
         XCTAssertEqual(model.needsCount("core-api"), 2)
         XCTAssertTrue(model.needsYouItems().map(\.id).contains("codex-1"))
@@ -55,7 +55,7 @@ final class AskIntegrationTests: XCTestCase {
         let model = sample()
         model.putAsk(fixture("Q3"), on: "codex-3")
         guard case .questions(let q) = try XCTUnwrap(model.ask(for: "codex-3")).content else { return XCTFail() }
-        XCTAssertEqual(q.notePlaceholder, "Add a note for Codex 3 (optional)")
+        XCTAssertEqual(q.notePlaceholder, "Add a note for Codex (optional)")
     }
 
     func testTheSameFixtureTwiceIsAFreshCard() throws {

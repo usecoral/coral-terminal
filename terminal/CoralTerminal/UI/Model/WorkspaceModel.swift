@@ -891,10 +891,10 @@ final class WorkspaceModel {
         let allJobs = ModJobs.current()
         return projectsSelectedFirst.compactMap { project in
             let servers = sidebarOrder(project.id).flatMap { tab in
-                self.servers[tab.id]?.map { var s = $0; s.owner = tab.agentName; return s }
+                self.servers[tab.id]?.map { var s = $0; s.owner = tab.otherName; return s }
                     ?? (inspector(for: tab.id)?.running ?? []).filter { $0.label.hasPrefix(":") }.map { row in
                         ServerItem(id: tab.id + row.label, port: row.label, label: row.value, tabID: tab.id,
-                                   owner: tab.agentName)
+                                   owner: tab.otherName)
                     }
             } + (outsideServers[project.id] ?? [])
             // A project's folder is already its real path, as a job's project is: no lookup per draw.
@@ -922,7 +922,7 @@ final class WorkspaceModel {
 
     /// One tab's real servers, named for it, without walking every project.
     func serverItems(for tab: String) -> [ServerItem] {
-        guard let list = servers[tab], let owner = tabs.first(where: { $0.id == tab })?.agentName else { return [] }
+        guard let list = servers[tab], let owner = tabs.first(where: { $0.id == tab })?.otherName else { return [] }
         return list.map { var s = $0; s.owner = owner; return s }
     }
 
@@ -2050,7 +2050,7 @@ final class WorkspaceModel {
     /// Each put gets its own id, so the same fixture twice is a fresh card.
     func putAsk(_ request: AskRequest, on tab: String) {
         guard let item = tabs.first(where: { $0.id == tab }), item.isAgent else { return }
-        let asked = request.asked(by: AskAgent(kind: item.kind, name: item.agentName), id: "\(tab)·\(UUID().uuidString)")
+        let asked = request.asked(by: AskAgent(kind: item.kind, name: item.shortName), id: "\(tab)·\(UUID().uuidString)")
         // A real ask showing here waits behind the sample one and comes back once it is answered.
         if showsHeldAsk(on: tab), let card = held.removeValue(forKey: tab) {
             heldQueue[tab, default: []].insert(card, at: 0)
@@ -2118,7 +2118,7 @@ final class WorkspaceModel {
         }
         let card = HeldCard(askID: id, payload: payload,
                             request: AskRequest(id: "held·\(id.uuidString)",
-                                                agent: AskAgent(kind: item.kind, name: item.agentName), content: content),
+                                                agent: AskAgent(kind: item.kind, name: item.shortName), content: content),
                             agentAsksToo: HeldAskCard.agentAsksToo(payload: payload))
         if showsHeldAsk(on: tab) {
             heldQueue[tab, default: []].append(card)

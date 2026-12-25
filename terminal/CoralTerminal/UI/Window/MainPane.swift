@@ -371,7 +371,7 @@ struct MainPane: View {
         }
         // Code blocks, step lines and the file pane act in this tab (T5.4).
         .environment(\.codeActions, codeActions(for: tab))
-        .environment(\.allowContext, AllowContext(asks: ui.allowAsks, tab: tab.id, agent: tab.agentName))
+        .environment(\.allowContext, AllowContext(asks: ui.allowAsks, tab: tab.id, agent: tab.shortName))
         // A sent message's images come from this tab's own (T5.7).
         .environment(\.chatImages, ChatImages(ui: ui, tab: tab.id))
         .environment(\.chatMentions, ChatMentions(grants: ui.chats.mentions, tab: ui.mentionTab,
@@ -624,7 +624,7 @@ struct MainPane: View {
             open: { TextOpener.open($0) },
             runInShell: { command in
                 starter.runInShell(command, beside: tab)
-                ui.showToast(Toast(text: "Typed in from \(tab.agentName). Not run yet."))
+                ui.showToast(Toast(text: "Typed in from \(tab.shortName). Not run yet."))
             },
             showFile: { ui.toggleFile(TextOpener.resolve($0, folder: folder), for: tab) },
             isFileShown: { ui.fileShown[tab.id]?.path == TextOpener.resolve($0, folder: folder) },
@@ -639,7 +639,7 @@ struct MainPane: View {
         let chats = ui.chats
         let tabs = model.tabs
         return PromptContext(
-            agent: tab.kind, agentName: tab.agentName, projectKey: project.map { $0.folder ?? $0.id },
+            agent: tab.kind, agentName: tab.shortName, projectKey: project.map { $0.folder ?? $0.id },
             projectName: project?.name, folder: folder, branch: tab.branch,
             lastMessage: {
                 let items = chats.session(for: tab, in: tabs).items
@@ -675,7 +675,7 @@ struct MainPane: View {
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
                 }
                 if let allow {
-                    AllowPill(ask: allow, asks: ui.allowAsks, agent: tab.agentName)
+                    AllowPill(ask: allow, asks: ui.allowAsks, agent: tab.shortName)
                         .id("allow-\(allow.id)")
                         .frame(maxWidth: wide)
                         .zIndex(0)
@@ -702,13 +702,14 @@ struct MainPane: View {
                         .askCardTransition()
                 }
                 if bar, card == nil, handoff == nil, let ask = ui.terminalAsks[tab.id] {
-                    TerminalAskPill(ask: ask, agent: tab.agentName) { ui.setFace(.terminal, for: tab) }
+                    TerminalAskPill(ask: ask, agent: tab.shortName) { ui.setFace(.terminal, for: tab) }
                         .id("terminal-ask-\(tab.id)")
                         .zIndex(0)
                         .askCardTransition()
                 }
                 if bar {
                     ComposerBar(tab: tab, ui: ui, context: promptContext(for: tab), models: starter.catalog.models[tab.kind],
+                                isOpen: { model.selectedTabID == tab.id },
                                 send: {
                                     // A live tab (T5.1) sends into its agent; sample tabs have nothing to send to.
                                     // A real project's tab without a launch gets the window's own toast.
@@ -833,7 +834,7 @@ struct MainPane: View {
                     .foregroundStyle(Theme.textPrimary)
                     .contentTransition(.opacity)
                     .help(HeaderBranchLine.tip(tab))
-                    .accessibilityLabel(tab.isAgent && tab.agentName != tab.title ? "\(tab.title), \(tab.agentName)" : tab.title)
+                    .accessibilityLabel(tab.isAgent && tab.shortName != tab.title ? "\(tab.title), \(tab.shortName)" : tab.title)
                 HeaderBranchLine(tab: tab)
             }
             .lineLimit(1)
@@ -1242,7 +1243,7 @@ struct HeaderBranchLine: View {
     /// effort.
     static func tip(_ tab: TabItem) -> String {
         let model = tab.model.flatMap { $0.isEmpty ? nil : $0 }
-        let agent = tab.isAgent ? [tab.agentName, model, tab.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: " · ") : nil
+        let agent = tab.isAgent ? [tab.shortName, model, tab.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: " · ") : nil
         return [tab.title, agent].compactMap { $0 }.joined(separator: "\n")
     }
 }

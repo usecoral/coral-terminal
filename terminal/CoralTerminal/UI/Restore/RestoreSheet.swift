@@ -200,7 +200,7 @@ struct RestoreSheet: View {
             Checkbox(on: on)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(row.title) · \(row.agentName)")
+                Text("\(row.title) · \(PreviewPolicy.agentWord(row.agentName))")
                     .font(TypeScale.rowTitle)
                     .foregroundStyle(on ? Theme.textPrimary : Theme.textTertiary)
                     .lineLimit(1)
@@ -232,7 +232,7 @@ struct RestoreSheet: View {
         .opacity(shown || reduceMotion ? 1 : 0)
         .animation(reduceMotion ? nil : Motion.standard.delay(0.06 + Double(index) * 0.03), value: shown)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(row.title), \(row.agentName). \(detail)")
+        .accessibilityLabel("\(row.title), \(PreviewPolicy.agentWord(row.agentName)). \(detail)")
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(on ? "checked" : "unchecked")
         .accessibilityAction { restore.toggle(row.id) }

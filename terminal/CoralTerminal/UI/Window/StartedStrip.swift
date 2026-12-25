@@ -50,7 +50,7 @@ struct StartedStrip: View {
                     .buttonStyle(.plain)
                     .font(TypeScale.small.weight(.medium))
                     .foregroundStyle(Theme.textSecondary)
-                    .help("Stop \(lead.agentName) and what it started")
+                    .help("Stop \(lead.otherName) and what it started")
                     .transition(.opacity)
             }
         }
@@ -65,7 +65,7 @@ struct StartedStrip: View {
 
     private func peek(_ id: String) {
         guard let tab = model.tabs.first(where: { $0.id == id }) else { return }
-        _ = ui.openPeek(id, name: tab.agentName)
+        _ = ui.openPeek(id, name: tab.otherName)
     }
 
     private func open(_ id: String) {
@@ -77,7 +77,7 @@ struct StartedStrip: View {
     }
 }
 
-/// One started tab: its state's dot (crossfading as the state changes) and "Codex 2 · done".
+/// One started tab: its state's dot (crossfading as the state changes) and "Latency badge · done".
 private struct StartedChip: View {
     let chip: StartedRows.Chip
     let open: () -> Void

@@ -18,7 +18,7 @@ extension WorkspaceWindowController {
         let folder = launch.workingFolder ?? model.projects.first { $0.id == tab.projectID }?.folder
         let commands = MCPCommands(executable: claude, folder: folder.map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser)
-        let card = MCPCard(tab: tab.id, agent: tab.agentName, seams: MCPSeams(
+        let card = MCPCard(tab: tab.id, agent: tab.shortName, seams: MCPSeams(
             list: { await commands.list() },
             signIn: { await commands.signIn($0) },
             signOut: { await commands.signOut($0) },
@@ -85,7 +85,7 @@ extension WorkspaceWindowController {
     private func typeForMCP(_ text: String, tab: TabItem, thenTerminal: Bool) {
         Task { @MainActor in
             guard await typeToAgent(text, tab: tab) else {
-                actions.showToast(Toast(text: "Couldn't reach \(tab.agentName). Try again when it stops."))
+                actions.showToast(Toast(text: "Couldn't reach \(tab.shortName). Try again when it stops."))
                 return
             }
             if thenTerminal { ui.setFace(.terminal, for: tab) }

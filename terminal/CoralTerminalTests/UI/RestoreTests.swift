@@ -299,9 +299,9 @@ final class RestoreTests: XCTestCase {
             RestoreAgents.TabRow(id: name, title: title, kind: kind, agentName: name, status: status,
                                  since: t0.addingTimeInterval(-540), folderShown: "wt/search-p95")
         }
-        XCTAssertEqual(RestoreAgents.projectLine([row(.codex, .done, name: "Codex 3"),
+        XCTAssertEqual(RestoreAgents.projectLine([row(.codex, .done, name: "Codex 1"),
                                                   row(.claudeCode, .needsYou, name: "Claude 1")]),
-                       "Claude 1 was waiting for you")
+                       "Claude was waiting for you")
         XCTAssertEqual(RestoreAgents.projectLine([row(.shell, .idle, name: "Terminal", title: "sync worker")]),
                        "Terminal · sync worker")
         XCTAssertEqual(RestoreAgents.detail(row(.shell, .idle, name: "Terminal"), story: nil, cutAt: t0),

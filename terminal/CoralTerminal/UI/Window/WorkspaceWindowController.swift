@@ -601,7 +601,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
             guard let self else { return }
             // Never into an open ask: the words would answer it.
             if self.model.tabs.first(where: { $0.id == tab.id })?.status == .needsYou {
-                self.actions.showToast(Toast(text: "\(tab.agentName) is asking you something. Answer it first."))
+                self.actions.showToast(Toast(text: "\(tab.shortName) is asking you something. Answer it first."))
                 return
             }
             guard self.ui.chats.prompts.take(item.id, tab: tab.id) != nil else { return }
@@ -3200,21 +3200,21 @@ extension WorkspaceWindowController {
            ChatLive.shows(launch, linked: chatLinked(tab.id)) {
             guard fromBox, images.isEmpty, status == .working || model.hasHostState(of: tab.id) else {
                 if let queued { ui.chats.prompts.putBack(queued, tab: tab.id) }
-                actions.showToast(Toast(text: "\(tab.agentName) is still starting. Your message is still \(fromBox ? "here" : "queued")."))
+                actions.showToast(Toast(text: "\(tab.shortName) is still starting. Your message is still \(fromBox ? "here" : "queued")."))
                 return
             }
             ui.chats.prompts.add(text, agent: Self.queueAgent(launch), tab: tab.id, mentions: mentions)
             ui.clearComposer(tab.id)
             if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
             changes?.clearMessageNotes()
-            ui.announce("Queued. It goes when \(tab.agentName) is ready.")
+            ui.announce("Queued. It goes when \(tab.shortName) is ready.")
             return
         }
         guard let launch = model.launches[tab.id], ChatLive.allows(launch, linked: chatLinked(tab.id)),
               let agent = ChatLive.hookAgent(launch.kind), let session = store.session(of: tab.id),
               let link = AgentLink.forSession(session) else {
             if let queued { ui.chats.prompts.putBack(queued, tab: tab.id) }
-            actions.showToast(Toast(text: "Couldn't reach \(tab.agentName). Your message is still \(fromBox ? "here" : "queued")."))
+            actions.showToast(Toast(text: "Couldn't reach \(tab.shortName). Your message is still \(fromBox ? "here" : "queued")."))
             return
         }
         // /mcp is Coral's own card (Figma MC1 to MC5), at any moment: the agent isn't asked. Line comments and images in
@@ -3233,7 +3233,7 @@ extension WorkspaceWindowController {
             // Held messages go in order: one with an image can't wait in the queue, so it can't jump it either.
             guard images.isEmpty else {
                 if !ui.chats.prompts.items(for: tab.id).isEmpty {
-                    actions.showToast(Toast(text: "An image can't wait in the queue. Send it when \(tab.agentName) stops."))
+                    actions.showToast(Toast(text: "An image can't wait in the queue. Send it when \(tab.shortName) stops."))
                     return
                 }
                 if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
@@ -3244,7 +3244,7 @@ extension WorkspaceWindowController {
             ui.clearComposer(tab.id)
             if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
             changes?.clearMessageNotes()
-            ui.announce("Queued. It goes when \(tab.agentName) stops.")
+            ui.announce("Queued. It goes when \(tab.shortName) stops.")
             return
         }
         if !files.isEmpty { ui.chats.draftFiles.clear(tab.id) }
@@ -3362,7 +3362,7 @@ extension WorkspaceWindowController {
         guard !held.isEmpty, let item = model.tabs.first(where: { $0.id == tab }) else { return }
         ui.chats.mentions.put(held.flatMap(\.mentions), in: tab)
         ui.restoreComposer(tab, text: held.map(\.text).joined(separator: "\n\n"))
-        actions.showToast(Toast(text: "\(item.agentName) \(why). Your queued messages are back in the box."))
+        actions.showToast(Toast(text: "\(item.shortName) \(why). Your queued messages are back in the box."))
     }
 
     /// Hand off's keys on the open tab (T5.14). Never while typing or in the terminal, where ⇧H is a capital H.
@@ -3619,7 +3619,7 @@ extension WorkspaceWindowController {
 
     /// "Claude 1": the name the tab's agent goes by.
     func agentName(of tabID: String) -> String? {
-        model.launches[tabID]?.agentName
+        model.launches[tabID].map { PreviewPolicy.agentWord($0.agentName) }
     }
 
     /// Whether Run can type into the tab's agent now: the same gate as Chat's live sends, then the screen. The agent
@@ -3822,7 +3822,7 @@ extension WorkspaceWindowController {
         }
         guard agentCommandState(tabID) == .ready, let surface = store.existing(tabID) else {
             Clipboard.copy(text)
-            ui.showToast(Toast(text: "Copied. \(tab.agentName)'s prompt isn't free."))
+            ui.showToast(Toast(text: "Copied. \(tab.shortName)'s prompt isn't free."))
             return
         }
         surface.pasteGuarded(text)
@@ -4289,7 +4289,7 @@ extension WorkspaceWindowController {
         }
         guard window.attachedSheet == nil, starter.closing == nil, !closeLookups.contains(id) else { return }
         // A title or process name can come from a program: one plain line.
-        let name = PartFinding.plain(tab.isAgent ? tab.agentName : tab.title, limit: 40)
+        let name = PartFinding.plain(tab.isAgent ? tab.otherName : tab.title, limit: 40)
         let title = model.split(of: id) == nil ? "Close \(name)?" : "Close this side?"
         if let line = Self.closeAgentLine(tab) ?? Self.closeServersLine(model.serverItems(for: id).filter { !$0.stopped }.count) {
             return askToClose(id, title: title, line: line)
@@ -4364,10 +4364,10 @@ extension WorkspaceWindowController {
         count == 1 ? "Close the tab in \(group)?" : "Close \(count) tabs in \(group)?"
     }
 
-    /// Who is still at work ("Claude 1 is still working.", "Claude 1 and Codex 2 are still working."), and that
+    /// Who is still at work ("Search p95 is still working.", "Search p95 and Fix auth are still working."), and that
     /// worktrees stay; empty when neither applies.
     nonisolated static func closeGroupDetail(_ tabs: [TabItem], worktrees: Bool) -> String {
-        let busy = tabs.filter { $0.isAgent && ($0.status == .working || $0.status == .needsYou) }.map(\.agentName)
+        let busy = tabs.filter { $0.isAgent && ($0.status == .working || $0.status == .needsYou) }.map(\.otherName)
         var lines: [String] = []
         switch busy.count {
         case 0: break

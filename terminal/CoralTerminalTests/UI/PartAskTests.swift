@@ -251,7 +251,7 @@ final class PartAskTests: XCTestCase {
         XCTAssertEqual(seam.calls.count, 1)
         XCTAssertEqual(ui.partAsk?.words, "a clock in the bar")
         XCTAssertEqual(ui.partAsk?.sending, false)
-        XCTAssertEqual(toasts.map(\.text), ["Couldn't reach Claude 1. Your words are still here."])
+        XCTAssertEqual(toasts.map(\.text), ["Couldn't reach Claude. Your words are still here."])
     }
 
     func testASecondSendWhileOneIsInFlightSendsNothing() async throws {
@@ -276,7 +276,7 @@ final class PartAskTests: XCTestCase {
         ui.partAsk?.words = "a clock"
         await ui.sendAsk()
         XCTAssertNil(ui.partAsk, "it may have gone in: the same words can't be sent again from here")
-        XCTAssertEqual(toasts.map(\.text), ["Coral couldn't confirm it reached Claude 1. Check before sending again."])
+        XCTAssertEqual(toasts.map(\.text), ["Coral couldn't confirm it reached Claude. Check before sending again."])
         await ui.sendAsk()
         XCTAssertEqual(seam.calls.count, 1)
     }
@@ -311,7 +311,7 @@ final class PartAskTests: XCTestCase {
         await first.value
         XCTAssertEqual(ui.partAsk?.words, "something else")
         XCTAssertEqual(ui.partAsk?.sending, false)
-        XCTAssertEqual(toasts.map(\.text), ["Couldn't reach Claude 1."])
+        XCTAssertEqual(toasts.map(\.text), ["Couldn't reach Claude."])
     }
 
     func testTheBoxFollowsTheOpenTabUnlessThePersonPicked() throws {
@@ -366,7 +366,7 @@ final class PartAskTests: XCTestCase {
         ui.setAskRecipient("codex-1")
         await ui.sendAsk()
         let toast = try XCTUnwrap(toasts.last)
-        XCTAssertEqual(toast.text, "Sent to Codex 1")
+        XCTAssertEqual(toast.text, "Sent to Codex")
         XCTAssertEqual(toast.action, "Show")
         try XCTUnwrap(ui.toastAction(for: toast.id))()
         XCTAssertEqual(model.selectedTabID, "codex-1", "Show opens it")
@@ -379,7 +379,7 @@ final class PartAskTests: XCTestCase {
         ui.partAsk?.words = "a clock"
         await ui.sendAsk()
         XCTAssertNil(ui.partAsk)
-        XCTAssertEqual(toasts.map(\.text), ["Pasted into Claude 1. Press ↵ there to send."])
+        XCTAssertEqual(toasts.map(\.text), ["Pasted into Claude. Press ↵ there to send."])
     }
 
     func testFixSendsTheFixingMessageForEachTrouble() async throws {

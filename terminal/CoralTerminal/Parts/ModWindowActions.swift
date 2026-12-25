@@ -721,7 +721,7 @@ enum ModWindowActions {
     private static func confirm(_ action: CoralAction, in window: any ModActionWindow, context: ModEffectContext) -> Confirm? {
         let model = window.actions.workspace
         func busy(_ tabs: [TabItem]) -> [TabItem] { tabs.filter { $0.isAgent && ($0.status == .working || $0.status == .needsYou) } }
-        func name(_ tab: TabItem) -> String { PartFinding.plain(tab.agentName, limit: 40) }
+        func name(_ tab: TabItem) -> String { PartFinding.plain(tab.otherName, limit: 40) }
         switch action {
         case .tabClose(let id):
             guard let tab = model.tabs.first(where: { $0.id == id }) else { return nil }

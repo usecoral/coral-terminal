@@ -443,7 +443,7 @@ final class ModActionConfirmTests: XCTestCase {
     func testClosingAWorkingAgentAsksAndCancelKeepsIt() throws {
         try close("codex-1")
         let ask = try XCTUnwrap(asks.asking(in: w1))
-        XCTAssertEqual(ask.title, "Mod “World of Codecraft” wants to close Codex 1")
+        XCTAssertEqual(ask.title, "Mod “World of Codecraft” wants to close Latency badge in README")
         XCTAssertEqual(ask.line, "It is working.")
         XCTAssertEqual(ask.verb, "Close")
         XCTAssertNil(asks.asking(in: AnyHashable("w2")))

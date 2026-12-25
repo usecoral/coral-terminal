@@ -99,9 +99,9 @@ enum PermissionsPageModel {
                                subtitle: "the default")]
     }
 
-    /// An agent's name ("Claude 1"); a shell's command, its title's first word ("bench").
+    /// An agent's name ("Claude"); a shell's command, its title's first word ("bench").
     static func shortName(_ tab: TabItem) -> String {
-        guard !tab.isAgent else { return tab.agentName }
+        guard !tab.isAgent else { return tab.shortName }
         return tab.title.split(separator: " ").first.map(String.init) ?? tab.agentName
     }
 
@@ -269,7 +269,7 @@ enum PermissionsPageModel {
     /// C2g's banner.
     static let removedBanner = "Removed from your terminal settings. New agents and terminals start without it."
 
-    /// "Listed from Claude 1's last session, 2 h ago", "Listed by Codex just now". `agentName` names the agent
+    /// "Listed from Claude's last session, 2 h ago", "Listed by Codex just now". `agentName` names the agent
     /// whose session it came from, when Coral knows it.
     static func listedLine(_ list: ToolList, agentName: String?, now: Date) -> String {
         let when = relative(list.date, now: now)
@@ -335,14 +335,20 @@ enum PermissionsPageModel {
                        unguarded: Set<String> = [], unenforced: Set<String> = []) -> [LegendLine] {
         let running = columns.filter { !$0.isNewAgents }
         var lines: [LegendLine] = []
+        // A line about one tab: its title when another column has its name too.
+        func own(_ column: PermissionsColumn) -> String {
+            running.filter { $0.name == column.name }.count > 1 && !column.isShell ? column.subtitle : column.name
+        }
         for strength in [PermissionStrength.strong, .partial, .none] {
-            let names = running.filter { self.strength(item, column: $0) == strength && !unenforced.contains($0.id) }
-                .map(\.name)
+            // Strength goes by kind, so two Claude columns are one name here.
+            var names: [String] = []
+            for column in running where self.strength(item, column: column) == strength && !unenforced.contains(column.id)
+                && !names.contains(column.name) { names.append(column.name) }
             guard !names.isEmpty else { continue }
             let who = self.names(names)
             let text: String
             switch strength {
-            case .strong: text = "\(who) refuse an unchecked action, right away."
+            case .strong: text = "\(who) \(names.count == 1 ? "refuses" : "refuse") an unchecked action, right away."
             case .partial where item.kind == .secret:
                 text = names.count == 1
                     ? "\(who): Coral starts this agent without it, but its own terminal can load it again."
@@ -356,15 +362,15 @@ enum PermissionsPageModel {
             lines.append(LegendLine(tag: .strength(strength), text: text))
         }
         let late = running.filter { waiting.contains($0.id) }
-        let outside = late.filter { unguarded.contains($0.id) }.map(\.name)
+        let outside = late.filter { unguarded.contains($0.id) }.map(own)
         if !outside.isEmpty {
             lines.append(LegendLine(tag: .nextStart, text: "\(names(outside)): started outside Coral or without its guard, so this applies when Coral starts it again."))
         }
-        let hidden = late.filter { !unguarded.contains($0.id) }.map(\.name)
+        let hidden = late.filter { !unguarded.contains($0.id) }.map(own)
         if !hidden.isEmpty {
             lines.append(LegendLine(tag: .nextStart, text: "\(names(hidden)): it started with this off, so turning it back on applies when Coral starts it again."))
         }
-        let stuck = running.filter { unenforced.contains($0.id) && !$0.isShell }.map(\.name)
+        let stuck = running.filter { unenforced.contains($0.id) && !$0.isShell }.map(own)
         if !stuck.isEmpty {
             lines.append(LegendLine(tag: .strength(.none), text: "\(names(stuck)): Coral can't stop this one for this agent."))
         }

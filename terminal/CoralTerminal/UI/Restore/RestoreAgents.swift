@@ -133,13 +133,13 @@ final class RestoreAgents {
         let agents = tabs.filter(\.isAgent).sorted { $0.status.rank < $1.status.rank }
         guard let top = agents.first else {
             guard let first = tabs.first else { return "" }
-            return "\(first.agentName) · \(first.title)"
+            return "\(PreviewPolicy.agentWord(first.agentName)) · \(first.title)"
         }
         return switch top.status {
-        case .needsYou: "\(top.agentName) was waiting for you"
-        case .working: "\(top.agentName) was working"
-        case .done: "\(top.agentName) was done"
-        case .idle: "\(top.agentName) · \(top.title)"
+        case .needsYou: "\(PreviewPolicy.agentWord(top.agentName)) was waiting for you"
+        case .working: "\(PreviewPolicy.agentWord(top.agentName)) was working"
+        case .done: "\(PreviewPolicy.agentWord(top.agentName)) was done"
+        case .idle: "\(PreviewPolicy.agentWord(top.agentName)) · \(top.title)"
         }
     }
 

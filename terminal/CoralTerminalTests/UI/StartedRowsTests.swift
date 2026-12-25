@@ -93,16 +93,16 @@ final class StartedRowsTests: XCTestCase {
 
     func testNeedsYouChildInAOneLineGroupKeepsTwoLines() {
         let tabs = [tab("a", status: .done), tab("b", by: "a", status: .needsYou, name: "Claude 9")]
-        XCTAssertEqual(line(tabs[1], tabs), .words("Claude 9 · needs you"))
+        XCTAssertEqual(line(tabs[1], tabs), .words("Claude · needs you"))
         XCTAssertEqual(line(tabs[0], tabs), .one)
     }
 
     func testOnlyWhatDiffersThenTheState() {
         let tabs = [tab("L", name: "Claude 4"), tab("c", kind: .codex, by: "L", status: .done, model: "gpt-5.5",
                                                      name: "Codex 2")]
-        XCTAssertEqual(line(tabs[1], tabs), .words("Codex 2 · gpt-5.5 · done"))
+        XCTAssertEqual(line(tabs[1], tabs), .words("Codex · gpt-5.5 · done"))
         // The lead waits on nothing busy: its own state.
-        XCTAssertEqual(line(tabs[0], tabs), .words("Claude 4 · Opus · working"))
+        XCTAssertEqual(line(tabs[0], tabs), .words("Claude · Opus · working"))
     }
 
     func testLeadSaysWaitingOnItsBusyTree() {
@@ -110,11 +110,11 @@ final class StartedRowsTests: XCTestCase {
                     tab("c3", by: "L", status: .done)]
         XCTAssertEqual(StartedRows.waiting(tabs[0], tabs: tabs), 2)
         // Nothing differs in the group, but the lead keeps its line.
-        XCTAssertEqual(line(tabs[0], tabs), .words("Claude 4 · waiting on 2"))
+        XCTAssertEqual(line(tabs[0], tabs), .words("Claude · waiting on 2"))
         // A loose lead says it too.
         var loose = tabs[0]
         loose.groupID = nil
-        XCTAssertEqual(line(loose, nil, tabs), .words("Claude 4 · waiting on 2"))
+        XCTAssertEqual(line(loose, nil, tabs), .words("Claude · waiting on 2"))
         // A lead at rest waits on nothing.
         var done = tabs[0]
         done.status = .done
@@ -129,9 +129,9 @@ final class StartedRowsTests: XCTestCase {
 
     func testAllListsSayFromTheLead() {
         let tabs = [tab("L", name: "Claude 4"), tab("c", by: "L")]
-        XCTAssertEqual(StartedRows.from(tabs[1], tabs: tabs), "from Claude 4")
+        XCTAssertEqual(StartedRows.from(tabs[1], tabs: tabs), "from Tab L")
         XCTAssertNil(StartedRows.from(tabs[0], tabs: tabs))
-        XCTAssertEqual(StartedRows.spokenStartedBy(tabs[1], tabs: tabs), "started by Claude 4")
+        XCTAssertEqual(StartedRows.spokenStartedBy(tabs[1], tabs: tabs), "started by Tab L")
     }
 
     // MARK: PR pill
@@ -173,9 +173,9 @@ final class StartedRowsTests: XCTestCase {
         let tabs = [tab("L"), tab("c7", kind: .codex, by: "L", status: .done, name: "Codex 2"),
                     tab("c9", kind: .openCode, by: "L", status: .needsYou, name: "OpenCode 1")]
         let chips = StartedRows.chips(of: "L", in: tabs) { $0 == "c7" ? 44437 : nil }
-        XCTAssertEqual(chips.map(\.text), ["Codex 2 · done · PR 44437", "OpenCode 1 · needs you"])
+        XCTAssertEqual(chips.map(\.text), ["Tab c7 · done · PR 44437", "Tab c9 · needs you"])
         XCTAssertEqual(StartedRows.spoken(chips),
-                       "Started 2: Codex 2 done pull request 44437, OpenCode 1 needs you")
+                       "Started 2: Tab c7 done pull request 44437, Tab c9 needs you")
     }
 
     // MARK: Hover
@@ -184,20 +184,20 @@ final class StartedRowsTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let tabs = [tab("L", name: "Claude 4"), tab("c", by: "L", task: "Run the e2e suite")]
         let hover = StartedRows.hover(tabs[1], tabs: tabs, seen: now.addingTimeInterval(-240), remembered: nil, now: now)
-        XCTAssertEqual(hover?.startedBy, "Started by Claude 4 · 4 min ago")
+        XCTAssertEqual(hover?.startedBy, "Started by Tab L · 4 min ago")
         XCTAssertEqual(hover?.task, "Task: \"Run the e2e suite\"")
-        XCTAssertEqual(hover?.goesBack, "Its last reply goes back to Claude 4.")
+        XCTAssertEqual(hover?.goesBack, "Its last reply goes back to Tab L.")
         // No time seen: the time is left out.
         XCTAssertEqual(StartedRows.hover(tabs[1], tabs: tabs, seen: nil, remembered: nil, now: now)?.startedBy,
-                       "Started by Claude 4")
+                       "Started by Tab L")
         XCTAssertNil(StartedRows.hover(tabs[0], tabs: tabs, seen: nil, remembered: nil, now: now))
     }
 
     func testHoverForATabWhoseLeadClosed() {
         let child = tab("c", by: "gone")
         let now = Date()
-        XCTAssertEqual(StartedRows.hover(child, tabs: [child], seen: nil, remembered: "Claude 4", now: now)?.startedBy,
-                       "Started by Claude 4 (closed)")
+        XCTAssertEqual(StartedRows.hover(child, tabs: [child], seen: nil, remembered: "Tab L", now: now)?.startedBy,
+                       "Started by Tab L (closed)")
         let unknown = StartedRows.hover(child, tabs: [child], seen: nil, remembered: nil, now: now)
         XCTAssertNil(unknown?.startedBy)
         XCTAssertNil(unknown?.goesBack)
@@ -211,9 +211,9 @@ final class StartedRowsTests: XCTestCase {
                     tab("c8", by: "L", title: "Run e2e on Linux"),
                     tab("c9", by: "L", status: .needsYou, title: "Review: tests")]
         let ask = try XCTUnwrap(StartedRows.stopAsk(lead: tabs[0], tabs: tabs, closing: false))
-        XCTAssertEqual(ask.title, "Stop Claude 4 and the 2 it started?")
+        XCTAssertEqual(ask.title, "Stop Tab L and the 2 it started?")
         XCTAssertEqual(ask.message, "Run e2e on Linux and Review: tests are still working.")
-        XCTAssertEqual(ask.only, "Only Claude 4")
+        XCTAssertEqual(ask.only, "Only Claude")
         XCTAssertEqual(ask.all, "Stop all 3")
         XCTAssertEqual(ask.tree, ["c8", "c9"])
         XCTAssertFalse(ask.allIsDefault)
@@ -227,7 +227,7 @@ final class StartedRowsTests: XCTestCase {
                     tab("c8", by: "L", title: "Run e2e on Linux"),
                     tab("g1", by: "c7", status: .done, title: "Lint")]
         let busy = try XCTUnwrap(StartedRows.stopAsk(lead: tabs[0], tabs: tabs, closing: true))
-        XCTAssertEqual(busy.title, "Close Claude 4 and the 3 it started?")
+        XCTAssertEqual(busy.title, "Close Tab L and the 3 it started?")
         XCTAssertEqual(busy.message, "Run e2e on Linux is still working. Closing stops it.")
         XCTAssertEqual(busy.all, "Close all 4")
         XCTAssertEqual(busy.tree, ["c7", "g1", "c8"])
@@ -256,7 +256,7 @@ final class StartedRowsTests: XCTestCase {
         log.note([tab("L"), old, tab("new", by: "L")], now: now)
         XCTAssertTrue(log.isFresh("new", startedBy: "L", now: now.addingTimeInterval(1)))
         XCTAssertFalse(log.isFresh("new", startedBy: "L", now: now.addingTimeInterval(2)))
-        XCTAssertEqual(log.leadNames["new"], "Claude Code L")
+        XCTAssertEqual(log.leadNames["new"], "Tab L")
         XCTAssertFalse(log.isFresh("plain", startedBy: nil, now: now))
     }
 }

@@ -263,19 +263,19 @@ struct TabItem: Identifiable, Hashable, Sendable {
         return background
     }
 
-    /// The row's second line: "Claude 1 · needs you", "Codex 1 · working", "zsh · 2 panes"; a hand off adds
+    /// The row's second line: "Claude · needs you", "Codex · working", "zsh · 2 panes"; a hand off adds
     /// "handed off" or "from Claude 1".
     var subtitle: String {
-        guard isAgent else { return detail.isEmpty ? agentName : "\(agentName) · \(detail)" }
-        if handedOffTo != nil { return "\(agentName) · handed off" }
-        if handingOff, status != .needsYou { return "\(agentName) · handing off" }
+        guard isAgent else { return detail.isEmpty ? shortName : "\(shortName) · \(detail)" }
+        if handedOffTo != nil { return "\(shortName) · handed off" }
+        if handingOff, status != .needsYou { return "\(shortName) · handing off" }
         let state = switch status {
         case .needsYou: "needs you"
         case .working: "working"
         case .done: "done"
         case .idle: noHooks ? "no hooks" : "idle"
         }
-        return [agentName, state, continuedFrom.map { "from \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        return [shortName, state, continuedFrom.map { "from \(PreviewPolicy.agentWord($0))" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// What a sidebar row says under the title (T2.12, Figma HV1).

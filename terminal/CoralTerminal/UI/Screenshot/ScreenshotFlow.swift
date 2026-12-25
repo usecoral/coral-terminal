@@ -51,7 +51,7 @@ enum ScreenshotFlow {
             let model = controller.model
             for tab in model.tabs where tab.isAgent && model.launches[tab.id] != nil {
                 let project: String = model.projects.first { $0.id == tab.projectID }?.name ?? ""
-                list.append(ScreenshotTarget(id: tab.id, name: tab.agentName, project: project, status: tab.status))
+                list.append(ScreenshotTarget(id: tab.id, name: tab.otherName, project: project, status: tab.status))
             }
         }
         return list
@@ -159,7 +159,7 @@ enum ScreenshotFlow {
         let rect = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let taken = ScreenshotOverlay.Taken(rect: rect, image: image, scale: scale, source: "Safari", wholeWindow: false)
         // Sample tabs run nothing, so they are no targets: a sample one stands in.
-        let list = targets().isEmpty ? [ScreenshotTarget(id: "sample", name: "Claude 1", project: "core-api", status: .idle)] : targets()
+        let list = targets().isEmpty ? [ScreenshotTarget(id: "sample", name: "Search p95", project: "core-api", status: .idle)] : targets()
         let model = ScreenshotCardModel(taken: taken, targets: list, targetID: list.first?.id)
         let w = CGFloat(image.width), h = CGFloat(image.height)
         model.keep(ScreenshotShape(kind: .rectangle(CGRect(x: w * 0.05, y: h * 0.1, width: w * 0.4, height: h * 0.35))))
@@ -167,7 +167,7 @@ enum ScreenshotFlow {
         model.keep(ScreenshotShape(kind: .blur(CGRect(x: w * 0.55, y: h * 0.6, width: w * 0.35, height: h * 0.25))))
         model.keep(ScreenshotShape(kind: .text(at: CGPoint(x: w * 0.5, y: h * 0.12), "no label")))
         model.note = LaunchArgument.string("SampleScreenshotNote") ?? "On prod the card fields have no labels. Add them like staging."
-        if LaunchArgument.integer("SampleScreenshotProblem") == 1 { model.status = ("Claude 1 is working. Send when it stops. Or press Add to message.", true) }
+        if LaunchArgument.integer("SampleScreenshotProblem") == 1 { model.status = ("Claude is working. Send when it stops. Or press Add to message.", true) }
         let host = NSHostingView(rootView: ScreenshotCard(model: model, growsFrom: .top))
         let size = host.fittingSize
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height),

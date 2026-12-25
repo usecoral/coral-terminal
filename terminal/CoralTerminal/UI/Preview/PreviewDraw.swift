@@ -296,14 +296,14 @@ enum PreviewDrawSample {
                     .frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
                 PreviewDrawLayer(model: model, mark: model.marks[0], mapping: PreviewDrawMapping(zoom: 1, x: 0, mark: model.marks[0]))
                     .frame(width: 596, height: 613)
-                PreviewAsk(mark: model.marks[0], agentName: "Claude 1", drafts: 1, note: .constant(mark.note),
+                PreviewAsk(mark: model.marks[0], agentName: "Claude", drafts: 1, note: .constant(mark.note),
                            send: {}, more: {}, discard: {})
                     .frame(width: 360).offset(x: 150, y: 230)
                 PreviewDrawBar(model: model, mark: model.marks[0])
                     .frame(width: 596).offset(y: 560)
             }
             .frame(width: 596, height: 613)
-            PreviewClipAsk(clip: clip, agentName: "Claude 1", note: .constant(clip.note),
+            PreviewClipAsk(clip: clip, agentName: "Claude", note: .constant(clip.note),
                            events: ([failed], [error]), send: {}, again: {}, discard: {})
                 .frame(width: 372)
         }

@@ -346,7 +346,7 @@ struct PartPane: View {
                 let trouble = PartAsks.trouble(problem, hasTree: hasTree)
                 if manager.isAvailable {
                     if let tab, tab.isAgent {
-                        CTButton("Fix with \(tab.agentName)") {
+                        CTButton("Fix with \(tab.shortName)") {
                             guard Date() >= fixArmedAt else { return }
                             let name = part?.name ?? id
                             Task { await ui.fix(id, name: name, trouble: trouble, tab: tab) }

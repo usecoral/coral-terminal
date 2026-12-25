@@ -392,7 +392,7 @@ enum CommandList {
         case .otherTab:
             return model.sidebarOrder(model.selectedProjectID)
                 .filter { $0.id != tab?.id && model.split(of: $0.id) == nil }
-                .map { CommandChoice(id: $0.id, title: $0.title, detail: $0.agentName) }
+                .map { CommandChoice(id: $0.id, title: $0.title, detail: $0.shortName) }
         case .group:
             var out = model.groups(in: model.selectedProjectID)
                 .filter { $0.id != tab?.groupID }
@@ -406,7 +406,7 @@ enum CommandList {
         case .peekTab:
             return model.sidebarOrder(model.selectedProjectID)
                 .filter { $0.id != tab?.id }
-                .map { CommandChoice(id: $0.id, title: $0.title, detail: $0.agentName) }
+                .map { CommandChoice(id: $0.id, title: $0.title, detail: $0.shortName) }
         case .scroll:
             return [CommandChoice(id: "top", title: "To the top", detail: nil), CommandChoice(id: "bottom", title: "To the bottom", detail: nil)]
         case .appearance:

@@ -377,7 +377,7 @@ final class SampleMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     guard let controller = WorkspaceWindowController.current, let tab = controller.model.selectedTab else { return }
                     controller.ui.setFace(.chat, for: tab)
-                    let card = MCPCard(tab: tab.id, agent: tab.agentName, seams: MCPSeams(
+                    let card = MCPCard(tab: tab.id, agent: tab.shortName, seams: MCPSeams(
                         list: { nil }, signIn: { _ in false }, signOut: { _ in false }, state: { _ in nil }, reconnect: { _, _ in nil },
                         openInTerminal: {}, announce: { _ in }))
                     let posthog = "plugin:posthog:posthog"

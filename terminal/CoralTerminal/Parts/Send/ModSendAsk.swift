@@ -21,7 +21,7 @@ struct ModSendAskView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var busy: Bool { tab.status == .working }
-    private var agent: String { tab.agentName }
+    private var agent: String { tab.otherName }
     private var senderName: String { ask.send.sender.name }
 
     /// Who the agent's maker is, for "Claude Code sends it to Anthropic".

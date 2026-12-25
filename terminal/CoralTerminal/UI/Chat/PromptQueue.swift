@@ -106,7 +106,7 @@ struct PromptQueueStrip: View {
                     .font(TypeScale.caption.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
                     .contentTransition(.numericText())
-                Text("Sends when \(tab.agentName) stops")
+                Text("Sends when \(tab.shortName) stops")
                     .font(TypeScale.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
@@ -162,7 +162,7 @@ struct PromptQueueStrip: View {
                     announce("Sending now")
                     sendNow(item)
                 }
-                .tip("Send it now, while \(tab.agentName) works")
+                .tip("Send it now, while \(tab.shortName) works")
                 Menu {
                     Button("Edit") { startEdit(item) }
                     Button("Move up") { queue.move(item.id, by: -1, tab: tab.id) }.disabled(index == 0)

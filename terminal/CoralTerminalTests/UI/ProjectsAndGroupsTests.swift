@@ -159,18 +159,18 @@ final class ProjectsAndGroupsTests: XCTestCase {
     }
 
     func testCloseGroupAskNamesWhoIsStillWorking() {
-        func tab(_ name: String, _ status: AgentStatus, kind: AgentKind = .claudeCode) -> TabItem {
-            TabItem(id: name, projectID: "p", groupID: "g", title: name, kind: kind, agentName: name, model: nil,
+        func tab(_ name: String, _ status: AgentStatus, title: String? = nil, kind: AgentKind = .claudeCode) -> TabItem {
+            TabItem(id: name, projectID: "p", groupID: "g", title: title ?? name, kind: kind, agentName: name, model: nil,
                     branch: "main", status: status, detail: "", last: "", next: nil, lastSeen: "now")
         }
         typealias W = WorkspaceWindowController
         XCTAssertEqual(W.closeGroupTitle("Release 2.0", count: 3), "Close 3 tabs in Release 2.0?")
         XCTAssertEqual(W.closeGroupTitle("Release 2.0", count: 1), "Close the tab in Release 2.0?")
         XCTAssertEqual(W.closeGroupDetail([tab("Claude 1", .working), tab("Codex 2", .done)], worktrees: false),
-                       "Claude 1 is still working.")
-        XCTAssertEqual(W.closeGroupDetail([tab("Claude 1", .working), tab("Codex 2", .needsYou),
-                                           tab("Claude 3", .working)], worktrees: true),
-                       "Claude 1, Codex 2 and Claude 3 are still working. Worktrees stay on disk.")
+                       "Claude is still working.")
+        XCTAssertEqual(W.closeGroupDetail([tab("Claude 1", .working, title: "Search p95"), tab("Codex 2", .needsYou, title: "Fix auth"),
+                                           tab("Claude 3", .working, title: "Changelog")], worktrees: true),
+                       "Search p95, Fix auth and Changelog are still working. Worktrees stay on disk.")
         XCTAssertEqual(W.closeGroupDetail([tab("zsh", .working, kind: .shell)], worktrees: false), "",
                        "a busy Terminal isn't an agent at work")
     }

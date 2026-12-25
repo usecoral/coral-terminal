@@ -85,7 +85,7 @@ struct ConnectionsPage: View {
                     .font(TypeScale.name)
                     .tracking(-0.2)
                     .foregroundStyle(Theme.textPrimary)
-                Text(agent.map { "What \($0.agentName) can reach" } ?? "What the agents in \(project.name) can reach")
+                Text(agent.map { "What \($0.shortName) can reach" } ?? "What the agents in \(project.name) can reach")
                     .font(TypeScale.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -118,7 +118,7 @@ struct ConnectionsPage: View {
         if items.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 if let agent {
-                    Text("\(agent.agentName) can't reach anything Coral found.")
+                    Text("\(agent.shortName) can't reach anything Coral found.")
                         .font(TypeScale.rowTitle)
                         .foregroundStyle(Theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -467,12 +467,12 @@ private struct AgentFilter: View {
             Button("All agents") { pick(nil) }
             if !agents.isEmpty { Divider() }
             ForEach(agents) { tab in
-                Button(tab.agentName) { pick(tab.id) }
+                Button(tab.otherName) { pick(tab.id) }
             }
         } label: {
             ChipLabel(hovering: hovering) {
                 HStack(spacing: 5) {
-                    Text(agent?.agentName ?? "All agents")
+                    Text(agent?.otherName ?? "All agents")
                         .contentTransition(.opacity)
                     Icon(.arrowDown, .small)
                         .foregroundStyle(Theme.textTertiary)
@@ -486,7 +486,7 @@ private struct AgentFilter: View {
         .onHover { over in withAnimation(Motion.hover) { hovering = over } }
         .tip("Show what one agent can reach")
         .accessibilityLabel("Agent")
-        .accessibilityValue(agent?.agentName ?? "All agents")
+        .accessibilityValue(agent?.otherName ?? "All agents")
     }
 }
 

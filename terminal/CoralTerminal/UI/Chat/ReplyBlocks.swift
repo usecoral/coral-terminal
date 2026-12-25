@@ -82,7 +82,7 @@ struct ReplyText: View {
     }
 
     var body: some View {
-        Text(TextDirection.markdown(text, in: direction, links: links))
+        LinkedText(TextDirection.markdown(text, in: direction, links: links))
             .font(.system(size: 15, weight: weight))
             .lineSpacing(TypeScale.chatLineSpacing)
             .foregroundStyle(Theme.reply)
@@ -141,7 +141,7 @@ struct ReplyTable: View {
         let grid = TableLayout(columns: table.header.count, rows: rows.count, available: width) {
             ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
                 ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                    Text(TextDirection.markdown(cell, in: direction, links: links))
+                    LinkedText(TextDirection.markdown(cell, in: direction, links: links))
                         .font(.system(size: 13, weight: r == 0 ? .semibold : .regular))
                         .foregroundStyle(r == 0 ? Theme.textSecondary : Theme.textPrimary)
                         .lineSpacing(2)
@@ -531,11 +531,11 @@ private struct CodeColumns: View {
     private func card(_ column: CodeDiagram.Column) -> some View {
         let direction = TextDirection.layout(column.title)
         return VStack(alignment: .leading, spacing: 4) {
-            Text(TextDirection.markdown(column.title, in: direction, links: links))
+            LinkedText(TextDirection.markdown(column.title, in: direction, links: links))
                 .font(TypeScale.chip)
                 .foregroundStyle(Theme.textSecondary)
             ForEach(Array(column.items.enumerated()), id: \.offset) { _, item in
-                Text(TextDirection.markdown(item, in: direction, links: links))
+                LinkedText(TextDirection.markdown(item, in: direction, links: links))
                     .font(TypeScale.body)
                     .foregroundStyle(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)

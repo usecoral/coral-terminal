@@ -36,7 +36,7 @@ final class HeldAskFlowTests: XCTestCase {
         model.putHeldAsk(id: ask, payload: try bash(), on: "codex-1")
         let request = try XCTUnwrap(model.ask(for: "codex-1"))
         XCTAssertEqual(request.id, "held·\(ask.uuidString)")
-        XCTAssertEqual(request.agent, AskAgent(kind: .codex, name: "Codex 1"))
+        XCTAssertEqual(request.agent, AskAgent(kind: .codex, name: "Codex"))
         guard case .command(let p) = request.content else { return XCTFail("not a command") }
         XCTAssertEqual(p.detail, #"python3 -c "print(6*7)""#)
         XCTAssertEqual(status(model, "codex-1"), .needsYou)

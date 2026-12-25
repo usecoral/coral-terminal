@@ -149,7 +149,7 @@ final class TerminalHandoffs {
             guard self.entries[tab.id]?.id == entry.id, !sent else { return }
             // Never reached the agent: nothing to wait for.
             self.drop(tab.id)
-            self.actions.showToast(Toast(text: "Couldn't ask \(tab.agentName) for a note. Try again in a moment."))
+            self.actions.showToast(Toast(text: "Couldn't ask \(tab.shortName) for a note. Try again in a moment."))
         }
     }
 

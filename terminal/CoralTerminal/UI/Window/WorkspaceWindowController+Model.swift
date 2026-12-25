@@ -22,11 +22,11 @@ extension WorkspaceWindowController {
                 if case .model(let option) = change.to { self.keepModel(option.id, tab: tab, forNewChats: change.forNewChats) }
                 self.ui.announce([now.name, now.effort.map { "\(Effort.name($0)) effort" }].compactMap { $0 }.joined(separator: ", "))
             case .asks: self.ui.modelAsks[tab.id] = change
-            case .busy: self.actions.showToast(Toast(text: "\(tab.agentName) is busy. Change it when it stops."))
+            case .busy: self.actions.showToast(Toast(text: "\(tab.shortName) is busy. Change it when it stops."))
             case .draft:
-                self.actions.showToast(Toast(text: "\(tab.agentName)'s own prompt has unsent text. Clear it in Terminal first."))
-            case .failed: self.actions.showToast(Toast(text: "Couldn't change it. \(tab.agentName) stays as it was."))
-            case .unsure: self.actions.showToast(Toast(text: "\(tab.agentName) didn't confirm the change. Check in Terminal."))
+                self.actions.showToast(Toast(text: "\(tab.shortName)'s own prompt has unsent text. Clear it in Terminal first."))
+            case .failed: self.actions.showToast(Toast(text: "Couldn't change it. \(tab.shortName) stays as it was."))
+            case .unsure: self.actions.showToast(Toast(text: "\(tab.shortName) didn't confirm the change. Check in Terminal."))
             }
             done(outcome)
         }

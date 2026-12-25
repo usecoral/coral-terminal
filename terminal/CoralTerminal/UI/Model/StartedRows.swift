@@ -120,7 +120,7 @@ enum StartedRows {
         }
         guard let fields else {
             // Loose, or a group of one: today's line, unless it waits on tabs it started.
-            return waiting > 0 ? .words("\(tab.agentName) · \(stateWords(tab, waiting: waiting))") : .plain
+            return waiting > 0 ? .words("\(tab.shortName) · \(stateWords(tab, waiting: waiting))") : .plain
         }
         let state = stateWords(tab, waiting: waiting)
         let plainState = tab.isAgent && waiting == 0 && tab.handedOffTo == nil && !tab.handingOff
@@ -128,7 +128,7 @@ enum StartedRows {
         if fields.isEmpty {
             if plainState { return .one }
             // Needs you (amber) and the rest name the agent, as today's words do.
-            return .words(tab.isAgent ? "\(tab.agentName) · \(state)" : state)
+            return .words(tab.isAgent ? "\(tab.shortName) · \(state)" : state)
         }
         let shown = fields.map(text)
         // A shell's agent field is "Terminal" and so is its detail with none: said once.
@@ -142,17 +142,17 @@ enum StartedRows {
         }
     }
 
-    /// All by state and All as one list: "from Claude 4" for a tab whose lead is open, else nil (the project's name
+    /// All by state and All as one list: "from Search p95" for a tab whose lead is open, else nil (the project's name
     /// stays).
     static func from(_ tab: TabItem, tabs: [TabItem]) -> String? {
         guard let lead = tab.startedBy, let tab = tabs.first(where: { $0.id == lead }) else { return nil }
-        return "from \(tab.agentName)"
+        return "from \(tab.otherName)"
     }
 
-    /// VoiceOver's ", started by Claude 4" after a started row's words.
+    /// VoiceOver's ", started by Search p95" after a started row's words.
     static func spokenStartedBy(_ tab: TabItem, tabs: [TabItem], remembered: String? = nil) -> String? {
         guard let lead = tab.startedBy else { return nil }
-        guard let name = tabs.first(where: { $0.id == lead })?.agentName ?? remembered else { return nil }
+        guard let name = tabs.first(where: { $0.id == lead })?.otherName ?? remembered else { return nil }
         return "started by \(name)"
     }
 
@@ -180,7 +180,7 @@ enum StartedRows {
         let words: String
         let pr: Int?
 
-        /// "Codex 2 · done", "Claude 5 · working · PR 44437".
+        /// "Latency badge · done", "Fix auth · working · PR 44437".
         var text: String { [name, words, pr.map { "PR \($0)" }].compactMap { $0 }.joined(separator: " · ") }
         var spoken: String { [name, words, pr.map { "pull request \($0)" }].compactMap { $0 }.joined(separator: " ") }
     }
@@ -188,7 +188,7 @@ enum StartedRows {
     /// One chip per tab the lead started itself, in order.
     static func chips(of leadID: String, in tabs: [TabItem], pr: (String) -> Int? = { _ in nil }) -> [Chip] {
         AgentGroups.started(by: leadID, in: tabs).map { tab in
-            Chip(id: tab.id, name: tab.agentName, status: tab.status, words: stateWords(tab, waiting: 0), pr: pr(tab.id))
+            Chip(id: tab.id, name: tab.otherName, status: tab.status, words: stateWords(tab, waiting: 0), pr: pr(tab.id))
         }
     }
 
@@ -197,7 +197,7 @@ enum StartedRows {
         (Array(chips.prefix(limit)), max(chips.count - limit, 0))
     }
 
-    /// "Started 3: Codex 2 done, Claude 5 working, OpenCode 1 needs you".
+    /// "Started 3: Latency badge done, Fix auth working, Bump SDK needs you".
     static func spoken(_ chips: [Chip]) -> String {
         "Started \(chips.count): " + chips.map(\.spoken).joined(separator: ", ")
     }
@@ -205,11 +205,11 @@ enum StartedRows {
     // MARK: Hover card (Figma AS6)
 
     struct Hover: Equatable {
-        /// "Started by Claude 4 · 4 min ago", "Started by Claude 4 (closed)".
+        /// "Started by Search p95 · 4 min ago", "Started by Search p95 (closed)".
         var startedBy: String?
         /// `Task: "Run the e2e suite"`; the card cuts it at 2 lines.
         var task: String?
-        /// "Its last reply goes back to Claude 4." while the lead works.
+        /// "Its last reply goes back to Search p95." while the lead works.
         var goesBack: String?
     }
 
@@ -221,9 +221,9 @@ enum StartedRows {
         let lead = tabs.first { $0.id == leadID }
         var out = Hover()
         if let lead {
-            out.startedBy = (["Started by \(lead.agentName)"] + [seen.map { ago($0, now: now) }].compactMap { $0 })
+            out.startedBy = (["Started by \(lead.otherName)"] + [seen.map { ago($0, now: now) }].compactMap { $0 })
                 .joined(separator: " · ")
-            if lead.status == .working { out.goesBack = "Its last reply goes back to \(lead.agentName)." }
+            if lead.status == .working { out.goesBack = "Its last reply goes back to \(lead.otherName)." }
         } else if let remembered {
             out.startedBy = "Started by \(remembered) (closed)"
         }
@@ -262,7 +262,7 @@ enum StartedRows {
     static func stopAsk(lead: TabItem, tabs: [TabItem], closing: Bool) -> StopAsk? {
         let lineage = AgentTrees.Lineage(tabs)
         let busy = busy(in: lead.id, lineage: lineage)
-        let name = plain(lead.agentName)
+        let name = lead.otherName, only = "Only \(lead.shortName)"
         let still = busy.isEmpty ? nil : {
             let titles = busy.map { plain($0.title) }
             let list = switch titles.count {
@@ -277,11 +277,11 @@ enum StartedRows {
             let message = still.map { "\($0) Closing stops \(busy.count == 1 ? "it" : "them")." }
                 ?? (tree.count == 1 ? "It's done." : "All \(tree.count) are done.")
             return StopAsk(title: "Close \(name) and the \(tree.count) it started?", message: message,
-                           only: "Only \(name)", all: "Close all \(tree.count + 1)", tree: tree.map(\.id),
+                           only: only, all: "Close all \(tree.count + 1)", tree: tree.map(\.id),
                            allIsDefault: busy.isEmpty)
         }
         guard let still else { return nil }
-        return StopAsk(title: "Stop \(name) and the \(busy.count) it started?", message: still, only: "Only \(name)",
+        return StopAsk(title: "Stop \(name) and the \(busy.count) it started?", message: still, only: only,
                        all: "Stop all \(busy.count + 1)", tree: busy.map(\.id))
     }
 

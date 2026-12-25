@@ -125,7 +125,7 @@ final class KeysOwnerTests: XCTestCase {
         ui.enterList(actions: model.actions)
         XCTAssertNil(ui.listKeys)
         XCTAssertEqual(ui.terminalFocusRequest, requests + 1, "the face's own field takes the keyboard")
-        XCTAssertEqual(said(), ["Codex 1 asks: How should search close the last 14 ms?, 3 options"])
+        XCTAssertEqual(said(), ["Codex asks: How should search close the last 14 ms?, 3 options"])
 
         // Now the card has ↓: the message box is empty and focused.
         XCTAssertTrue(ui.cardHasArrowKeys(for: codex))
@@ -148,7 +148,7 @@ final class KeysOwnerTests: XCTestCase {
         XCTAssertNil(ui.listKeys)
         XCTAssertEqual(ui.terminalFocusRequest, requests + 1)
         XCTAssertFalse(ui.cardHasArrowKeys(for: claude), "the card never has ↑ ↓ in Terminal")
-        XCTAssertEqual(said(), ["Claude 1 asks: rm -rf src/"])
+        XCTAssertEqual(said(), ["Claude asks: rm -rf src/"])
     }
 
     func testEnterOnATabWithoutAnAskOnlyReleases() throws {
@@ -176,7 +176,7 @@ final class KeysOwnerTests: XCTestCase {
         model.selectTab("claude-1")
         ui.focusOpened("claude-1", model: model)
         XCTAssertNil(ui.listKeys, "no row ring")
-        XCTAssertEqual(said(), ["Claude 1 asks: rm -rf src/"])
+        XCTAssertEqual(said(), ["Claude asks: rm -rf src/"])
         XCTAssertTrue(ui.cardHasArrowKeys(for: try tab("claude-1", in: model)))
     }
 
@@ -295,13 +295,13 @@ final class KeysOwnerTests: XCTestCase {
 
     func testAnnouncements() throws {
         func said(_ id: String) throws -> String { try XCTUnwrap(AskFixtures.fixture(id)).request.announcement }
-        XCTAssertEqual(try said("Q1"), "Claude 1 asks: How should search close the last 14 ms?, 3 options")
-        XCTAssertEqual(try said("Q2"), "Claude 1 asks: Which checks should run before the PR?, 4 options")
-        XCTAssertEqual(try said("Q4"), "Codex 3 asks: What should the badge show?")
-        XCTAssertEqual(try said("Q6"), "Codex 3 asks: Which license should the README name?")
-        XCTAssertEqual(try said("Q7"), "Codex 3 asks: a secret")
-        XCTAssertEqual(try said("P1"), "Claude 1 has a plan")
-        XCTAssertEqual(try said("A1"), "Claude 1 asks: npm test -- search --coverage")
+        XCTAssertEqual(try said("Q1"), "Claude asks: How should search close the last 14 ms?, 3 options")
+        XCTAssertEqual(try said("Q2"), "Claude asks: Which checks should run before the PR?, 4 options")
+        XCTAssertEqual(try said("Q4"), "Codex asks: What should the badge show?")
+        XCTAssertEqual(try said("Q6"), "Codex asks: Which license should the README name?")
+        XCTAssertEqual(try said("Q7"), "Codex asks: a secret")
+        XCTAssertEqual(try said("P1"), "Claude has a plan")
+        XCTAssertEqual(try said("A1"), "Claude asks: npm test -- search --coverage")
         for fixture in AskFixtures.all {
             XCTAssertFalse(fixture.request.announcement.contains("\u{2014}"), fixture.id)
             XCTAssertFalse(fixture.request.announcement.contains("\u{2013}"), fixture.id)

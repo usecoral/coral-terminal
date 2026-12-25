@@ -84,7 +84,7 @@ final class StartedLog {
         let ids = Set(tabs.map(\.id))
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for tab in tabs where tab.startedBy != nil {
-            if let lead = tab.startedBy.flatMap({ byID[$0] }) { leadNames[tab.id] = lead.agentName }
+            if let lead = tab.startedBy.flatMap({ byID[$0] }) { leadNames[tab.id] = lead.otherName }
             if looked, !known.contains(tab.id), seen[tab.id] == nil { seen[tab.id] = now }
         }
         known.formUnion(ids)

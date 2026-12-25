@@ -71,7 +71,7 @@ enum SamplePermissions {
     }
 
     /// Whose session the saved lists came from.
-    static let listedFrom = "Claude 1"
+    static let listedFrom = "Claude"
 
     /// Each sample tool's approval: linear is core-api's own `.codex/config.toml` server and Codex doesn't trust
     /// core-api yet, so it asks first.

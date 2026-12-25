@@ -175,11 +175,11 @@ struct SampleWorkspace: WorkspaceSource {
         // Screen 1's command asks, as A1 cards.
         let asks: [String: AskRequest] = [
             "claude-1": AskRequest(
-                id: "claude-1·rm", agent: AskAgent(kind: .claudeCode, name: "Claude 1"),
+                id: "claude-1·rm", agent: AskAgent(kind: .claudeCode, name: "Claude"),
                 content: .command(QueueItem.Permission(
                     title: "Bash", detail: "rm -rf src/", reason: "Deletes 48 files. 6 aren't committed."))),
             "claude-3": AskRequest(
-                id: "claude-3·terraform", agent: AskAgent(kind: .claudeCode, name: "Claude 3"),
+                id: "claude-3·terraform", agent: AskAgent(kind: .claudeCode, name: "Claude"),
                 content: .command(QueueItem.Permission(
                     title: "Bash", detail: "terraform destroy -target=module.staging_v1",
                     reason: "Removes 14 resources from the old staging stack."))),
@@ -334,17 +334,17 @@ extension SampleWorkspace {
         }
         let asks: [String: AskRequest] = [
             "claude-1": AskRequest(
-                id: "claude-1·rm", agent: AskAgent(kind: .claudeCode, name: "Claude 1"),
+                id: "claude-1·rm", agent: AskAgent(kind: .claudeCode, name: "Claude"),
                 content: .command(QueueItem.Permission(
                     title: "Bash", detail: "rm -rf src/", reason: "Deletes 48 files. 6 aren't committed."))),
             "claude-3": AskRequest(
-                id: "claude-3·terraform", agent: AskAgent(kind: .claudeCode, name: "Claude 3"),
+                id: "claude-3·terraform", agent: AskAgent(kind: .claudeCode, name: "Claude"),
                 content: .command(QueueItem.Permission(
                     title: "Bash", detail: "terraform destroy -target=module.staging_v1",
                     reason: "Removes 14 resources from the old staging stack."))),
-            "busy-claude-6": asking(AskFixtures.q1.request, as: "Claude 6"),
-            "busy-claude-7": asking(AskFixtures.a2.request, as: "Claude 7"),
-            "busy-invoices": asking(AskFixtures.a3.request, as: "Claude 2"),
+            "busy-claude-6": asking(AskFixtures.q1.request, as: "Claude"),
+            "busy-claude-7": asking(AskFixtures.a2.request, as: "Claude"),
+            "busy-invoices": asking(AskFixtures.a3.request, as: "Claude"),
         ]
 
         typealias Row = TabInspector.Row

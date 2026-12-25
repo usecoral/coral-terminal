@@ -54,10 +54,10 @@ enum SampleChanges {
 
     // MARK: Tabs
 
-    private static let claude = ChangeAuthor(kind: .claudeCode, name: "Claude 1", when: "turn 3 · 2 min ago")
-    private static let claudeEarlier = ChangeAuthor(kind: .claudeCode, name: "Claude 1", when: "turn 1 · 40 min ago")
-    private static let codexEarlier = ChangeAuthor(kind: .codex, name: "Codex 1", when: "turn 2 · 4 min ago")
-    private static let codexOneAuthor = ChangeAuthor(kind: .codex, name: "Codex 1", when: "turn 1 · 9 min ago")
+    private static let claude = ChangeAuthor(kind: .claudeCode, name: "Claude", when: "turn 3 · 2 min ago")
+    private static let claudeEarlier = ChangeAuthor(kind: .claudeCode, name: "Claude", when: "turn 1 · 40 min ago")
+    private static let codexEarlier = ChangeAuthor(kind: .codex, name: "Codex", when: "turn 2 · 4 min ago")
+    private static let codexOneAuthor = ChangeAuthor(kind: .codex, name: "Codex", when: "turn 1 · 9 min ago")
 
     private static func claudeOne() -> [ChangeScope: ChangeSet] {
         let tests = "41 passed after these changes"

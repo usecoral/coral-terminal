@@ -67,7 +67,7 @@ enum GroupDiff {
         guard members.count > 1 else { return nil }
         func varies<V: Hashable>(_ value: (TabItem) -> V) -> Bool { Set(members.map(value)).count > 1 }
         var out: [DiffField] = []
-        if varies(\.kind) { out.append(.agent(tab.agentName)) }
+        if varies(\.kind) { out.append(.agent(tab.shortName)) }
         if varies(\.model), let model = tab.model, !model.isEmpty { out.append(.model(model)) }
         if varies(machine), let name = machine(tab) { out.append(.machine(name)) }
         if varies(\.branch), !tab.branch.isEmpty { out.append(.branch(tab.branch)) }

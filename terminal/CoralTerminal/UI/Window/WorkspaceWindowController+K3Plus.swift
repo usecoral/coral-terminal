@@ -105,7 +105,7 @@ extension WorkspaceWindowController {
     /// Peek (the tab menu, ⌘K, `tab.peek`): Coral's card over the canvas. `by`: the mod whose press opened it.
     func peek(_ id: String, by mod: String?) -> Bool {
         guard let tab = model.tabs.first(where: { $0.id == id }), window.attachedSheet == nil else { return false }
-        return ui.openPeek(id, by: mod, name: tab.isAgent ? tab.agentName : tab.title)
+        return ui.openPeek(id, by: mod, name: tab.isAgent ? tab.otherName : tab.title)
     }
 
     /// The open tab's terminal scrolled (`terminal.scroll`): Coral's view of its history; the program sees nothing.

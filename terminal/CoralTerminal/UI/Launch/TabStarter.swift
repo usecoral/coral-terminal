@@ -426,7 +426,7 @@ final class TabStarter {
         if let mod = start.announcedBy {
             let filed = model.tabs.first { $0.id == tab }?.groupID.flatMap { model.group($0) }.map { "filed under \($0.name)" } ?? "not filed"
             let place = start.announcedIn.map { " " + $0 } ?? ""
-            actions.showToast(Toast(text: "Mod “\(mod)” started \(agentName)\(place) · \(filed)", action: "Move", key: "⌘M", tabID: tab))
+            actions.showToast(Toast(text: "Mod “\(mod)” started \(PreviewPolicy.agentWord(agentName))\(place) · \(filed)", action: "Move", key: "⌘M", tabID: tab))
         }
         surfaces.prepare(tab, folder: working, line: nil)
         actions.setLaunch(TabLaunch(kind: start.kind, agentName: agentName, projectFolder: folder, workingFolder: working,

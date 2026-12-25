@@ -351,7 +351,7 @@ final class AgentActs {
                 return await self.go(act, start: settled, caller: caller.id, arrived: arrived, needsGrant: true)
             }
             // Coral's card, once per project. A grant revoked while it is up changes nothing: it already asks.
-            let ask = AgentStartAsks.Ask.make(window: window, agent: caller.agentName, project: project.name,
+            let ask = AgentStartAsks.Ask.make(window: window, agent: caller.shortName, project: project.name,
                                               child: kind.displayName, task: task.isEmpty ? nil : task)
             let raised = AgentStartAsks.shared.ask(ask) { [weak self] choice in
                 guard let self else { return }
@@ -480,8 +480,8 @@ final class AgentActs {
     /// The toast the person sees: who started what, and with a group just made, Undo and Keep loose.
     private func announceStart(controller: WorkspaceWindowController, caller: TabItem, tab: String, groupID: String?,
                                madeGroup: Bool) {
-        let lead = AgentSendText.name(caller.agentName, limit: 40)
-        let child = AgentSendText.name(controller.model.tabs.first { $0.id == tab }?.agentName ?? "an agent", limit: 40)
+        let lead = AgentSendText.name(caller.otherName, limit: 40)
+        let child = AgentSendText.name(controller.model.tabs.first { $0.id == tab }?.shortName ?? "an agent", limit: 40)
         guard madeGroup, let groupID, let group = controller.model.group(groupID) else {
             controller.ui.showToast(Toast(text: "\(lead) started \(child)", tabID: tab))
             return
@@ -742,7 +742,7 @@ final class AgentActs {
         let args = act.relay.args
         let model = controller.model
         let actions = controller.actions
-        let lead = AgentSendText.name(caller.agentName, limit: 40)
+        let lead = AgentSendText.name(caller.otherName, limit: 40)
         let op = args["op"] ?? ""
         // Every op names only tabs of the caller's tree, on the run they were started with.
         let found: [(tab: TabItem, session: UUID)]
@@ -785,13 +785,13 @@ final class AgentActs {
             }
             guard target.tab.groupID != groupID else { return act.answer(.ok, ["added {s0}"], sessions: [target.session]) }
             guard actions.moveTab(target.tab.id, toGroup: groupID) else { return act.answer(.no, ["That tab didn't move"]) }
-            moved("\(lead) moved \(AgentSendText.name(target.tab.agentName, limit: 40)) into \(group.name)")
+            moved("\(lead) moved \(AgentSendText.name(target.tab.otherName, limit: 40)) into \(group.name)")
             act.answer(.ok, ["added {s0}"], sessions: [target.session])
         case "remove":
             guard let target = found.first else { return act.answer(.usage, ["group remove needs ALIAS"]) }
             guard target.tab.groupID == groupID else { return act.answer(.usage, ["That tab isn't in this group"]) }
             guard actions.moveTab(target.tab.id, toGroup: nil) else { return act.answer(.no, ["That tab didn't move"]) }
-            moved("\(lead) moved \(AgentSendText.name(target.tab.agentName, limit: 40)) out of \(group.name)")
+            moved("\(lead) moved \(AgentSendText.name(target.tab.otherName, limit: 40)) out of \(group.name)")
             act.answer(.ok, ["removed {s0}"], sessions: [target.session])
         default:
             act.answer(.usage, ["group: rename, add, remove or new"])
@@ -1752,11 +1752,11 @@ extension AgentActs {
         var agents: [String: String] = [:]
         for step in state.steps where step.record.missionID == mission.id {
             if let words = (try? files.readBrief(mission: mission.id, step: step.id)) ?? nil { briefs[step.id] = words }
-            if let tab = step.record.tabID, let name = find(caller: tab)?.model.tabs.first(where: { $0.id == tab })?.agentName {
+            if let tab = step.record.tabID, let name = find(caller: tab)?.model.tabs.first(where: { $0.id == tab })?.shortName {
                 agents[step.id] = name
             }
         }
-        let lead = mission.record.leadTab.flatMap { tab in find(caller: tab)?.model.tabs.first { $0.id == tab }?.agentName }
+        let lead = mission.record.leadTab.flatMap { tab in find(caller: tab)?.model.tabs.first { $0.id == tab }?.shortName }
         let path = ((try? files.planURL(mission.id).path) ?? "plan.md")
             .replacingOccurrences(of: NSHomeDirectory(), with: "~")
         return MissionPlanDocument(markdown: text, mission: mission, steps: state.steps, briefs: briefs, agents: agents,

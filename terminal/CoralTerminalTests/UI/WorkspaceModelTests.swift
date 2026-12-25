@@ -237,13 +237,13 @@ final class WorkspaceModelTests: XCTestCase {
     func testRowTimeAndSubtitle() throws {
         let model = sample()
         let codex1 = try XCTUnwrap(model.tabs.first { $0.id == "codex-1" })
-        XCTAssertEqual(codex1.subtitle, "Codex 1 · working")
+        XCTAssertEqual(codex1.subtitle, "Codex · working")
         XCTAssertEqual(codex1.time, "9m")
         let bench = try XCTUnwrap(model.tabs.first { $0.id == "bench" })
         XCTAssertEqual(bench.subtitle, "Terminal · 2 panes")
         XCTAssertNil(bench.time)
         let claude1 = try XCTUnwrap(model.tabs.first { $0.id == "claude-1" })
-        XCTAssertEqual(claude1.subtitle, "Claude 1 · needs you")
+        XCTAssertEqual(claude1.subtitle, "Claude · needs you")
     }
 }
 

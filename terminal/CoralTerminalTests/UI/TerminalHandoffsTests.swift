@@ -209,9 +209,9 @@ final class TerminalHandoffsTests: XCTestCase {
         let old = try XCTUnwrap(model.tabs.first { $0.id == tab.id })
         let new = try XCTUnwrap(model.tabs.first { $0.id == old.handedOffTo })
         XCTAssertEqual(model.tabs.firstIndex { $0.id == new.id }, model.tabs.firstIndex { $0.id == old.id }.map { $0 + 1 })
-        XCTAssertEqual(old.subtitle, "\(old.agentName) · handed off")
+        XCTAssertEqual(old.subtitle, "\(old.shortName) · handed off")
         XCTAssertEqual(new.continuedFrom, old.agentName)
-        XCTAssertTrue(new.subtitle.hasSuffix("from \(old.agentName)"))
+        XCTAssertTrue(new.subtitle.hasSuffix("from \(old.shortName)"))
         XCTAssertFalse(handoffs.canHandOff(old), "a handed-off tab can't hand off again")
     }
 

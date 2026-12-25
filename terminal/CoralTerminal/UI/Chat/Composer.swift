@@ -23,6 +23,8 @@ struct ComposerBar: View {
     let context: PromptContext
     /// What the tab's agent can run on, for the model and effort beside Send.
     var models: ModelList?
+    /// Whether the box's tab is the open one now. A box fading out after its tab was left never takes the keyboard.
+    var isOpen: @MainActor () -> Bool = { true }
     let send: () -> Void
     let attach: () -> Void
 
@@ -92,7 +94,7 @@ struct ComposerBar: View {
             }
             // What a mod holds for this agent until it stops (I3.2c), over the box.
             if let held {
-                AgentSendStrip(held: held, agentName: tab.agentName, queue: ui.chats.sends, tab: tab.id,
+                AgentSendStrip(held: held, agentName: tab.shortName, queue: ui.chats.sends, tab: tab.id,
                                announce: ui.announce)
                 .id(held.id)
                 .transition(stripTransition)
@@ -171,7 +173,7 @@ struct ComposerBar: View {
                         .id(suggestion)
                         .transition(.opacity)
                 } else if text.isEmpty {
-                    (Text("Message \(tab.agentName)").foregroundStyle(Theme.textTertiary)
+                    (Text("Message \(tab.shortName)").foregroundStyle(Theme.textTertiary)
                         + Text(Self.hint).foregroundStyle(Theme.textTertiary.opacity(0.55)))
                         .font(.system(size: 15))
                         .lineLimit(1)
@@ -181,7 +183,7 @@ struct ComposerBar: View {
                 ComposerField(text: $text, focusRequest: active ? ui.composerFocusRequest : ownFocus, tabID: tab.id, onReturn: sendNow,
                               handle: handle, onKey: key, onBlanks: blanksChanged, onImage: pasteImage,
                               onFiles: addFiles, onBackspaceAtStart: removeLastAttached, onCaret: { caret = $0 }, chipFolder: filesFolder,
-                              agentChips: agentChips, onMention: pasteMention)
+                              agentChips: agentChips, onMention: pasteMention, isOpen: active ? isOpen : nil)
                     // While talking the live words stand in its place; it keeps its text and caret underneath.
                     .opacity(talking ? 0 : 1)
                     .accessibilityHidden(talking)
@@ -216,7 +218,7 @@ struct ComposerBar: View {
                     ModelBadge(tab: tab, ui: ui, options: modelOptions, dial: dial)
                         .transition(.opacity)
                 }
-                MicButton(listening: talking, agentName: tab.agentName) { talk.toggle(tab: tab, ui: ui) }
+                MicButton(listening: talking, agentName: tab.shortName) { talk.toggle(tab: tab, ui: ui) }
                 if !talking {
                     SendButton(size: 30, action: sendNow)
                         .disabled(blanks.unfilled > 0)
@@ -1187,6 +1189,9 @@ struct ComposerField: NSViewRepresentable {
     var agentChips: [ComposerAgentChip] = []
     /// A box that takes mentions: Copy mention's own copy pasted here; true when it became a chip.
     var onMention: ((AgentMention) -> Bool)?
+    /// A box that answers the window's requests: whether its tab is the open one now. While tabs change, the box that
+    /// leaves and the one that comes in both hear a request, and only the open tab's may take the keyboard.
+    var isOpen: (@MainActor () -> Bool)?
 
     static let lineHeight: CGFloat = 20
     static let maxLines: CGFloat = 6
@@ -1247,6 +1252,7 @@ struct ComposerField: NSViewRepresentable {
         if onMention != nil {
             view.mentionHandler = { [weak coordinator = context.coordinator] in coordinator?.parent.onMention?($0) ?? false }
         }
+        view.isOpenTab = { [weak coordinator = context.coordinator] in coordinator?.parent.isOpen?() }
         view.backspaceAtStart = { [weak coordinator = context.coordinator] in
             coordinator?.parent.onBackspaceAtStart?() ?? false
         }
@@ -1278,7 +1284,7 @@ struct ComposerField: NSViewRepresentable {
             guard focusRequest >= 0 else { return }
             // After this update, once the view is in its window.
             DispatchQueue.main.async { [weak view] in
-                guard let view, let window = view.window else { return }
+                guard let view, let window = view.window, view.isOpenTab?() != false else { return }
                 window.makeFirstResponder(view)
             }
         }
@@ -1604,7 +1610,7 @@ struct AgentSendStrip: View {
             .onHover { over in withAnimation(Motion.hover) { hoveringShow = over } }
             .accessibilityHint("Shows the exact text")
             .popover(isPresented: $showing, arrowEdge: .top) {
-                ModSendText(title: title, detail: "From \(send.sender.name) · "
+                ModSendText(title: title, detail: "From \(PreviewPolicy.agentWord(send.sender.name)) · "
                                 + ModSendWords.counts(lines: send.lines, bytes: send.bytes, hidden: send.hidden),
                             text: send.text)
             }
@@ -1864,6 +1870,8 @@ final class ComposerTextView: NSTextView {
     var imageHandler: ((Data) -> Void)?
     /// Set in a box that takes files: gets the files pasted or dropped; true when it took them.
     var filesHandler: (([URL]) -> Bool)?
+    /// `ComposerField.isOpen`; nil: a box the window's requests don't reach.
+    var isOpenTab: (@MainActor () -> Bool?)?
     /// Asked on a fresh press of Backspace in an empty box; true when it used the key.
     var backspaceAtStart: (() -> Bool)?
 
@@ -1972,15 +1980,19 @@ final class ComposerTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window, window.isKeyWindow else { return }
-        let responder = window.firstResponder
-        if responder == nil || responder === window || !(responder is NSText) {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let window = self.window else { return }
-                let now = window.firstResponder
-                if now == nil || now === window || !(now is NSText) { window.makeFirstResponder(self) }
-            }
+        guard let window, window.isKeyWindow, canTakeKeyboard(from: window.firstResponder) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, self.canTakeKeyboard(from: window.firstResponder) else { return }
+            window.makeFirstResponder(self)
         }
+    }
+
+    /// A box that just came in takes the keyboard from anything but text someone types in. The message box of the tab
+    /// that was open before counts as free: it is on its way out.
+    private func canTakeKeyboard(from responder: NSResponder?) -> Bool {
+        guard responder is NSText else { return true }
+        guard isOpenTab?() == true, let box = responder as? ComposerTextView, box !== self else { return false }
+        return box.isOpenTab?() == false
     }
 }
 

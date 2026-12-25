@@ -82,17 +82,17 @@ final class SecretPagesTests: XCTestCase {
         let lines = Model.legend(item, columns: Model.columns(item: item, tabs: tabs), waiting: [])
         XCTAssertEqual(lines, [
             LegendLine(tag: .strength(.partial),
-                       text: "Claude 1 and Codex 4: Coral starts them without it, but their own terminal can load it again."),
+                       text: "Claude and Codex: Coral starts them without it, but their own terminal can load it again."),
             LegendLine(tag: .strength(PermissionStrength.none), text: "bench: a plain terminal loads it itself."),
         ])
         let one = Model.legend(item, columns: Model.columns(item: item, tabs: [tabs[0]]), waiting: [])
-        XCTAssertEqual(one.first?.text, "Claude 1: Coral starts this agent without it, but its own terminal can load it again.")
+        XCTAssertEqual(one.first?.text, "Claude: Coral starts this agent without it, but its own terminal can load it again.")
     }
 
     func testLegendAddsNextStartForASecret() {
         let item = secret()
         let lines = Model.legend(item, columns: Model.columns(item: item, tabs: tabs), waiting: ["x4"])
-        XCTAssertEqual(lines.last, LegendLine(tag: .nextStart, text: "Codex 4: it started with this off, so turning it back on applies when Coral starts it again."))
+        XCTAssertEqual(lines.last, LegendLine(tag: .nextStart, text: "Codex: it started with this off, so turning it back on applies when Coral starts it again."))
     }
 
     // MARK: Words

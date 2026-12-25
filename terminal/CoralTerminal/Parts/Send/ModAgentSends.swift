@@ -239,7 +239,7 @@ enum ModAgentSends {
         return out.joined(separator: "\n")
     }
 
-    private static func agentName(_ tab: TabItem) -> String { AgentSendText.name(tab.agentName, limit: 40) }
+    private static func agentName(_ tab: TabItem) -> String { AgentSendText.name(tab.otherName, limit: 40) }
 
     /// Why the copy's window can't take an ask now: gone, hidden, or an agent's question up there (rule 2).
     private static func windowProblem(_ context: ModEffectContext) -> String? {

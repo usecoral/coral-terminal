@@ -1141,12 +1141,12 @@ final class WorkspaceUI {
         guard !changesAsked.contains(tab.id) else { return nil }
         changesAsked.insert(tab.id)
         if let folder = changesFolder(tab) {
-            changesAgents[tab.id] = tab.agentName
+            changesAgents[tab.id] = tab.shortName
             changesFeed.read(tab.id, folder: folder)
             return nil
         }
         guard let sets = SampleChanges.sets(for: tab.id) else { return nil }
-        let state = ChangesState(sets: sets, agentName: tab.agentName)
+        let state = ChangesState(sets: sets, agentName: tab.shortName)
         attach(state, for: tab.id)
         changeStates[tab.id] = state
         return state
@@ -1182,7 +1182,7 @@ final class WorkspaceUI {
     /// them. Nothing for a tab never asked: its first ask reads.
     func refreshChanges(_ tab: TabItem) {
         guard changesAsked.contains(tab.id), let folder = changesFolder(tab) else { return }
-        changesAgents[tab.id] = tab.agentName
+        changesAgents[tab.id] = tab.shortName
         changesFeed.read(tab.id, folder: folder)
     }
 
@@ -1198,13 +1198,13 @@ final class WorkspaceUI {
     /// would write over the files being put back), nor while another agent works in the same repository (its files
     /// are in the same trees).
     func undoTurnBlocker(_ tab: TabItem) -> String? {
-        if tab.status == .working || tab.status == .needsYou { return "Wait for \(tab.agentName) to finish this turn" }
+        if tab.status == .working || tab.status == .needsYou { return "Wait for \(tab.shortName) to finish this turn" }
         guard let start = changesFeed.snapshots.turn(tab.id) else { return "There's no turn to undo yet" }
         let busy = allTabs().first { other in
             other.id != tab.id && other.isAgent && (other.status == .working || other.status == .needsYou)
                 && (changesFolder(other).map { GitChanges.contains(start.root, $0) } ?? false)
         }
-        return busy.map { "Wait for \($0.agentName): it's working in the same repo" }
+        return busy.map { "Wait for \($0.otherName): it's working in the same repo" }
     }
 
     /// Puts the tab's folder back to where This turn started (`TurnCheckpoints.restore`). A toast says how many files
@@ -1286,7 +1286,7 @@ final class WorkspaceUI {
         guard tab.isAgent, let folder = changesFolder(tab) else { return }
         // Asked now: the follow's own first read is the one `changes(for:)` would start.
         changesAsked.insert(tab.id)
-        changesAgents[tab.id] = tab.agentName
+        changesAgents[tab.id] = tab.shortName
         await changesFeed.follow(tab.id, folder: folder)
     }
 
@@ -1436,7 +1436,7 @@ final class WorkspaceUI {
         let wasOnCanvas = anyOnCanvas
         // The file takes the canvas first, so the changes leaving it never brings the sidebar back in between.
         withAnimation(ChangesState.motion) {
-            fileShown[tab.id] = FileDoc(path: path, agentName: tab.agentName)
+            fileShown[tab.id] = FileDoc(path: path, agentName: tab.shortName)
             partShown[tab.id] = nil
             envShown[tab.id] = nil
             commandsShown[tab.id] = nil
@@ -1709,7 +1709,7 @@ final class WorkspaceUI {
     /// The tab's editor for this SQL, kept or made. Nothing shows.
     func sqlModel(_ sql: String, folder: String?, for tab: TabItem) -> SQLModel {
         let model = sqlKept[tab.id]?.first { $0.original == sql && $0.folder == folder }
-            ?? SQLModel(sql: sql, agent: tab.agentName, folder: folder, gitBranch: tab.branch)
+            ?? SQLModel(sql: sql, agent: tab.shortName, folder: folder, gitBranch: tab.branch)
         var kept = (sqlKept[tab.id] ?? []).filter { $0 !== model }
         kept.append(model)
         // The one that shows and any at work stay, so the same SQL never has two.
@@ -2778,7 +2778,7 @@ final class WorkspaceUI {
             if tab.id != openTab { sentToast(tab) }
         case .pasted:
             if same { closeAsk(refocus: false) }
-            showToast(Toast(text: "Pasted into \(tab.agentName). Press ↵ there to send."))
+            showToast(Toast(text: "Pasted into \(tab.shortName). Press ↵ there to send."))
         case .unconfirmed:
             // It may have gone in: the box goes, so the next ↵ can't type it a second time.
             if same { closeAsk() }
@@ -2806,7 +2806,7 @@ final class WorkspaceUI {
         if result != .failed { requestWentOut() }
         switch result {
         case .sent: if tab.id != openTab { sentToast(tab) }
-        case .pasted: showToast(Toast(text: "Pasted into \(tab.agentName). Press ↵ there to send."))
+        case .pasted: showToast(Toast(text: "Pasted into \(tab.shortName). Press ↵ there to send."))
         case .unconfirmed: couldNotConfirm(tab)
         case .failed: couldNotReach(tab, wordsKept: false)
         }
@@ -2814,7 +2814,7 @@ final class WorkspaceUI {
 
     private func sentToast(_ tab: TabItem) {
         let id = tab.id
-        showToast(Toast(text: "Sent to \(tab.agentName)", action: "Show")) { [weak self] in
+        showToast(Toast(text: "Sent to \(tab.shortName)", action: "Show")) { [weak self] in
             guard let self, let actions = self.actions, actions.workspace.tabs.contains(where: { $0.id == id }) else {
                 return
             }
@@ -2826,12 +2826,12 @@ final class WorkspaceUI {
 
     /// Chat's own words for a message that was written but never answered.
     private func couldNotConfirm(_ tab: TabItem) {
-        showToast(Toast(text: "Coral couldn't confirm it reached \(tab.agentName). Check before sending again."))
+        showToast(Toast(text: "Coral couldn't confirm it reached \(tab.shortName). Check before sending again."))
     }
 
     /// `wordsKept`: the box is still open with what was typed (a Fix has no words to keep).
     private func couldNotReach(_ tab: TabItem, wordsKept: Bool) {
-        showToast(Toast(text: "Couldn't reach \(tab.agentName)." + (wordsKept ? " Your words are still here." : "")))
+        showToast(Toast(text: "Couldn't reach \(tab.shortName)." + (wordsKept ? " Your words are still here." : "")))
     }
 
     // MARK: Toasts with an action

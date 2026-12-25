@@ -16,8 +16,8 @@ struct AskFixture: Identifiable, Sendable {
 }
 
 enum AskFixtures {
-    static let claude = AskAgent(kind: .claudeCode, name: "Claude 1")
-    static let codex = AskAgent(kind: .codex, name: "Codex 3")
+    static let claude = AskAgent(kind: .claudeCode, name: "Claude")
+    static let codex = AskAgent(kind: .codex, name: "Codex")
 
     static let all: [AskFixture] = [
         q1, q2, q3, q4, q5, q6, q7, q8,

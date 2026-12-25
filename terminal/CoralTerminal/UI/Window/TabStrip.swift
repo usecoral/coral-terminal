@@ -563,7 +563,7 @@ private struct StripTab: View {
     private var accessibilityLabel: String {
         let state = tab.isAgent ? tab.status.sectionTitle.lowercased() : tab.detail
         let timed = [state, tab.spokenTime].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        return [tab.title, tab.agentName, group.map { "in \($0.name)" }, timed.isEmpty ? nil : timed,
+        return [tab.title, tab.shortName, group.map { "in \($0.name)" }, timed.isEmpty ? nil : timed,
                 tab.branch.isEmpty ? nil : "on \(tab.branch)"]
             .compactMap { $0 }.joined(separator: ", ")
     }

@@ -136,7 +136,7 @@ final class AgentAlerts: NSObject, UNUserNotificationCenterDelegate {
             if let last = lastNeedsYou[tab], at - last < Self.needsYouGap { return }
             lastNeedsYou[tab] = at
         }
-        let name = item.isAgent ? item.agentName : "Agent"
+        let name = item.isAgent ? item.shortName : "Agent"
         let card = model.showsHeldAsk(on: tab) ? model.asks[tab]?.content.summary : nil
         poster(AgentAlertContent(
             title: kind == .needsYou ? "\(name) needs you" : "\(name) finished",

@@ -14,10 +14,10 @@ final class PermissionsPageModelTests: XCTestCase {
 
     private var tabs: [TabItem] {
         [tab("c1", .claudeCode, name: "Claude 1", title: "Search p95"),
-         tab("x1", .codex, name: "Codex 1"),
+         tab("x1", .codex, name: "Codex 1", title: "Latency badge"),
          tab("bench", .shell, name: "Terminal", title: "bench --watch"),
          tab("o1", .openCode, name: "OpenCode 1"),
-         tab("x4", .codex, name: "Codex 4")]
+         tab("x4", .codex, name: "Codex 4", title: "Update SDK")]
     }
 
     private func tool(_ name: String = "supabase", agents: Set<AgentKind> = [.claudeCode, .codex],
@@ -36,7 +36,7 @@ final class PermissionsPageModelTests: XCTestCase {
     func testColumnsAreTheTabsWhoseKindCanUseTheToolInSidebarOrderThenNewAgents() {
         let columns = Model.columns(item: tool(), tabs: tabs)
         XCTAssertEqual(columns.map(\.id), ["c1", "x1", "x4", Model.newAgentsID])
-        XCTAssertEqual(columns.map(\.name), ["Claude 1", "Codex 1", "Codex 4", "New agents"])
+        XCTAssertEqual(columns.map(\.name), ["Claude", "Codex", "Codex", "New agents"])
         XCTAssertEqual(columns.first?.subtitle, "Search p95")
         XCTAssertEqual(columns.last?.subtitle, "the default")
         XCTAssertEqual(columns.last?.column, .newAgents)
@@ -193,14 +193,14 @@ final class PermissionsPageModelTests: XCTestCase {
     func testLegendGroupsNamesByStrengthAndSkipsNewAgents() {
         let toolLines = Model.legend(tool(), columns: Model.columns(item: tool(), tabs: tabs), waiting: [])
         XCTAssertEqual(toolLines, [LegendLine(tag: .strength(.strong),
-                                              text: "Claude 1, Codex 1 and Codex 4 refuse an unchecked action, right away.")])
+                                              text: "Claude and Codex refuse an unchecked action, right away.")])
 
         let loginTabs = [tab("c1", .claudeCode, name: "Claude 1"), tab("bench", .shell, name: "Terminal", title: "bench --watch"),
-                         tab("x4", .codex, name: "Codex 4")]
+                         tab("x4", .codex, name: "Codex 4", title: "Update SDK")]
         let loginLines = Model.legend(vercel, columns: Model.columns(item: vercel, tabs: loginTabs), waiting: [])
         XCTAssertEqual(loginLines, [
             LegendLine(tag: .strength(.partial),
-                       text: "Claude 1 and Codex 4: Coral stops the vercel command. An agent could still run it another way or read the login file."),
+                       text: "Claude and Codex: Coral stops the vercel command. An agent could still run it another way or read the login file."),
             LegendLine(tag: .strength(PermissionStrength.none),
                        text: "bench: Coral can't stop a plain terminal. Full isolation comes later, with Guard."),
         ])
@@ -217,12 +217,12 @@ final class PermissionsPageModelTests: XCTestCase {
     func testLegendAddsNextStartForWaitingColumns() {
         let columns = Model.columns(item: tool(), tabs: tabs)
         let lines = Model.legend(tool(), columns: columns, waiting: ["x4", Model.newAgentsID])
-        XCTAssertEqual(lines.last, LegendLine(tag: .nextStart, text: "Codex 4: it started with this off, so turning it back on applies when Coral starts it again."))
+        XCTAssertEqual(lines.last, LegendLine(tag: .nextStart, text: "Update SDK: it started with this off, so turning it back on applies when Coral starts it again."))
 
         let outside = Model.legend(tool(), columns: columns, waiting: ["c1", "x4"], unguarded: ["c1"])
         XCTAssertEqual(Array(outside.dropFirst()), [
-            LegendLine(tag: .nextStart, text: "Claude 1: started outside Coral or without its guard, so this applies when Coral starts it again."),
-            LegendLine(tag: .nextStart, text: "Codex 4: it started with this off, so turning it back on applies when Coral starts it again."),
+            LegendLine(tag: .nextStart, text: "Claude: started outside Coral or without its guard, so this applies when Coral starts it again."),
+            LegendLine(tag: .nextStart, text: "Update SDK: it started with this off, so turning it back on applies when Coral starts it again."),
         ])
     }
 
@@ -230,8 +230,8 @@ final class PermissionsPageModelTests: XCTestCase {
         let columns = Model.columns(item: tool(), tabs: tabs)
         let lines = Model.legend(tool(), columns: columns, waiting: [], unenforced: ["x1", "x4"])
         XCTAssertEqual(lines, [
-            LegendLine(tag: .strength(.strong), text: "Claude 1 refuse an unchecked action, right away."),
-            LegendLine(tag: .strength(PermissionStrength.none), text: "Codex 1 and 4: Coral can't stop this one for this agent."),
+            LegendLine(tag: .strength(.strong), text: "Claude refuses an unchecked action, right away."),
+            LegendLine(tag: .strength(PermissionStrength.none), text: "Latency badge and Update SDK: Coral can't stop this one for this agent."),
         ])
         XCTAssertEqual(Model.legend(tool(), columns: columns, waiting: []).count, 1, "only when present")
     }

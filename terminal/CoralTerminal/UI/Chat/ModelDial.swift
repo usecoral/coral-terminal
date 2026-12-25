@@ -200,7 +200,7 @@ struct ModelBadge: View {
     /// Between turns: only then does the agent's own picker open.
     private var idle: Bool { tab.status != .working && tab.status != .needsYou && dial.pending == nil }
     private var live: Bool { ModelSwitch.kinds.contains(tab.kind) }
-    private var wait: String { dial.pending != nil ? "Changing…" : "Change it when \(tab.agentName) stops" }
+    private var wait: String { dial.pending != nil ? "Changing…" : "Change it when \(tab.shortName) stops" }
 
     var body: some View {
         HStack(spacing: 2) {

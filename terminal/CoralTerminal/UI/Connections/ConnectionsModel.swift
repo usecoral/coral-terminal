@@ -87,7 +87,7 @@ extension ConnectionsSource {
 
 enum ConnectionWords {
     /// "Who can use it": "Every agent", "Every agent and terminal", or the project's open agents that can, by
-    /// kind ("Claude 1, 2 · Codex 4"). With none open, the kinds by name ("Claude Code and Codex"). A removed
+    /// kind ("Claude · Codex"). With none open, the kinds by name ("Claude Code and Codex"). A removed
     /// secret: no new one.
     static func whoCanUse(_ item: ConnectionItem, tabs: [TabItem]) -> String {
         if item.removed { return "No new agent or terminal" }
@@ -96,21 +96,10 @@ enum ConnectionWords {
         }
         let able = tabs.filter { $0.isAgent && item.agents.contains($0.kind) }
         guard !able.isEmpty else { return kindNames(item.agents) }
-        // "Claude 1", "Claude 2", "Codex 4" → "Claude 1, 2 · Codex 4", kinds in first-seen order.
-        var order: [String] = []
-        var numbers: [String: [String]] = [:]
-        for tab in able {
-            let parts = tab.agentName.split(separator: " ")
-            let (head, tail): (String, String?) = parts.count > 1 && Int(parts.last!) != nil
-                ? (parts.dropLast().joined(separator: " "), String(parts.last!))
-                : (tab.agentName, nil)
-            if numbers[head] == nil { order.append(head); numbers[head] = [] }
-            if let tail { numbers[head]!.append(tail) }
-        }
-        return order.map { head in
-            let n = numbers[head]!.sorted { Int($0)! < Int($1)! }
-            return n.isEmpty ? head : "\(head) \(n.joined(separator: ", "))"
-        }.joined(separator: " · ")
+        // One name a kind, in first-seen order.
+        var names: [String] = []
+        for tab in able where !names.contains(tab.shortName) { names.append(tab.shortName) }
+        return names.joined(separator: " · ")
     }
 
     /// "Claude Code", "Claude Code and Codex", "Claude Code, Codex and OpenCode", in `AgentKind` order.

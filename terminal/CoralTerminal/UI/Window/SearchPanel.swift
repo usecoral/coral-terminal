@@ -189,7 +189,7 @@ struct SearchPanel: View {
                 ResultSection(title: "Tabs in other projects", first: first && here == start) {
                     ForEach(Array(results.tabsElsewhere.enumerated()), id: \.element.id) { i, tab in
                         row(here + i, .tab(tab.id)) {
-                            TabResultRow(tab: tab, line: "\(tab.agentName) · \(projectName(tab.projectID))",
+                            TabResultRow(tab: tab, line: "\(tab.shortName) · \(projectName(tab.projectID))",
                                          query: query)
                         }
                     }
@@ -671,7 +671,7 @@ private struct SessionResultRow: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("\(projectName) · \(hit.agentName) · \(hit.when)")
+                Text("\(projectName) · \(PreviewPolicy.agentWord(hit.agentName)) · \(hit.when)")
                     .font(TypeScale.small)
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(2)

@@ -107,7 +107,7 @@ struct PaneHeader: View {
             .contentShape(.rect)
             .contextMenu { PaneHeaderMenu(tab: tab, facts: facts, view: header.view, name: name, ui: ui, actions: actions, handingOff: handingOff) }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(tab.isAgent && tab.agentName != tab.title ? "\(tab.title), \(tab.agentName), header" : "\(tab.title), header")
+            .accessibilityLabel(tab.isAgent && tab.shortName != tab.title ? "\(tab.title), \(tab.shortName), header" : "\(tab.title), header")
             .accessibilityHidden(!revealed)
     }
 }

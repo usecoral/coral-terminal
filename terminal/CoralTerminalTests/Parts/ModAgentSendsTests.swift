@@ -130,7 +130,7 @@ final class ModAgentSendsTests: XCTestCase {
 
     private var window1: AnyHashable { AnyHashable("w1") }
     /// The agent tab's name as Coral shows it ("Claude 1"; the sample workspace may hold others).
-    private var agentName: String { window.model.tabs.first { $0.id == agent }?.agentName ?? "" }
+    private var agentName: String { window.model.tabs.first { $0.id == agent }?.otherName ?? "" }
 
     /// The card drawn in the key window, its text read to the end and armed: the person may press Send (⌘↩).
     private func arm() {

@@ -52,9 +52,9 @@ struct DemoTab<Trailing: View, Body: View>: View {
         .shadow(color: Theme.cardShadow.opacity(0.5), radius: 10, y: 4)
     }
 
-    /// "Claude 1", "Codex 1": a new tab's name.
+    /// "Claude", "Codex": a new tab's name.
     static func tabName(_ kind: AgentKind) -> String {
-        kind == .claudeCode ? "Claude 1" : "\(kind.displayName) 1"
+        kind == .claudeCode ? "Claude" : kind.displayName
     }
 }
 
@@ -304,7 +304,7 @@ struct DemoStatus: View {
                     AgentMark(kind: row.kind, status: status(row.id), size: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
-                            Text(row.id).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                            Text(PreviewPolicy.agentWord(row.id)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                             Text(row.project).font(.system(size: 10.5)).foregroundStyle(Theme.textTertiary)
                         }
                         Text(line(row.id))

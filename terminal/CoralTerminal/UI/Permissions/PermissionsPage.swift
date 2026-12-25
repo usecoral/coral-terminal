@@ -402,7 +402,7 @@ struct PermissionsPage: View {
             let mark = mark(column, targets: [main])
             VStack(spacing: 6) {
                 SwitchControl(on: on, enabled: PermissionsPageModel.mainEnabled(column) && locked == nil,
-                              label: mainLabel(item) + ", \(column.name)",
+                              label: mainLabel(item) + ", \(column.name), \(column.subtitle)",
                               hint: locked.map(PermissionsPageModel.lockText)) {
                     write(main, on: !on, column: column)
                 }
@@ -443,7 +443,7 @@ struct PermissionsPage: View {
         // A locked checkbox has no mark: the tool's switch above, or the lock, carries it.
         let mark = enabled ? mark(column, targets: targets) : CellMark()
         return VStack(spacing: 6) {
-            CheckBox(state: state, enabled: enabled, label: "\(title), \(column.name)",
+            CheckBox(state: state, enabled: enabled, label: "\(title), \(column.name), \(column.subtitle)",
                      hint: locked.map(PermissionsPageModel.lockText)) {
                 // A box with some actions locked changes only the person's own.
                 let on = PermissionsPageModel.checkboxTurnsOn(rules, server: item.name, names: names)

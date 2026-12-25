@@ -575,9 +575,9 @@ final class ComposerOverviewTests: XCTestCase {
 
         let sections = OverviewSections(model: model, ui: ui, project: project)
         XCTAssertEqual(sections.needsYou.map(\.id), ["asks"])
-        XCTAssertTrue(sections.needsYou[0].line.hasPrefix("Claude 1 asks: "), sections.needsYou[0].line)
+        XCTAssertTrue(sections.needsYou[0].line.hasPrefix("Claude asks: "), sections.needsYou[0].line)
         XCTAssertEqual(sections.working.map(\.id), ["busy"], "a tab that asks is under Needs you only")
-        XCTAssertEqual(sections.working[0].line, "Codex 1 · Running the tests.")
+        XCTAssertEqual(sections.working[0].line, "Codex · Running the tests.")
         XCTAssertEqual(sections.done.map(\.id), ["finished", "plain-done"])
         let set = try XCTUnwrap(ChangesIntegrationTests.sets()[.thisTurn])
         XCTAssertEqual(sections.done[0].added, set.added)

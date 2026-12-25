@@ -273,8 +273,8 @@ struct ModSendBubble: View {
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("Show what was sent, \(ModSendWords.lines(mark.lines))")
                 .popover(isPresented: $open, arrowEdge: .bottom) {
-                    ModSendText(title: mark.pasted ? "Pasted for \(mark.agentName)" : "Sent to \(mark.agentName)",
-                                detail: "By \(mark.sender.name) at \(PromptBubble.time(mark.at)) · "
+                    ModSendText(title: mark.pasted ? "Pasted for \(PreviewPolicy.agentWord(mark.agentName))" : "Sent to \(PreviewPolicy.agentWord(mark.agentName))",
+                                detail: "By \(PreviewPolicy.agentWord(mark.sender.name)) at \(PromptBubble.time(mark.at)) · "
                                     + ModSendWords.counts(lines: mark.lines, bytes: mark.bytes, hidden: mark.hidden),
                                 text: mark.text)
                 }
@@ -295,9 +295,9 @@ struct ModSendBubble: View {
     /// until the transcript has it, then "you sent it".
     static func header(_ mark: ModSendMark, inTranscript: Bool = true, now: Date = Date()) -> String {
         // Another agent's message (AS1, "from Claude 4"): no yes of the person's was asked for this one.
-        if mark.sender.provenance == .agent { return "From \(mark.sender.name) · \(PromptBubble.time(mark.at, now: now))" }
+        if mark.sender.provenance == .agent { return "From \(PreviewPolicy.agentWord(mark.sender.name)) · \(PromptBubble.time(mark.at, now: now))" }
         let who = switch mark.sender.provenance {
-        case .bundled, .agent: "From \(mark.sender.name)"
+        case .bundled, .agent: "From \(PreviewPolicy.agentWord(mark.sender.name))"
         case .community:
             "Community mod"
                 + (mark.sender.name == ModSender.communityName ? "" : " · \(mark.sender.name)")

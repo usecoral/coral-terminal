@@ -92,7 +92,7 @@ final class SidebarScopeTests: XCTestCase {
         model.selectProject("two")
         let groups = model.serverGroups()
         XCTAssertEqual(groups.map(\.project.id), ["two", "one"])
-        XCTAssertEqual(groups[0].servers, [ServerItem(id: "t2:5173", port: ":5173", label: "vite", tabID: "t2", owner: "zsh")])
+        XCTAssertEqual(groups[0].servers, [ServerItem(id: "t2:5173", port: ":5173", label: "vite", tabID: "t2", owner: "B")])
         XCTAssertEqual(model.serverCount, 2)
         model.selectProject("three")
         XCTAssertEqual(model.serverGroups().map(\.project.id), ["one", "two"])

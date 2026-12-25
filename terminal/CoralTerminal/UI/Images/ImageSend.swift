@@ -434,13 +434,13 @@ extension WorkspaceWindowController {
                 // agy and pi take a message only while idle (`ChatLive.antigravityReady`, `piReady`).
                 (tab.kind == .antigravity || tab.kind == .pi) && sendSurface(tab.id)?.viewportText()
                     .map({ ChatLive.working(tab.kind, screen: $0) }) == true
-                    ? "\(tab.agentName) is working. Send again when it stops."
-                    : "\(tab.agentName) has its own screen open. Answer it in Terminal."
-            case .notSeen: "Couldn't see \(tab.agentName)'s message box. Look in Terminal."
-            case .notRunning: "\(tab.agentName) isn't running in this tab."
-            case .busy: "\(tab.agentName) is still reading what you typed. Send again in a moment."
+                    ? "\(tab.shortName) is working. Send again when it stops."
+                    : "\(tab.shortName) has its own screen open. Answer it in Terminal."
+            case .notSeen: "Couldn't see \(tab.shortName)'s message box. Look in Terminal."
+            case .notRunning: "\(tab.shortName) isn't running in this tab."
+            case .busy: "\(tab.shortName) is still reading what you typed. Send again in a moment."
             case .tooLong: "That message is too long to send."
-            case .unreachable: "Couldn't reach \(tab.agentName). Your message is still here."
+            case .unreachable: "Couldn't reach \(tab.shortName). Your message is still here."
             case .imagesNotShown: "The image didn't go in. Look in Terminal."
             }
         }

@@ -18,7 +18,7 @@ enum NeedsSource {
         }
         for item in items {
             nodes.append(BlockNode(id: item.id, value: .agentRow(
-                kind: item.tab.kind, status: item.tab.status, name: item.tab.agentName, place: item.project.name,
+                kind: item.tab.kind, status: item.tab.status, name: item.tab.shortName, place: item.project.name,
                 placeColor: item.project.color, line: item.line), pickable: true))
         }
         nodes.append(BlockNode(id: "@hint", value: .note(text: selection == 0 ? "↵ opens the first" : "↵ opens it",

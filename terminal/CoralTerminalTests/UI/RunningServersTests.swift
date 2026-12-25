@@ -198,7 +198,7 @@ final class RunningServersTests: XCTestCase {
         model.setServers([running, stopped], for: tab.id)
         let listed = model.serverGroups().flatMap(\.servers).filter { $0.tabID == tab.id }
         XCTAssertEqual(listed.map(\.id), [running.id, stopped.id], "a tab's real servers replace its sample rows")
-        XCTAssertEqual(listed.first?.owner, tab.agentName)
+        XCTAssertEqual(listed.first?.owner, tab.otherName)
         let sampleRows = (model.inspector(for: tab.id)?.running ?? []).filter { $0.label.hasPrefix(":") }.count
         XCTAssertEqual(model.serverCount, before - sampleRows + 1, "stopped ones aren't counted")
         model.setServers([], for: tab.id)

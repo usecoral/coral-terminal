@@ -113,7 +113,7 @@ struct MissionLiveCard: View {
     let card: MissionLiveContent
     /// The newest card that can stop takes ⌥⌘. and ⌥⌘E (one key, one card).
     var takesKeys: Bool
-    /// The lead's name ("Claude 3"), for the edit form's hint.
+    /// The lead's name ("Claude"), for the edit form's hint.
     var leadName: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -588,7 +588,7 @@ enum MissionCardSample {
         MissionPlanDocument(markdown: planMarkdown, mission: mission, steps: Array(steps.prefix(2)), briefs: [
             "SAMPLE-web": "- Page at /billing with the three plans from api/plans\n- Stripe Checkout redirect; no card data on our server\n- Done when: pnpm test web passes and a test card reaches the success page",
             "SAMPLE-api": "- Webhook endpoint for checkout.session.completed and customer.subscription.*\n- A plans table kept in sync\n- Done when: pnpm test api passes",
-        ], agents: ["SAMPLE-web": "Claude 1", "SAMPLE-api": "Codex 1"], lead: "Claude 3",
+        ], agents: ["SAMPLE-web": "Claude", "SAMPLE-api": "Codex"], lead: "Claude",
            path: "~/Library/Application Support/Coral Terminal/missions/SAMPLE/plan.md")
     }
 
@@ -671,13 +671,13 @@ enum MissionCardSample {
                 var draft = MissionEdit.draft(mission: mission, steps: steps)
                 draft.steps[0].title = "Checkout page with taxes"
                 draft.steps[1].folders = "api/, web/lib"
-                content = AnyView(MissionEditForm(mission: mission, original: steps, leadName: "Claude 3", close: {},
+                content = AnyView(MissionEditForm(mission: mission, original: steps, leadName: "Claude", close: {},
                                                   start: draft, asks: ["SAMPLE-web"]))
             } else {
                 content = AnyView(MissionLiveCard(card: undone ? undoneCard : paused ? pausedCard : waiting ? waitingCard
                                                       : changed ? changedCard : card,
                                                   takesKeys: true,
-                                                  leadName: "Claude 3"))
+                                                  leadName: "Claude"))
             }
             let height: CGFloat = edit ? 520 : expanded ? 680 : 400
             window.setContentSize(NSSize(width: 720, height: height))

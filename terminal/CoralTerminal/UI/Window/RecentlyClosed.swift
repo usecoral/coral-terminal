@@ -177,7 +177,7 @@ final class HistoryMenu: NSObject, NSMenuDelegate {
             rows += [.separator(), .sectionHeader(title: "Recently Visited")]
             rows += visited.map { tab in
                 let project = model.isHome(tab.projectID) ? Project.homeName : names[tab.projectID] ?? ""
-                return row(tab.title, detail: [tab.agentName, project].filter { !$0.isEmpty }.joined(separator: " · "), kind: tab.kind,
+                return row(tab.title, detail: [tab.shortName, project].filter { !$0.isEmpty }.joined(separator: " · "), kind: tab.kind,
                            action: [CoralAction.Name.tabFocus.rawValue, tab.id])
             }
         }

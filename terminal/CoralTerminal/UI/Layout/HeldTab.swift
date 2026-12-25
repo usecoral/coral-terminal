@@ -129,7 +129,7 @@ struct HeldTab: View {
         return "\(name(tab)), \(tab.isAgent ? "agent" : "Terminal")"
     }
 
-    private func name(_ tab: TabItem) -> String { tab.isAgent ? tab.agentName : tab.title }
+    private func name(_ tab: TabItem) -> String { tab.isAgent ? tab.shortName : tab.title }
 
     /// Coral's name row, without the buttons: a block that shows no tab still says whose it is.
     private func nameRow(_ tab: TabItem) -> some View {
@@ -241,7 +241,7 @@ struct LentTabNote: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("\(tab.isAgent ? tab.agentName : tab.title) is in a block")
+            Text("\(tab.isAgent ? tab.shortName : tab.title) is in a block")
                 .font(TypeScale.name)
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)

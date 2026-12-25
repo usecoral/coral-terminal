@@ -295,7 +295,7 @@ final class VoiceTalk {
             // The key never arms here; only a click on a mic could get this far.
             guard tab.isAgent, window.canSendSpoken(to: tab) else {
                 if mode == .click {
-                    window.ui.showToast(Toast(text: tab.isAgent ? "Can't send words to \(tab.agentName) here"
+                    window.ui.showToast(Toast(text: tab.isAgent ? "Can't send words to \(tab.shortName) here"
                                               : "No agent in this tab", seconds: 2))
                 }
                 keys.reset()
@@ -308,7 +308,7 @@ final class VoiceTalk {
         serial += 1
         let owner = "\(tab.id)#\(serial)"
         let place = Place(window: window, tabID: tab.id, openTab: window.model.selectedTabID, face: face,
-                          agentName: tab.agentName)
+                          agentName: tab.shortName)
         listening = Listening(place: place, mode: mode, owner: owner)
         window.ui.announce("Listening")
         input.inputChoice = TerminalSettings.shared.talkMicrophone
@@ -416,7 +416,7 @@ final class VoiceTalk {
         case .sendInChat, .draftInChat:
             let send = destination == .sendInChat
             toChatBox(words, send: send, tab: tab, window: window)
-            if send { window.ui.announce("Sent to \(tab.agentName)") }
+            if send { window.ui.announce("Sent to \(tab.shortName)") }
         case .typeIntoAgent:
             // Words this tab already held go first, with these.
             let earlier = held?.tabID == tab.id ? held?.words ?? "" : ""
@@ -472,25 +472,25 @@ final class VoiceTalk {
         switch window.sendSpoken(words, to: tab) {
         case .sending:
             held = nil
-            window.ui.showToast(Toast(text: "Sent to \(tab.agentName)", seconds: 1.5))
-            window.ui.announce("Sent to \(tab.agentName)")
+            window.ui.showToast(Toast(text: "Sent to \(tab.shortName)", seconds: 1.5))
+            window.ui.announce("Sent to \(tab.shortName)")
         case .queued:
             held = nil
-            window.ui.showToast(Toast(text: "Queued. It goes when \(tab.agentName) stops.", seconds: 2))
-            window.ui.announce("Queued. It goes when \(tab.agentName) stops.")
+            window.ui.showToast(Toast(text: "Queued. It goes when \(tab.shortName) stops.", seconds: 2))
+            window.ui.announce("Queued. It goes when \(tab.shortName) stops.")
         case .promptHasText:
             // Never added to half-typed words, and typing there to clear them would drop a pill: they wait in the
             // tab's Chat box instead.
             held = nil
             toChatBox(words, send: false, tab: tab, window: window)
-            let line = "\(tab.agentName)'s prompt has text, so your words are in its Chat box."
+            let line = "\(tab.shortName)'s prompt has text, so your words are in its Chat box."
             window.ui.showToast(Toast(text: line, seconds: 3))
             window.ui.announce(line)
         case .unreachable:
             // Nothing went, and nothing said is lost: the words wait in the tab's Chat box.
             held = nil
             toChatBox(words, send: false, tab: tab, window: window)
-            let line = "Couldn't reach \(tab.agentName). Your words are in its Chat box."
+            let line = "Couldn't reach \(tab.shortName). Your words are in its Chat box."
             window.ui.showToast(Toast(text: line, seconds: 3))
             window.ui.announce(line)
         }

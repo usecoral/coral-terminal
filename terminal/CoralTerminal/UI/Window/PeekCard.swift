@@ -71,7 +71,7 @@ struct PeekCard: View {
                 if tab.isAgent {
                     AgentMark(kind: tab.kind, status: tab.status, background: tab.inBackground, size: 22)
                 }
-                Text(tab.isAgent ? tab.agentName : tab.title)
+                Text(tab.isAgent ? tab.shortName : tab.title)
                     .font(TypeScale.body)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -119,7 +119,7 @@ struct PeekCard: View {
                     }
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel("Open \(tab.isAgent ? tab.agentName : tab.title)")
+                .accessibilityLabel("Open \(tab.isAgent ? tab.shortName : tab.title)")
             }
             .padding(.horizontal, 16)
             .frame(height: 40)
@@ -127,7 +127,7 @@ struct PeekCard: View {
         .floatingCard(cornerRadius: 14, hairline: Theme.popoverHairline, shadow: Theme.popoverShadow, shadowRadius: 18,
                       shadowY: 6)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Peek at \(tab.isAgent ? tab.agentName : tab.title)")
+        .accessibilityLabel("Peek at \(tab.isAgent ? tab.shortName : tab.title)")
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
     }

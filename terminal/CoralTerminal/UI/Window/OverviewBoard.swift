@@ -104,7 +104,7 @@ struct OverviewSections {
         let tabs = model.sidebarOrder(project.id)
         for tab in tabs {
             if let ask = model.ask(for: tab.id) {
-                needsYou.append(Needs(tab: tab, line: "\(tab.agentName) asks: \(ask.waitingLine)", project: tagged))
+                needsYou.append(Needs(tab: tab, line: "\(tab.shortName) asks: \(ask.waitingLine)", project: tagged))
             } else if tab.status == .working {
                 working.append(Working(tab: tab, line: Self.line(tab), project: tagged))
             } else if tab.status == .done {
@@ -130,7 +130,7 @@ struct OverviewSections {
             }
             for row in model.inspector(for: tab.id)?.running ?? [] {
                 running.append(Running(server: ServerItem(id: tab.id + row.label, port: row.label, label: row.value,
-                                                          tabID: tab.id, owner: tab.agentName), project: tagged))
+                                                          tabID: tab.id, owner: tab.otherName), project: tagged))
             }
         }
     }
@@ -159,8 +159,8 @@ struct OverviewSections {
 
     /// "Claude 1 · Ran the tests" (where it stopped, first letter up), or just the name.
     private static func line(_ tab: TabItem) -> String {
-        guard let first = tab.last.first else { return tab.agentName }
-        return "\(tab.agentName) · \(first.uppercased())\(tab.last.dropFirst())"
+        guard let first = tab.last.first else { return tab.shortName }
+        return "\(tab.shortName) · \(first.uppercased())\(tab.last.dropFirst())"
     }
 }
 

@@ -30,23 +30,23 @@ final class TabHoverTests: XCTestCase {
     }
 
     func testNeedsYouKeepsItsWords() {
-        XCTAssertEqual(tab(status: .needsYou).rowLine(folder: "core-api"), .words("Claude 1 · needs you"))
+        XCTAssertEqual(tab(status: .needsYou).rowLine(folder: "core-api"), .words("Claude · needs you"))
     }
 
     func testHandOffAndNoHooksKeepTheirWords() {
         var handedOff = tab()
         handedOff.handedOffTo = "other"
-        XCTAssertEqual(handedOff.rowLine(folder: nil), .words("Claude 1 · handed off"))
+        XCTAssertEqual(handedOff.rowLine(folder: nil), .words("Claude · handed off"))
         var quiet = tab(status: .idle)
         quiet.noHooks = true
-        XCTAssertEqual(quiet.rowLine(folder: nil), .words("Claude 1 · no hooks"))
+        XCTAssertEqual(quiet.rowLine(folder: nil), .words("Claude · no hooks"))
     }
 
     func testOutsideARepoTheFolderShows() {
         XCTAssertEqual(tab(.shell, branch: "", status: .idle).rowLine(folder: "~"), .folder("~"))
         XCTAssertEqual(tab(branch: "").rowLine(folder: "notes"), .folder("notes"))
         // Neither: the words, never an empty line.
-        XCTAssertEqual(tab(branch: "").rowLine(folder: nil), .words("Claude 1 · working"))
+        XCTAssertEqual(tab(branch: "").rowLine(folder: nil), .words("Claude · working"))
     }
 
     func testTheRowNamesTheFolderItStartedIn() throws {

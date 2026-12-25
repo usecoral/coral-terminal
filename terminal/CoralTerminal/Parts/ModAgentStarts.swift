@@ -685,7 +685,7 @@ enum ModAgentStarts {
     /// "in web-app" when the project isn't the one the window shows; "in Claude 2's folder" for a `{ tab }` start.
     static func placeWords(_ model: any WorkspaceReading, projectID: String, tab: String?) -> String? {
         if let tab, let item = model.tabs.first(where: { $0.id == tab }) {
-            return "in \(AgentSendText.name(item.isAgent ? item.agentName : item.title, limit: 40))'s folder"
+            return "in \(AgentSendText.name(item.isAgent ? item.otherName : item.title, limit: 40))'s folder"
         }
         guard projectID != model.selectedProjectID, let project = model.projects.first(where: { $0.id == projectID }) else { return nil }
         return "in \(AgentSendText.name(project.name, limit: 40))"

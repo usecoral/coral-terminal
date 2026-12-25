@@ -15,7 +15,7 @@ extension WorkspaceWindowController {
         let text = note.isEmpty ? Self.screenshotWords(source: source) : note
         sendNow(tab, text: text, images: [image], launch: target.launch, agent: target.agent, session: target.session,
                 link: target.link, changes: nil, fromBox: false)
-        ui.showToast(Toast(text: "Screenshot sent to \(tab.agentName)", tabID: tab.id))
+        ui.showToast(Toast(text: "Screenshot sent to \(tab.shortName)", tabID: tab.id))
         return nil
     }
 
@@ -30,33 +30,33 @@ extension WorkspaceWindowController {
     /// the agent's own prompt as a ⌘V of an image puts it there ("[Image #1]" in Claude Code). Nil when it went in.
     func addScreenshot(_ png: Data, note: String, to tab: TabItem) -> String? {
         guard let now = model.tabs.first(where: { $0.id == tab.id }), model.launches[tab.id] != nil else {
-            return "Couldn't reach \(tab.agentName) from here"
+            return "Couldn't reach \(tab.shortName) from here"
         }
         if ui.face(for: now) == .chat {
             guard let image = ui.chats.draftImages.add(png, tab: tab.id, store: ui.images) else {
                 return "Couldn't keep the screenshot. Try Save."
             }
             if !note.isEmpty { ui.restoreComposer(tab.id, text: note) }
-            let toast = Toast(text: "Screenshot in \(tab.agentName)'s message", action: "Undo", tabID: tab.id)
+            let toast = Toast(text: "Screenshot in \(tab.shortName)'s message", action: "Undo", tabID: tab.id)
             ui.showToast(toast) { [weak self] in
                 guard let self else { return }
                 self.ui.chats.draftImages.remove(image, store: self.ui.images)
                 if !note.isEmpty { self.ui.takeBackComposer(tab.id, text: note) }
                 self.ui.announce("Screenshot taken back")
             }
-            ui.announce("Screenshot added to \(tab.agentName)'s message")
+            ui.announce("Screenshot added to \(tab.shortName)'s message")
             return nil
         }
         // In the terminal an ask's list would take the words as its answer.
-        if now.status == .needsYou { return "\(tab.agentName) is asking you something. Answer it first." }
-        guard let surface = sendSurface(tab.id) else { return "Couldn't reach \(tab.agentName) from here" }
+        if now.status == .needsYou { return "\(tab.shortName) is asking you something. Answer it first." }
+        guard let surface = sendSurface(tab.id) else { return "Couldn't reach \(tab.shortName) from here" }
         guard let image = try? ui.images.save(png, tab: tab.id) else { return "Couldn't keep the screenshot. Try Save." }
         guard surface.pasteScreenshot(image, note: note, in: tab.id) else {
             ui.images.remove(image)
-            return "Couldn't reach \(tab.agentName) from here"
+            return "Couldn't reach \(tab.shortName) from here"
         }
-        ui.showToast(Toast(text: "Screenshot in \(tab.agentName)'s prompt", tabID: tab.id))
-        ui.announce("Screenshot added to \(tab.agentName)'s prompt")
+        ui.showToast(Toast(text: "Screenshot in \(tab.shortName)'s prompt", tabID: tab.id))
+        ui.announce("Screenshot added to \(tab.shortName)'s prompt")
         return nil
     }
 }

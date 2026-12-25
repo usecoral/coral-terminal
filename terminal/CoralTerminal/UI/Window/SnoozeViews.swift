@@ -130,7 +130,7 @@ enum LimitCardRule {
 
     /// "Claude 1 is out until 3:40 PM".
     static func title(_ tab: TabItem, reset: Date, now: Date) -> String {
-        "\(tab.agentName) is out until \(SnoozeText.when(reset, now: now))"
+        "\(tab.shortName) is out until \(SnoozeText.when(reset, now: now))"
     }
 }
 

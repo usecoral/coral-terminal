@@ -124,11 +124,11 @@ struct PartAskBox: View {
     /// (the open one first named "this tab"), a check on the one picked, then New agent….
     private var recipientMenu: some View {
         let open = model.selectedTabID
-        let label = recipient.map { "To \($0.agentName)" } ?? "Pick an agent"
+        let label = recipient.map { "To \($0.shortName)" } ?? "Pick an agent"
         return Menu {
             ForEach(PartAsks.recipients(in: model)) { tab in
                 Toggle(isOn: Binding(get: { ask.toTab == tab.id }, set: { _ in ui.setAskRecipient(tab.id) })) {
-                    Text("\(tab.agentName)  ·  \(tab.id == open ? "this tab" : tab.title)")
+                    Text("\(tab.shortName)  ·  \(tab.id == open ? "this tab" : tab.title)")
                 }
             }
             Divider()
@@ -188,6 +188,6 @@ struct PartAskBox: View {
         .animation(Motion.hover, value: canSend)
         .onHover { over in withAnimation(Motion.hover) { sendHovering = over } }
         .tip(recipient == nil ? "Pick an agent first" : "Send", keys: "↵")
-        .accessibilityLabel(recipient.map { "Send to \($0.agentName)" } ?? "Send")
+        .accessibilityLabel(recipient.map { "Send to \($0.shortName)" } ?? "Send")
     }
 }

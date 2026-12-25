@@ -24,7 +24,7 @@ final class ChangesWindowController: NSObject, NSWindowDelegate {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 700),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
-        window.title = [tab.agentName, "changes", project].compactMap { $0 }.joined(separator: " · ")
+        window.title = [tab.shortName, "changes", project].compactMap { $0 }.joined(separator: " · ")
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 640, height: 420)
         window.tabbingMode = .disallowed

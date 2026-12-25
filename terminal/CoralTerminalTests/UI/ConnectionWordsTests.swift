@@ -26,11 +26,11 @@ final class ConnectionWordsTests: XCTestCase {
         XCTAssertEqual(ConnectionWords.whoCanUse(it, tabs: []), "Every agent and terminal")
     }
 
-    func testOpenTabsAreGroupedByKindAndSortedByNumber() {
+    func testOpenTabsReadOneNameAKind() {
         let it = item("x", kind: .tool, agents: [.claudeCode, .codex])
         let tabs = [tab("1", .claudeCode, "Claude 1"), tab("2", .codex, "Codex 4"), tab("3", .codex, "Codex 1"),
                     tab("4", .claudeCode, "Claude 2"), tab("5", .shell, "Terminal")]
-        XCTAssertEqual(ConnectionWords.whoCanUse(it, tabs: tabs), "Claude 1, 2 · Codex 1, 4")
+        XCTAssertEqual(ConnectionWords.whoCanUse(it, tabs: tabs), "Claude · Codex")
     }
 
     func testNoMatchingTabsFallsBackToKindNames() {

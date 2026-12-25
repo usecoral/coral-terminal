@@ -44,7 +44,7 @@ extension WorkspaceUI {
         guard let controller = herdrController, let launch = controller.model.launches[tab], let room = launch.room, !room.leftOpen,
               !room.notAdded.isEmpty, partsAvailable(), !trustSheetUp() else { return }
         closeOverlays(refocus: false)
-        if room.modIDs.count > 1 { return addSetFromRoom(room, tab: tab, agent: launch.agentName, inKeyWindow: controller.window.isKeyWindow) }
+        if room.modIDs.count > 1 { return addSetFromRoom(room, tab: tab, agent: PreviewPolicy.agentWord(launch.agentName), inKeyWindow: controller.window.isKeyWindow) }
         let ask = HerdrAsk(inKeyWindow: controller.window.isKeyWindow)
         let line = "Made in a closed-in tab from \(room.whose)"
         ask.show(.checking(title: "Add \(room.title) to Coral?", line: line))
@@ -67,7 +67,7 @@ extension WorkspaceUI {
             self.addRoomMod(ready, tab: tab, ask: ask)
         }
         herdrAsk = ask
-        let agent = launch.agentName
+        let agent = PreviewPolicy.agentWord(launch.agentName)
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         Task { [weak self, weak ask] in
             let result: Result<RoomInstall.Prepared, RoomInstall.Problem>
@@ -787,7 +787,7 @@ extension WorkspaceUI {
             showToast(Toast(text: "Add a project first: the build tab opens in one."))
             return .notMade
         }
-        let agent = controller.model.tabs.first { $0.id == opened }?.agentName ?? kind.displayName
+        let agent = controller.model.tabs.first { $0.id == opened }?.shortName ?? kind.displayName
         if let launch = controller.model.launches[opened], let failure = launch.failure {
             return .failed(title: "\(launch.kind.displayName) didn't start",
                            words: failure.line(folderShown: Project.shownPath(launch.workingFolder)))
