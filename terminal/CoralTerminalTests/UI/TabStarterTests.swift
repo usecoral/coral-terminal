@@ -746,13 +746,12 @@ final class TabStarterTests: XCTestCase {
         let project = try project()
         var quick: String?
         starter.onQuickAdded = { quick = $0 }
-        let name = model.nextAgentName(.claudeCode)
         let outcome = await starter.startForMod(ModStart(kind: .claudeCode, model: nil, task: "", place: .project, projectID: project.id,
                                                          announcedBy: "Kanban", announcedIn: "in web-app"))
         guard case .started(let id, _, nil) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(quick, id)
         XCTAssertEqual(try tab(id).title, "New session")
-        XCTAssertEqual(model.toast?.text, "Mod “Kanban” started \(name) in web-app · not filed")
+        XCTAssertEqual(model.toast?.text, "Mod “Kanban” started Claude in web-app · not filed")
         XCTAssertEqual(model.toast?.plain, false, "Coral's own: no layout's notices mod draws it")
         XCTAssertNil(starter.lastStarts.lastKind, "a mod's start leaves the person's last agent as it was")
         let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: permissionsFile)) as? [String: Any])

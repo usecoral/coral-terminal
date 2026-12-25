@@ -15,8 +15,6 @@ struct ChatFace: View {
     /// The column's frame in the scroll view, last measured: its top moves only when the reader (or a scroll to the
     /// end) scrolls, its height only when entries come or go.
     @State private var column: CGRect?
-    /// Looks, once a glide to the end is over, whether it got there.
-    @State private var settling: Task<Void, Never>?
     /// Where the entries sit, and the place kept while an edge is dragged (`ChatWidthEdges`).
     @State var entries = ChatEntryFrames()
     @State private var hold: ChatHold?
@@ -103,7 +101,6 @@ struct ChatFace: View {
                         .frame(height: 1)
                         .id(Self.bottomID)
                 }
-                .background { ChatEndKeeper(atEnd: atBottom) }
                 .coordinateSpace(name: ChatTranscript.space)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("chat")) } action: { measured($0) }
             }
@@ -137,7 +134,6 @@ struct ChatFace: View {
             .overlay(alignment: .bottom) {
                 if session.appended > 0 && !atBottom {
                     NewPill(count: session.appended) {
-                        atBottom = true
                         scrollToEnd(proxy, animated: true)
                         session.clearAppended()
                     }
@@ -174,24 +170,19 @@ struct ChatFace: View {
         }
     }
 
-    /// Only the reader leaves the end: their scroll moves the words down. Coral's own scrolls to the end only move them
-    /// up, so one still on its way, or a column or viewport that changed meanwhile, never counts as leaving, and
-    /// `follow` still sees a reader who was at the end as there.
+    /// Only a scroll (the column's top moved) or a new viewport decides whether the reader is at the end. A column
+    /// that just grew keeps the answer from before, so `follow` still sees a reader who was at the end as there.
     private func measured(_ frame: CGRect) {
-        let old = column
-        column = frame
         // A shorter column (a queued line or the live line left) may bring the end into view without a scroll.
-        guard let old, old.minY != frame.minY || frame.height < old.height else { return }
-        checkBottom(frame, movedDown: frame.minY > old.minY)
+        let scrolled = column.map { $0.minY != frame.minY || frame.height < $0.height } ?? true
+        column = frame
+        if scrolled { checkBottom(frame) }
     }
 
-    private func checkBottom(_ frame: CGRect, movedDown: Bool = false) {
-        if frame.maxY <= viewport + Self.bottomSlack {
-            if !atBottom { atBottom = true }
-            session.clearAppended()
-        } else if movedDown, atBottom {
-            atBottom = false
-        }
+    private func checkBottom(_ frame: CGRect) {
+        let bottom = frame.maxY <= viewport + Self.bottomSlack
+        if bottom != atBottom { atBottom = bottom }
+        if bottom { session.clearAppended() }
     }
 
     /// After a change: a new page starts at the end; older entries keep what's on screen in place; new ones
@@ -199,11 +190,8 @@ struct ChatFace: View {
     private func follow(_ proxy: ScrollViewProxy) {
         switch session.change {
         case .reset:
-            atBottom = true
             scrollToEnd(proxy, animated: false)
         case .prepended(let anchor):
-            // They asked for older entries: they read there, not at the end.
-            atBottom = false
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) { proxy.scrollTo(anchor, anchor: .top) }
@@ -215,68 +203,16 @@ struct ChatFace: View {
         }
     }
 
-    /// SwiftUI may drop an animated scroll while the text lays out: a reader still meant to be at the end is put there.
-    /// A newer glide starts the wait over; a reader who scrolled away meanwhile is left alone.
-    private func settle(_ proxy: ScrollViewProxy) {
-        settling?.cancel()
-        settling = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, atBottom, let column, column.maxY > viewport + 1 else { return }
-            scrollToEnd(proxy, animated: false)
-        }
-    }
-
     private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
         // After this pass's layout, so the end is where it will be.
         DispatchQueue.main.async {
             if animated && !reduceMotion {
                 withAnimation(Motion.standard) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
-                settle(proxy)
             } else {
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
-        }
-    }
-}
-
-/// Keeps a reader at the end there while the room for the conversation changes: the message box grows with its text, or
-/// an ask's card comes in under it. It follows the scroll view's own size, so the last line moves with the edge
-/// through the animation; a scroll asked of SwiftUI goes by the size from before it.
-private struct ChatEndKeeper: NSViewRepresentable {
-    let atEnd: Bool
-
-    func makeNSView(context: Context) -> Keeper { Keeper() }
-    func updateNSView(_ view: Keeper, context: Context) { view.atEnd = atEnd }
-
-    final class Keeper: NSView {
-        var atEnd = true
-        private var height: CGFloat = 0
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            NotificationCenter.default.removeObserver(self)
-            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
-            height = clip.frame.height
-            clip.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification,
-                                                   object: clip)
-        }
-
-        @objc private func resized(_ note: Notification) {
-            guard let scroll = enclosingScrollView, let document = scroll.documentView else { return }
-            let clip = scroll.contentView
-            let shrank = clip.frame.height < height
-            height = clip.frame.height
-            // A taller room shows the end by itself.
-            guard atEnd, shrank else { return }
-            let end = document.frame.height - clip.bounds.height
-            guard end > clip.bounds.minY else { return }
-            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: end))
-            scroll.reflectScrolledClipView(clip)
         }
     }
 }
