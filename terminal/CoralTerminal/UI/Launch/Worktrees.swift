@@ -229,14 +229,13 @@ enum Worktrees {
 
     /// How many paths in the worktree are changed or untracked; nil when git fails.
     /// Runs with the repo's code-running settings off (O1.6d): it runs on its own when the Overview board shows, and a
-    /// repo unpacked from an archive brings its own `.git/config`. A repo whose own config names a filter or diff
-    /// driver, an include or another work tree isn't counted at all.
+    /// repo unpacked from an archive brings its own `.git/config`. A repo whose own config names a filter (but
+    /// git-lfs's) or diff driver, an include or another work tree isn't counted at all, nor is a worktree that
+    /// `GitChanges.status` can't vouch for.
     static func uncommittedCount(_ worktree: Worktree) async -> Int? {
         guard let listed = await readGit(["-C", worktree.path, "config", "--list", "--null", "--show-scope", "--includes"]),
-              listed.status == 0, case .drivers(let drivers)? = CommandRisk.config(Data(listed.out.utf8)) else { return nil }
-        guard let run = await readGit(["-C", worktree.path, "status", "--porcelain=v1", "-z", "--untracked-files=normal"],
-                                      drivers: drivers), run.status == 0 else { return nil }
-        return countStatusEntries(run.out)
+              listed.status == 0, case .drivers? = CommandRisk.config(Data(listed.out.utf8), ownLFS: true) else { return nil }
+        return await GitChanges.status(worktree.path, ["--untracked-files=normal"]).map(countStatusEntries)
     }
 
     /// Entries in `git status --porcelain=v1 -z` output. A rename or copy is followed by its old path, which
@@ -289,16 +288,14 @@ enum Worktrees {
         await ConnectionsReader.runCLI(git, arguments, timeout)
     }
 
-    /// A read that runs on its own, with git's code-running settings off (`CommandRisk.quietGitOptions`) and the
-    /// named drivers too.
-    static func readGit(_ arguments: [String], drivers: CommandRisk.Drivers = .init()) async -> CLIResult? {
-        await ConnectionsReader.runCLI(git, readArguments(arguments, drivers: drivers), timeout,
+    /// A read that runs on its own, with git's code-running settings off (`CommandRisk.quietGitOptions`). Not for the
+    /// files in the work tree (`GitChanges.status`): they go through the repo's filters.
+    static func readGit(_ arguments: [String]) async -> CLIResult? {
+        await ConnectionsReader.runCLI(git, readArguments(arguments), timeout,
                                        environment: CommandRisk.quietGitEnvironment, cap: ConnectionsReader.outputCap)
     }
 
-    static func readArguments(_ arguments: [String], drivers: CommandRisk.Drivers = .init()) -> [String] {
-        CommandRisk.quietGitOptions + CommandRisk.driverOptions(drivers) + arguments
-    }
+    static func readArguments(_ arguments: [String]) -> [String] { CommandRisk.quietGitOptions + arguments }
 
     static func slug(_ text: String, empty: String) -> String {
         var out = ""

@@ -461,6 +461,9 @@ final class PartBrokerTests: XCTestCase {
                       #"["git", "branch"]"#, #"["git", "-C", "/tmp", "status"]"#, #"["git", "{sub:enum log|push}"]"#,
                       #"["git", "diff", "--no-index", "a", "b"]"#, #"["git", "blame", "--contents=/etc/passwd", "x"]"#,
                       #"["git", "log", "--", "/etc/passwd"]"#, #"["git", "log", "--", "../other"]"#,
+                      // After the quiet options they would win; git takes a long option cut short.
+                      #"["git", "status", "--ignore-submodules=none"]"#, #"["git", "diff", "--ignore-submod=none"]"#,
+                      #"["git", "diff", "--submodule=diff"]"#, #"["git", "log", "--textc"]"#,
                       #"["git", "diff", "-O/etc/passwd"]"#, #"["git", "log", "--", "{p:text 1..99}"]"#] {
             XCTAssertEqual(try risk(#"{ "argv": \#(amber) }"#), .amber, amber)
         }

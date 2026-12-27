@@ -99,9 +99,8 @@ enum EnvWrites {
     // MARK: Git
 
     private nonisolated static func git(_ args: [String], in folder: String) async -> CLIResult? {
-        let safe = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", folder]
-        return await ConnectionsReader.runCLI(Worktrees.git, safe + args, .seconds(5),
-                                              environment: ["GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"], cap: 64 * 1024)
+        await ConnectionsReader.runCLI(Worktrees.git, GitChanges.safeOptions + ["-C", folder] + args, .seconds(5),
+                                       environment: GitChanges.safeEnvironment, cap: 64 * 1024)
     }
 
     /// Whether git would commit the file at `path` (it need not exist yet).

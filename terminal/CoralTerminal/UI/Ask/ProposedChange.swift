@@ -74,21 +74,21 @@ struct ChangeDisk: Sendable {
     }
 
     /// Tracked, and the file's bytes are the last commit's: `git rev-parse HEAD:./path` against `git hash-object
-    /// --no-filters`. Neither runs anything the repo configures (no clean filters, diff drivers, fsmonitor or hooks);
+    /// --no-filters`. Neither runs anything the repo configures (no clean filters, diff drivers, fsmonitor, hooks or fetch);
     /// git runs as /usr/bin/git with `-C`, never in a shell. A file kept through a filter (Git LFS) reads as not
     /// committed, the careful side. Nil when git can't say.
     private static func committed(_ path: String, folder: String) async -> Bool? {
         let base = folder.hasSuffix("/") ? folder : folder + "/"
         guard path.hasPrefix(base) else { return nil }
         let relative = String(path.dropFirst(base.count))
-        let git = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", folder]
-        guard let head = await ConnectionsReader.runCLI(Worktrees.git, git + ["rev-parse", "--verify", "--quiet",
-                                                                             "HEAD:./" + relative], .seconds(5))
-        else { return nil }
+        func git(_ args: [String]) async -> CLIResult? {
+            await ConnectionsReader.runCLI(Worktrees.git, GitChanges.safeOptions + ["-C", folder] + args, .seconds(5),
+                                           environment: GitChanges.safeEnvironment, cap: ConnectionsReader.outputCap)
+        }
+        guard let head = await git(["rev-parse", "--verify", "--quiet", "HEAD:./" + relative]) else { return nil }
         // Not in the last commit (or no commit at all): git can't bring it back.
         guard head.status == 0 else { return head.status == 1 ? false : nil }
-        guard let now = await ConnectionsReader.runCLI(Worktrees.git, git + ["hash-object", "--no-filters", "--", path],
-                                                       .seconds(5)), now.status == 0 else { return nil }
+        guard let now = await git(["hash-object", "--no-filters", "--", path]), now.status == 0 else { return nil }
         return head.out.trimmingCharacters(in: .whitespacesAndNewlines)
             == now.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }

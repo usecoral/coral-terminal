@@ -17,7 +17,9 @@ enum CommandRisk: String, Sendable, Equatable {
                                 "--paginate", "--super-prefix",
                                 // Read a file that may be anywhere, not the repo: `diff --no-index a b`, `blame --contents`.
                                 "--no-index", "--contents", "--orderfile", "-O", "--ignore-revs-file", "--stdin",
-                                "--pathspec-from-file", "--exclude-from", "--file", "--output-directory"]
+                                "--pathspec-from-file", "--exclude-from", "--file", "--output-directory",
+                                // Run a git inside a submodule, with the submodule's own config.
+                                "--submodule", "--ignore-submodules"]
 
     static func of(_ run: PartPowers.Run) -> CommandRisk {
         guard run.mode == .once, run.place == .background, run.stdin == nil else { return .amber }
@@ -30,7 +32,10 @@ enum CommandRisk: String, Sendable, Equatable {
         for case let word? in words.dropFirst(2) {
             if word.hasPrefix("-") {
                 let name = word.split(separator: "=", maxSplits: 1).first.map(String.init) ?? word
-                if unsafeOptions.contains(name) { return .amber }
+                // Git takes a long option cut short (`--ignore-submod`).
+                if unsafeOptions.contains(where: { $0 == name || (name.count > 2 && name.hasPrefix("--") && $0.hasPrefix(name)) }) {
+                    return .amber
+                }
                 // A short option with its value glued on (`-Ofile`).
                 if !word.hasPrefix("--"), word.count > 2, word.hasPrefix("-O") { return .amber }
             } else if word.hasPrefix("/") || word.hasPrefix("~") || word.split(separator: "/").contains("..") {
@@ -82,7 +87,8 @@ enum CommandRisk: String, Sendable, Equatable {
 
     /// git's own settings that run code or reach out, turned off on the command line for a quiet read (the command
     /// line wins over the repo's `.git/config`): the fsmonitor hook, pagers, external diff and textconv drivers,
-    /// signature programs, hooks, every transport, credential helpers.
+    /// signature programs, hooks, every transport (each by name too, since the config can allow one by name and git
+    /// before 2.44 ignores `GIT_NO_LAZY_FETCH`), credential helpers, and a submodule's own diff.
     static let quietGitOptions = [
         "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "pager.log=false", "-c", "pager.diff=false",
         "-c", "pager.show=false", "-c", "pager.blame=false", "-c", "pager.branch=false", "-c", "pager.status=false",
@@ -91,12 +97,16 @@ enum CommandRisk: String, Sendable, Equatable {
         "-c", "gpg.program=/usr/bin/false", "-c", "gpg.ssh.program=/usr/bin/false", "-c", "gpg.x509.program=/usr/bin/false",
         "-c", "log.showSignature=false", "-c", "core.untrackedCache=false", "-c", "submodule.recurse=false",
         "-c", "status.submoduleSummary=false", "-c", "diff.submodule=short",
-    ]
+    ] + ["file", "git", "ssh", "http", "https", "ext", "fd"].flatMap { ["-c", "protocol.\($0).allow=never"] }
 
-    /// After the subcommand: no external diff and no textconv driver, for the ones that show content.
+    /// After the subcommand: no external diff and no textconv driver, for the ones that show content. For the ones that
+    /// read the work tree, no look at a submodule's files: git makes it with a run inside the submodule, whose own
+    /// config names filters none of these options reach. A submodule at another commit still shows.
     static func quietSubcommandOptions(_ sub: String) -> [String] {
         switch sub {
-        case "log", "diff", "show": ["--no-ext-diff", "--no-textconv"]
+        case "diff": ["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"]
+        case "log", "show": ["--no-ext-diff", "--no-textconv"]
+        case "status": ["--ignore-submodules=dirty"]
         case "blame": ["--no-textconv"]
         default: []
         }
@@ -145,7 +155,9 @@ enum CommandRisk: String, Sendable, Equatable {
         case repoOwn(String)
     }
 
-    static func config(_ output: Data) -> Config? {
+    /// `ownLFS`: git-lfs's filter in the repo's own config (`git lfs install --local`) comes back to be turned off too, for
+    /// a caller that knows its files without it (`GitChanges.CheckedOut`).
+    static func config(_ output: Data, ownLFS: Bool = false) -> Config? {
         var found = Drivers()
         let parts = output.split(separator: 0, omittingEmptySubsequences: false)
         guard parts.count % 2 == 1, parts.last?.isEmpty != false else { return nil }
@@ -158,7 +170,7 @@ enum CommandRisk: String, Sendable, Equatable {
             let lower = key.lowercased()
             let repoOwn = scope == "local" || scope == "worktree"
             let isDriver = lower.hasPrefix("filter.") || ((lower.hasPrefix("diff.") || lower.hasPrefix("merge.")) && lower.split(separator: ".").count >= 3)
-            if repoOwn, isDriver || lower.hasPrefix("include.") || lower.hasPrefix("includeif.") || lower == "core.worktree" {
+            if repoOwn, isDriver && !(ownLFS && lower.hasPrefix("filter.lfs.") && lower.split(separator: ".").count == 3) || lower.hasPrefix("include.") || lower.hasPrefix("includeif.") || lower == "core.worktree" {
                 return .repoOwn(key)
             }
             guard lower.hasPrefix("filter.") || lower.hasPrefix("diff."),

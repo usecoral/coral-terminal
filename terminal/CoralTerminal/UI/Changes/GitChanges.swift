@@ -1,4 +1,5 @@
 import CoralKit
+import CryptoKit
 import Foundation
 
 /// R.3: what changed in a tab's folder, read with git, without touching the repository's index, HEAD or files.
@@ -9,8 +10,9 @@ import Foundation
 /// through a temporary copy of the index. Comparing trees catches the agent's commits and new files too.
 ///
 /// Git runs as /usr/bin/git with `-C`, never in a shell, and runs nothing the repository names: an agent can write
-/// `.git/config`, and Coral Terminal runs outside its sandbox. So no fsmonitor, no hooks, every filter driver emptied,
-/// diffs with `--no-ext-diff --no-textconv`. Paths and lines from the repository are data, never a command or a
+/// `.git/config`, and Coral Terminal runs outside its sandbox. So no fsmonitor, no hooks, no fetch, every filter driver
+/// emptied, diffs with `--no-ext-diff --no-textconv`, and no look at the files in a submodule, which has a config of
+/// its own (`addTracked`). Paths and lines from the repository are data, never a command or a
 /// file Coral Terminal opens. Nothing here runs on the main thread.
 enum GitChanges {
     static let timeout: Duration = .seconds(20)
@@ -52,6 +54,15 @@ enum GitChanges {
 
     // MARK: Running git
 
+    /// For every git Coral runs on its own in an agent's folder: nothing the repository's config names runs, and nothing
+    /// is fetched. The Mac's own git settings still count, since they change how files hash.
+    static let safeOptions = ["-c", "core.quotePath=false"] + CommandRisk.quietGitOptions
+    static let safeEnvironment = CommandRisk.quietGitEnvironment
+        .merging(["GIT_CONFIG_NOSYSTEM": "0", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"]) { $1 }
+
+    /// git leaves out a folder it can't open, says so and still exits with 0. For runs with `LC_ALL=C`.
+    static func missedFolder(_ err: String) -> Bool { err.contains("could not open directory") }
+
     /// Whether git can run without macOS offering to install the developer tools: `/usr/bin/git` is a stand-in that
     /// asks when they aren't there, and a read in the background must never put that in front of the person.
     static let available: Task<Bool, Never> = Task {
@@ -59,13 +70,12 @@ enum GitChanges {
     }
 
     private static func run(_ args: [String], in root: String, filters: [String] = [], index: String? = nil,
-                            environment: [String: String] = [:],
-                            cap: Int = ConnectionsReader.outputCap) async -> CLIResult? {
-        var env = environment.merging(["GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]) { a, _ in a }
+                            environment: [String: String] = [:], cap: Int = ConnectionsReader.outputCap,
+                            timeout: Duration = timeout) async -> CLIResult? {
+        var env = environment.merging(safeEnvironment) { a, _ in a }
         if let index { env["GIT_INDEX_FILE"] = index }
-        let safe = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-                    "-C", root]
-        return await ConnectionsReader.runCLI(Worktrees.git, safe + filters + args, timeout, environment: env, cap: cap)
+        return await ConnectionsReader.runCLI(Worktrees.git, safeOptions + ["-C", root] + filters + args, timeout,
+                                              environment: env, cap: cap)
     }
 
     /// A run with the same safe options in `root`, for `TurnCheckpoints`: git's own plumbing that runs nothing the
@@ -157,14 +167,8 @@ enum GitChanges {
     /// The working tree as it is now: tracked changes, plus new files git doesn't ignore up to `untrackedMaxBytes`
     /// each, written through a temporary copy of the index. Nil when git fails.
     static func worktreeTree(_ repo: Repo) async -> String? {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("coral-terminal-changes-\(UUID().uuidString).index").path
+        let tmp = await indexCopy(repo)
         defer { try? FileManager.default.removeItem(atPath: tmp) }
-        // Starting from a copy of the real index keeps git's stat cache, so unchanged files aren't hashed again.
-        if let indexPath = trimmed(await run(["rev-parse", "--path-format=absolute", "--git-path", "index"], repo)),
-           FileManager.default.fileExists(atPath: indexPath) {
-            try? FileManager.default.copyItem(atPath: indexPath, toPath: tmp)
-        }
         guard let folder = await ReadFolder.make(repo, index: tmp) else { return nil }
         defer { try? FileManager.default.removeItem(atPath: folder.path) }
         if await !addChanges(folder) {
@@ -175,6 +179,40 @@ enum GitChanges {
                   await addChanges(folder) else { return nil }
         }
         return trimmed(await folder.run(["write-tree"])).flatMap { isObjectID($0) ? $0 : nil }
+    }
+
+    /// A copy of the repository's index, for the caller to delete. Starting from it keeps git's stat cache, so unchanged
+    /// files aren't hashed again.
+    private static func indexCopy(_ repo: Repo) async -> String {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coral-terminal-changes-\(UUID().uuidString).index").path
+        if let indexPath = trimmed(await run(["rev-parse", "--path-format=absolute", "--git-path", "index"], repo)),
+           FileManager.default.fileExists(atPath: indexPath) {
+            try? FileManager.default.copyItem(atPath: indexPath, toPath: tmp)
+        }
+        return tmp
+    }
+
+    /// `git status --porcelain=v1 -z` of the repository `folder` is in, read through a `ReadFolder`, for what decides
+    /// whether a worktree may go: nothing the repository's own settings, lists or index say keeps a change out of it.
+    /// Nil when git can't say, when the index marks a file that is there as one to skip, when a repo was made inside a
+    /// tracked folder, and when a submodule has files: what changed in there can't be read safely (`addTracked`).
+    static func status(_ folder: String, _ options: [String]) async -> String? {
+        guard let repo = await repo(folder),
+              let head = trimmed(await run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], repo)), isObjectID(head)
+        else { return nil }
+        let index = await indexCopy(repo)
+        defer { try? FileManager.default.removeItem(atPath: index) }
+        // Every file is read again, never taken as unchanged by its size and times: git reads what changed after its index did.
+        guard (try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: index)) != nil,
+              let read = await ReadFolder.make(repo, index: index, head: head) else { return nil }
+        defer { try? FileManager.default.removeItem(atPath: read.path) }
+        guard let listed = await listing(read), let links = Gitlink.list(listed), !Gitlink.hold(links, in: repo.root),
+              !Gitlink.skipsFile(listed, in: repo.root), !Gitlink.holdsRepo(listed, in: repo.root),
+              let status = await read.run(["status", "--porcelain=v1", "-z", "--ignore-submodules=dirty"] + options, cap: 64 << 20),
+              status.status == 0, !status.outCut, !missedFolder(status.err) else { return nil }
+        let crlf = trimmed(await run(["config", "--type=bool", "--get", "core.autocrlf"], repo)) == "true"
+        return CheckedOut.leavingOut(status.out, listing: listed, root: repo.root, crlf: crlf)
     }
 
     /// A git folder of Coral Terminal's own for reading the working tree (as Coral Island's `DiffEngine.ReadFolder`):
@@ -192,14 +230,20 @@ enum GitChanges {
         static let copiedKeys =
             #"^core\.(autocrlf|eol|safecrlf|ignorecase|precomposeunicode|filemode|symlinks|trustctime|checkstat)$"#
 
-        static func make(_ repo: Repo, index: String) async -> ReadFolder? {
+        /// For `status`, over what the repository and the person set: each the value that shows more.
+        static let showsAll = "\tfileMode = true\n\tignoreCase = false\n\ttrustctime = true\n\tcheckStat = default\n"
+
+        /// `head`: the commit its HEAD is, for `status`: then what could hide a change (settings that change how files
+        /// hash or compare, the exclude file) isn't copied. Without it, a branch with no commits.
+        static func make(_ repo: Repo, index: String, head: String? = nil) async -> ReadFolder? {
             guard let objects = trimmed(await GitChanges.run(["rev-parse", "--path-format=absolute", "--git-path",
                                                               "objects"], repo)), objects.hasPrefix("/"),
                   let format = trimmed(await GitChanges.run(["rev-parse", "--show-object-format"], repo)),
                   format == "sha1" || format == "sha256",
-                  let values = await GitChanges.run(["config", "-z", "--get-regexp", copiedKeys], repo),
+                  let values = await GitChanges.run(["config", "-z", "--get-regexp",
+                                                         head == nil ? copiedKeys : #"^core\.precomposeunicode$"#], repo),
                   values.status == 0 || values.status == 1, !values.outCut else { return nil }
-            var config = "[core]\n\trepositoryformatversion = 1\n\tbare = false\n"
+            var config = "[core]\n\trepositoryformatversion = 1\n\tbare = false\n" + (head == nil ? "" : showsAll)
             for entry in values.out.split(separator: "\0") {
                 let parts = entry.split(separator: "\n", maxSplits: 1)
                 guard parts.count == 2, let key = parts[0].split(separator: ".").last else { continue }
@@ -215,10 +259,10 @@ enum GitChanges {
             do {
                 try fm.createDirectory(atPath: path + "/refs", withIntermediateDirectories: true, attributes: owner)
                 try fm.createDirectory(atPath: path + "/info", withIntermediateDirectories: true, attributes: owner)
-                try Data("ref: refs/heads/coral\n".utf8).write(to: URL(fileURLWithPath: path + "/HEAD"))
+                try Data(((head ?? "ref: refs/heads/coral") + "\n").utf8).write(to: URL(fileURLWithPath: path + "/HEAD"))
                 try Data(config.utf8).write(to: URL(fileURLWithPath: path + "/config"))
                 // The repository's own ignore list, read as a file (never followed through a link).
-                if let exclude = trimmed(await GitChanges.run(["rev-parse", "--path-format=absolute", "--git-path",
+                if head == nil, let exclude = trimmed(await GitChanges.run(["rev-parse", "--path-format=absolute", "--git-path",
                                                                "info/exclude"], repo)),
                    let attrs = try? fm.attributesOfItem(atPath: exclude), attrs[.type] as? FileAttributeType == .typeRegular,
                    (attrs[.size] as? Int ?? .max) <= untrackedMaxBytes, let data = fm.contents(atPath: exclude) {
@@ -245,9 +289,207 @@ enum GitChanges {
         }
     }
 
+    /// Coral reads files without the repository's filters and settings, so one that git-lfs or `core.autocrlf` wrote looks
+    /// changed to it. It isn't one when it is, byte for byte, what a checkout writes for the index's version: Coral works
+    /// that version's id out from the file and compares, and nothing the repository names runs.
+    enum CheckedOut {
+        /// `status` (`--porcelain=v1 -z`) without those files. `listing`: `Gitlink.listing` of the same index. `crlf`: a
+        /// checkout there ends lines in CRLF.
+        static func leavingOut(_ status: String, listing: String, root: String, crlf: Bool) -> String {
+            // Paths as bytes: two names a String takes as equal can be two files.
+            var isOldName = false
+            let entries = status.utf8.split(separator: 0).map { Data($0) }
+            let changed = entries.map { entry -> Data? in
+                defer { isOldName = !isOldName && entry.prefix(2).contains { $0 == UInt8(ascii: "R") || $0 == UInt8(ascii: "C") } }
+                return !isOldName && entry.starts(with: Data(" M ".utf8)) ? Data(entry.dropFirst(3)) : nil
+            }
+            let modified = Set(changed.compactMap { $0 })
+            guard !modified.isEmpty else { return status }
+            var same: Set<Data> = []
+            for entry in listing.utf8.split(separator: 0) {
+                guard let tab = entry.firstIndex(of: 9) else { continue }
+                let path = Data(entry[entry.index(after: tab)...])
+                let fields = entry[..<tab].split(separator: 32).map { String(Substring($0)) }
+                guard modified.contains(path), fields.count == 4, fields[3] == "0",
+                      matches(root + "/" + String(decoding: path, as: UTF8.self), mode: fields[1], id: fields[2], crlf: crlf) else { continue }
+                same.insert(path)
+            }
+            return zip(entries, changed).filter { !($1.map(same.contains) ?? false) }
+                .map { String(decoding: $0.0, as: UTF8.self) + "\0" }.joined()
+        }
+
+        private static func matches(_ file: String, mode: String, id: String, crlf: Bool) -> Bool {
+            let fd = open(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { return false }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  mode == (info.st_mode & S_IXUSR != 0 ? "100755" : "100644") else { return false }
+            var hash = SHA256(), size = 0, whole = Data()
+            while let piece = try? handle.read(upToCount: 1 << 20), !piece.isEmpty {
+                hash.update(data: piece)
+                size += piece.count
+                if crlf, size <= 64 << 20 { whole.append(piece) }
+            }
+            // A read that failed part way is no match.
+            guard size == Int(info.st_size) else { return false }
+            let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:\(hex(hash.finalize()))\nsize \(size)\n"
+            if blob(Data(pointer.utf8), like: id) == id { return true }
+            return crlf && size == whole.count && lineFeeds(whole).map { blob($0, like: id) } == id
+        }
+
+        /// `text` with LF line ends; nil unless every line ends in CRLF, as a checkout writes it.
+        private static func lineFeeds(_ text: Data) -> Data? {
+            var out = Data(capacity: text.count), afterCR = false
+            for byte in text {
+                guard byte != 0, afterCR == (byte == 10) else { return nil }
+                afterCR = byte == 13
+                if !afterCR { out.append(byte) }
+            }
+            return afterCR ? nil : out
+        }
+
+        /// The id git gives `content`, in the hash `id` is written in.
+        private static func blob(_ content: Data, like id: String) -> String {
+            let bytes = Data("blob \(content.count)\0".utf8) + content
+            return id.count == 64 ? hex(SHA256.hash(data: bytes)) : hex(Insecure.SHA1.hash(data: bytes))
+        }
+
+        private static func hex(_ digest: some Sequence<UInt8>) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+    }
+
+    /// A submodule in an index.
+    struct Gitlink: Equatable, Sendable {
+        var path: String
+        var sha: String
+        /// A merge left more than one commit for it.
+        var isUnmerged: Bool
+        /// Marked as not to be looked at (a sparse checkout, `update-index --assume-unchanged`).
+        var isSkipped: Bool
+
+        static let listing = ["ls-files", "-v", "-s", "-z"]
+
+        /// The submodules in `listing`'s output ("<tag> <mode> <sha> <stage>\t<path>" each). Nil when one's name isn't
+        /// UTF-8: it couldn't be named to git as it is.
+        static func list(_ out: String) -> [Gitlink]? {
+            var links: [Gitlink] = []
+            for entry in out.utf8.split(separator: 0) where entry.dropFirst(2).starts(with: "160000 ".utf8) {
+                guard let tab = entry.firstIndex(of: 9) else { return nil }
+                let fields = entry[..<tab].split(separator: 32).map { String(Substring($0)) }
+                let path = String(Substring(entry[entry.index(after: tab)...]))
+                guard fields.count == 4, !path.unicodeScalars.contains("\u{FFFD}") else { return nil }
+                links.append(Gitlink(path: path, sha: fields[2], isUnmerged: fields[3] != "0",
+                                     isSkipped: fields[0] != "H" && fields[0] != "M"))
+            }
+            return links
+        }
+
+        /// Whether `listing` holds a file git was told to take as unchanged, or to skip and that is there all the same
+        /// (outside a sparse checkout): git doesn't look at it, so an edit in it wouldn't show.
+        static func skipsFile(_ out: String, in root: String) -> Bool {
+            out.utf8.split(separator: 0).contains { entry in
+                guard let tag = entry.first, let tab = entry.firstIndex(of: 9) else { return true }
+                if (97...122).contains(tag) { return true }
+                guard tag == UInt8(ascii: "S"), !entry.dropFirst(2).starts(with: "160000 ".utf8) else { return false }
+                let path = String(Substring(entry[entry.index(after: tab)...]))
+                var info = stat()
+                return path.unicodeScalars.contains("\u{FFFD}") || lstat(root + "/" + path, &info) == 0
+                    || (errno != ENOENT && errno != ENOTDIR)
+            }
+        }
+
+        /// Whether a folder with files in `listing` has a `.git` of its own, below `root`: `status` doesn't tell when its files
+        /// are all tracked. Only those folders are looked at; `status` shows a repo in any other.
+        static func holdsRepo(_ out: String, in root: String) -> Bool {
+            var seen: Set<Substring> = []
+            for entry in out.utf8.split(separator: 0) {
+                guard let tab = entry.firstIndex(of: 9) else { return true }
+                var folder = Substring(entry[entry.index(after: tab)...])
+                while let slash = folder.lastIndex(of: "/") {
+                    folder = folder[..<slash]
+                    guard seen.insert(folder).inserted else { break }
+                    var info = stat()
+                    if lstat(root + "/" + folder + "/.git", &info) == 0 || (errno != ENOENT && errno != ENOTDIR) { return true }
+                }
+            }
+            return false
+        }
+
+        /// Whether any of their folders holds something, or can't be read. One never set up is empty.
+        static func hold(_ links: [Gitlink], in root: String) -> Bool {
+            links.contains { link in
+                var info = stat()
+                guard lstat(root + "/" + link.path, &info) == 0 else { return errno != ENOENT }
+                return (try? FileManager.default.contentsOfDirectory(atPath: root + "/" + link.path))?.isEmpty != true
+            }
+        }
+
+        /// A real folder, with no link on the way.
+        func isFolder(in root: String) -> Bool {
+            var path = root
+            return self.path.split(separator: "/").allSatisfy { part in
+                path += "/" + part
+                var info = stat()
+                return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+            }
+        }
+    }
+
+    /// Submodules whose commit is looked up in one read; past them a moved one doesn't show.
+    static let maxSubmodules = 100
+    /// The longest those looks may take together: what the agent put in a submodule can keep git waiting for good.
+    static let submodulesTimeout: Duration = .seconds(5)
+
+    private static func listing(_ folder: ReadFolder) async -> String? {
+        guard let listed = await folder.run(Gitlink.listing, cap: 64 << 20), listed.status == 0, !listed.outCut else { return nil }
+        return listed.out
+    }
+
+    /// Stages every tracked change. A submodule is never handed to `add`: git would look at its files with a run inside
+    /// it, whose own config names filters no override here reaches. Which paths are submodules comes from Coral's copy
+    /// of the index, never from the disk, where a folder can change between the look and the read. Then each one's
+    /// commit is read, which runs nothing: moved and removed ones show, edits not committed in one don't.
+    private static func addTracked(_ folder: ReadFolder) async -> Bool {
+        guard let links = await listing(folder).flatMap(Gitlink.list),
+              await add(["add", "-u"], ["."] + links.map { ":(top,exclude,literal)" + $0.path }, folder) else { return false }
+        let deadline = ContinuousClock.now + submodulesTimeout
+        for link in links.prefix(maxSubmodules) where !link.isSkipped {
+            guard link.isFolder(in: folder.root) else {
+                _ = await folder.run(["-c", "core.precomposeunicode=false", "update-index", "--force-remove", "--", link.path])
+                continue
+            }
+            // One never set up has no repository: the look stops there, or the parent's HEAD would answer.
+            let left = deadline - ContinuousClock.now
+            guard left > .zero, let read = await run(["rev-parse", "--verify", "--quiet", "HEAD"], in: folder.root + "/" + link.path,
+                                                     environment: ["GIT_CEILING_DIRECTORIES": folder.root], timeout: left) else {
+                // Out of time: the rest keep the index's commit, unless a merge left one without.
+                return !links.contains(where: \.isUnmerged)
+            }
+            guard let head = trimmed(read), isObjectID(head) else {
+                // In a merge, and no commit to settle it: read from HEAD instead.
+                if link.isUnmerged { return false }
+                continue
+            }
+            guard head != link.sha || link.isUnmerged else { continue }
+            _ = await folder.run(["-c", "core.precomposeunicode=false", "update-index", "--add",
+                                  "--cacheinfo", "160000,\(head),\(link.path)"])
+        }
+        return true
+    }
+
+    /// Runs `command` (an `add`) on `paths`, handed over in a file: any number of them, spelled as they are.
+    private static func add(_ command: [String], _ paths: [String], _ folder: ReadFolder) async -> Bool {
+        let list = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coral-terminal-changes-\(UUID().uuidString).paths").path
+        defer { try? FileManager.default.removeItem(atPath: list) }
+        guard FileManager.default.createFile(atPath: list, contents: Data(paths.joined(separator: "\0").utf8),
+                                             attributes: [.posixPermissions: 0o600]) else { return false }
+        return await folder.run(command + ["--pathspec-from-file=\(list)", "--pathspec-file-nul"])?.status == 0
+    }
+
     /// Stages into the read folder's index every tracked change, then the new files `worktreeTree` takes.
     private static func addChanges(_ folder: ReadFolder) async -> Bool {
-        guard await folder.run(["add", "-u", "--", "."])?.status == 0 else { return false }
+        guard await addTracked(folder) else { return false }
         guard let others = await folder.run(["ls-files", "-z", "--others", "--exclude-standard"], cap: diffCap),
               others.status == 0 else { return false }
         // Past the cap (a huge folder nobody ignored), new files stay out: the tracked changes still read.
@@ -265,13 +507,7 @@ enum GitChanges {
             total += size
         }
         guard !paths.isEmpty else { return true }
-        let list = FileManager.default.temporaryDirectory
-            .appendingPathComponent("coral-terminal-changes-\(UUID().uuidString).paths").path
-        defer { try? FileManager.default.removeItem(atPath: list) }
-        guard FileManager.default.createFile(atPath: list, contents: Data(paths.joined(separator: "\0").utf8),
-                                             attributes: [.posixPermissions: 0o600]) else { return false }
-        return await folder.run(["--literal-pathspecs", "add", "--pathspec-from-file=\(list)",
-                                 "--pathspec-file-nul"])?.status == 0
+        return await add(["--literal-pathspecs", "add"], paths, folder)
     }
 
     /// HEAD's tree, nil before the first commit.

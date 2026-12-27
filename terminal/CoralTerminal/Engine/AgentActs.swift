@@ -1726,8 +1726,7 @@ extension AgentActs {
     /// (or the step's base) hasn't. Unknown counts as work, so Coral asks rather than guesses.
     static func hasWork(_ step: MissionStep, project: String?) async -> Bool {
         guard let worktree = step.record.worktree else { return false }
-        guard let status = await Worktrees.readGit(["-C", worktree, "status", "--porcelain"]), status.status == 0 else { return true }
-        if !status.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        guard await GitChanges.status(worktree, ["--untracked-files=normal"])?.isEmpty == true else { return true }
         var base = step.record.baseCommit
         if base == nil, let project,
            let head = await Worktrees.readGit(["-C", project, "rev-parse", "--verify", "HEAD^{commit}"]), head.status == 0 {

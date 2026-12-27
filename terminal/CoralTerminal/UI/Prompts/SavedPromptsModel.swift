@@ -147,8 +147,8 @@ enum PromptPicks {
         return name.contains("test") || name.contains("spec")
     }
 
-    /// Up to `limit` picks for `blank`. Git runs as /usr/bin/git, never through a shell, with the repo's
-    /// fsmonitor off so its config can't run anything.
+    /// Up to `limit` picks for `blank`. Git runs as /usr/bin/git, never through a shell, with
+    /// `GitChanges.safeOptions` so its config can't run anything.
     static func picks(for blank: String, folder: String?, branch: String, changed: [String]) async -> [String] {
         guard let kind = kind(of: blank) else { return [] }
         let relative = changed.map { relativePath($0, in: folder) }
@@ -176,8 +176,9 @@ enum PromptPicks {
     }
 
     private static func git(_ folder: String, _ arguments: [String]) async -> String? {
-        let args = ["-c", "core.fsmonitor=false", "-C", folder] + arguments
-        guard let run = await ConnectionsReader.runCLI(Worktrees.git, args, timeout), run.status == 0 else { return nil }
+        guard let run = await ConnectionsReader.runCLI(Worktrees.git, GitChanges.safeOptions + ["-C", folder] + arguments, timeout,
+                                                       environment: GitChanges.safeEnvironment, cap: ConnectionsReader.outputCap),
+              run.status == 0 else { return nil }
         return run.out
     }
 

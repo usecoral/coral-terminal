@@ -69,7 +69,8 @@ struct CloseWorktreeSheet: View {
             lost = n == 0 ? "\(branch) has nothing left to commit."
                 : "\(branch) has \(n) \(n == 1 ? "change" : "changes") not committed. Removing it deletes them."
         } else {
-            lost = branch
+            // Counted, and git couldn't say: never as if there were nothing to lose.
+            lost = ask.counted ? "\(branch) may have changes not committed. Removing it deletes them." : branch
         }
         guard let others = othersLine(ask) else { return lost }
         return lost + " " + others

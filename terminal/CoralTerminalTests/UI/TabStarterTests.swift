@@ -960,6 +960,8 @@ final class TabStarterTests: XCTestCase {
     func testCloseSheetBody() {
         let worktree = Worktree(repo: "/r", path: "/r-wt", branch: "wt/x")
         XCTAssertEqual(CloseWorktreeSheet.body(.init(tab: "t", worktree: worktree, uncommitted: nil)), "wt/x")
+        XCTAssertEqual(CloseWorktreeSheet.body(.init(tab: "t", worktree: worktree, uncommitted: nil, counted: true)),
+                       "wt/x may have changes not committed. Removing it deletes them.")
         XCTAssertEqual(CloseWorktreeSheet.body(.init(tab: "t", worktree: worktree, uncommitted: 0, counted: true)),
                        "wt/x has nothing left to commit.")
         XCTAssertEqual(CloseWorktreeSheet.body(.init(tab: "t", worktree: worktree, uncommitted: 1, counted: true)),
