@@ -37,6 +37,8 @@ final class WorkspaceWindow: NSWindow {
 /// handles before the terminal sees them.
 @MainActor
 final class WorkspaceWindowController: NSObject, NSWindowDelegate {
+    /// Tabs whose list of what a turn left was said since their last state (BG-D).
+    private var listSaid: Set<String> = []
     /// Chat's file fallback for agent states (T0.12), so a live check can see what it decided.
     private static let chatLog = Logger(subsystem: "app.usecoral.Terminal", category: "chat-turns")
     private static let sendLog = Logger(subsystem: "app.usecoral.Terminal", category: "agent-sends")
@@ -2402,7 +2404,7 @@ final class WorkspaceWindowController: NSObject, NSWindowDelegate {
         if ui.listKeys != nil, (window.firstResponder as? NSTextView)?.hasMarkedText() != true {
             // BG-A: → shows what a tab left running after its turn ended, ← hides it.
             if ui.listKeys == .tabs, mods.isEmpty, keyCode == 123 || keyCode == 124,
-               let tab = model.selectedTab, tab.inBackground != nil {
+               let tab = model.selectedTab, tab.inBackground ?? tab.leftOpen != nil {
                 if keyCode == 124 { ui.showCardFromKeys(tab.id) } else { ui.hideCard() }
                 return true
             }
@@ -3060,8 +3062,11 @@ extension WorkspaceWindowController: AgentLinkListener {
             // Working again only for what a finished turn left running (BG-A, its list came just before): no new turn
             // starts, so This turn, pasted images and the rest stay with the turn that ended.
             let before = e.state == .working && item?.background != nil ? .working : item?.status
-            // An ask keeps it: a background subagent's ask, once answered, goes back to the list.
-            if e.state != .working, e.state != .needsYou { actions.setBackground(nil, of: tab) }
+            // Done with a server or an artifact left open keeps its list, said just before (BG-D). After a sync the list
+            // comes again if it still holds. An ask keeps it: a background subagent's ask, once answered, goes back to it.
+            let keeps = e.state == .done && listSaid.contains(tab) && item?.background?.running.isEmpty == true
+            listSaid.remove(tab)
+            if e.state != .working, e.state != .needsYou, !keeps { actions.setBackground(nil, of: tab) }
             actions.setHostState(e.state, of: tab, since: since)
             AgentActs.shared.heard(e.state, of: tab)
             if e.state == .gone {
@@ -3101,6 +3106,8 @@ extension WorkspaceWindowController: AgentLinkListener {
             // The link hands these to `OutsideShares` and `FaceActs`, never to a tab.
             return false
         case .linked(let typing):
+            // The states come again, then the lists that still hold (BG-D).
+            listSaid = []
             // Any link's change may move some tab's Chat, even when "any link types" stays the same.
             ui.changingFaces(of: model.tabs, selected: model.selectedTabID) {
                 ui.liveChat = typing
@@ -3113,7 +3120,10 @@ extension WorkspaceWindowController: AgentLinkListener {
             typedAgents.foreground(e, tab: tab)
         case .agentBackground(let e):
             guard let tab = store.tab(forSession: e.session) else { return false }
-            actions.setBackground(BackgroundWork(e), of: tab)
+            let work = BackgroundWork(e)
+            if work == nil { listSaid.remove(tab) } else { listSaid.insert(tab) }
+            actions.setBackground(work, of: tab)
+            nameArtifacts(of: tab)
         case .shellEvent(let e):
             guard let tab = store.tab(forSession: e.session) else { return false }
             let project = model.tabs.first { $0.id == tab }
@@ -3330,6 +3340,21 @@ extension WorkspaceWindowController {
         // Its hooks can say so before Coral reads that it started: `startEnded` sends it then.
         guard model.launches[tab]?.state != .starting else { return }
         sendNextQueued(tab)
+    }
+
+    /// The artifacts `tab`'s agent left open get their titles, from its session's file.
+    private func nameArtifacts(of tab: String) {
+        guard let work = model.tabs.first(where: { $0.id == tab })?.background, work.tasks.contains(where: { $0.link != nil }) else { return }
+        Task { [weak self] in
+            guard let path = await self?.ui.stories.sessionPath(tab) else { return }
+            let links = Array(work.tasks.compactMap(\.link).prefix(4))
+            let titles = await Task.detached(priority: .utility) {
+                Dictionary(links.compactMap { link in ArtifactTitle.find(link, inSession: path).map { (link, $0) } }, uniquingKeysWith: { a, _ in a })
+            }.value
+            guard let self, !titles.isEmpty, var now = self.model.tabs.first(where: { $0.id == tab })?.background else { return }
+            for i in now.tasks.indices { if let title = now.tasks[i].link.flatMap({ titles[$0] }) { now.tasks[i].label = title } }
+            self.actions.setBackground(now, of: tab)
+        }
     }
 
     /// A start is over. Started, and the agent already said it waits: what the person sent meanwhile goes now, as no
@@ -4669,7 +4694,9 @@ extension BackgroundWork {
     init?(_ event: AgentBackgroundEvent) {
         guard !event.tasks.isEmpty else { return nil }
         let tasks = event.tasks.map {
-            Task(id: $0.id, kind: Task.Kind($0.kind), label: $0.label, since: AgentBackgroundEvent.date($0.since))
+            Task(id: $0.id, kind: Task.Kind($0.kind), label: $0.label, since: AgentBackgroundEvent.date($0.since),
+                 port: $0.port.flatMap { (1...65_535).contains($0) ? $0 : nil },
+                 link: $0.link.flatMap(AgentBackgroundEvent.artifactURL))
         }
         self.init(turnEnded: event.turnEnded.map(AgentBackgroundEvent.date) ?? tasks.map(\.since).min() ?? Date(),
                   tasks: tasks)

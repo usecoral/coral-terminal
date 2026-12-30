@@ -27,7 +27,8 @@ struct AgentStates {
         var lastReport: ProgramStatus.State?
         /// Working from a Stop that left background work running: quiet then is the agent at rest, not a lost Stop.
         var background = false
-        /// While `background`: what still runs (v13), and when the turn that left it ended (ms since 1970).
+        /// While `background`: what still runs (v13), and when the turn that left it ended (ms since 1970). Once done,
+        /// the servers and artifacts it left open (BG-D).
         var tasks: [AgentBackgroundEvent.Task] = []
         var turnEnded: UInt64?
         /// `tasks` came from a Stop's list, which names its subagents by Claude Code's task id, not their hook id.
@@ -115,8 +116,13 @@ struct AgentStates {
             }
             entry?.mono = mono
         }
+        // What a Stop leaves. Only servers and artifacts: the agent won't go on by itself, so the turn is done (BG-D).
+        let listed = event == "Stop" && !subagent && !blocking ? Self.tasks(payload, keeping: entry?.tasks ?? [], now: now) : []
+        let onlyOpen = !listed.isEmpty && listed.allSatisfy(\.isOpen) && listed.count == Self.inFlight(payload).count
         let next: AgentHookState? = if subagent {
             .working
+        } else if onlyOpen {
+            .done
         } else if startsTheTurn {
             nil
         } else {
@@ -143,9 +149,13 @@ struct AgentStates {
             }
             if turnEnded == nil { turnEnded = AgentBackgroundEvent.milliseconds(now) }
         } else if background {
-            tasks = Self.tasks(payload, keeping: entry?.tasks ?? [], now: now)
+            tasks = listed
             turnEnded = AgentBackgroundEvent.milliseconds(now)
             listedByStop = true
+        } else if onlyOpen {
+            // Not `listedByStop`: no subagent is in it, so one that starts later adds itself.
+            tasks = listed
+            turnEnded = AgentBackgroundEvent.milliseconds(now)
         }
         if var old = entry, old.state == state, old.agent == agent {
             old.background = background
@@ -165,16 +175,52 @@ struct AgentStates {
     /// A background subagent ended: it leaves the list, and the main agent's next Stop says what still runs. With
     /// nothing left the tab is no longer background work, so a quiet one settles (`settle`) if no Stop comes.
     private mutating func subagentEnded(_ id: String, session: UUID, _ entry: inout Entry, mono: UInt64?) -> Entry? {
-        let before = entry.tasks.count
+        let worked = entry.tasks.contains { !$0.isOpen }
         entry.tasks.removeAll { $0.id == id }
         if let mono { entry.mono = mono }
-        if before > 0, entry.tasks.isEmpty {
+        if worked, entry.tasks.allSatisfy(\.isOpen) {
             entry.background = false
-            entry.turnEnded = nil
+            if entry.tasks.isEmpty { entry.turnEnded = nil }
             entry.listedByStop = false
         }
         entries[session] = entry
         return nil
+    }
+
+    /// The sessions with a background shell to look at (`shells`): one that may come to serve a port, or does. With when
+    /// their turn ended (ms since 1970).
+    var withShells: [UUID: UInt64] {
+        entries.compactMapValues { entry in
+            entry.tasks.contains { $0.kind == "shell" || $0.kind == "server" } ? entry.turnEnded : nil
+        }
+    }
+
+    /// BG-D: what the background shells in `session` do now. One that listens is a server, left open rather than at
+    /// work; it stays one while it restarts, and goes once its processes do. The new entry when only servers and
+    /// artifacts are left of background work: the turn is done. `mono` stays, so your next message, on its way already,
+    /// is never late.
+    mutating func shells(session: UUID, ports: [String: Int], alive: Set<String>) -> Entry? {
+        guard var entry = entries[session] else { return nil }
+        entry.tasks = entry.tasks.compactMap { task in
+            var task = task
+            if task.kind == "shell" || task.kind == "server", let port = ports[task.id] {
+                task.kind = "server"
+                task.port = port
+            } else if task.kind == "server", !alive.contains(task.id) {
+                return nil
+            }
+            return task
+        }
+        if entry.tasks.isEmpty { entry.turnEnded = nil }
+        let done = entry.state == .working && entry.background && !entry.tasks.isEmpty && entry.tasks.allSatisfy(\.isOpen)
+            && entry.tasks.count < AgentBackgroundEvent.maxTasks
+        if done {
+            entry.state = .done
+            entry.background = false
+            entry.listedByStop = false
+        }
+        entries[session] = entry
+        return done ? entry : nil
     }
 
     /// What the agent in `session` left running after its turn ended, for the app (v13).
@@ -193,8 +239,17 @@ struct AgentStates {
             let kind = task["type"] as? String ?? ""
             let words = [task["description"], task["command"], task["agent_type"], task["name"], task["tool"]]
                 .compactMap { $0 as? String }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            let since = old.first { $0.id == id }?.since ?? AgentBackgroundEvent.milliseconds(now)
-            return .init(id: id, kind: label(kind.isEmpty ? "task" : kind), label: label(words ?? kind), since: since)
+            let before = old.first { $0.id == id }
+            let since = before?.since ?? AgentBackgroundEvent.milliseconds(now)
+            // Claude Code's own watch on an artifact runs no command; one the agent set up does.
+            if kind == "monitor", task["command"] == nil,
+               let link = (task["description"] as? String).flatMap(AgentBackgroundEvent.artifact(watchedBy:)) {
+                return .init(id: id, kind: "artifact", label: "Artifact", since: since, link: link)
+            }
+            // A shell that served a port still does until a look says otherwise (`shells`).
+            let port = kind == "shell" ? before?.port : nil
+            return .init(id: id, kind: port == nil ? label(kind.isEmpty ? "task" : kind) : "server", label: label(words ?? kind),
+                         since: since, port: port)
         }
     }
 
@@ -345,7 +400,7 @@ struct AgentStates {
         let changed = entry.state != .working
         entry.state = .working
         // A background subagent's ask, answered: what still runs goes on in the background.
-        entry.background = !entry.tasks.isEmpty
+        entry.background = entry.tasks.contains { !$0.isOpen }
         entries[session] = entry
         return changed ? entry : nil
     }

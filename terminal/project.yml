@@ -395,6 +395,10 @@ targets:
     platform: macOS
     sources:
       - path: coral-pty-host
+      # BG-D: which of an agent's background shells serve a port, read as the app reads its Servers list.
+      - path: CoralTerminal/Engine/ShellServers.swift
+      - path: CoralTerminal/Engine/ListeningPorts.swift
+      - path: CoralTerminal/Engine/ProcessUsage.swift
     dependencies:
       - package: TerminalKit
       - package: TerminalKit

@@ -80,8 +80,17 @@ struct SampleWorkspace: WorkspaceSource {
     /// Figma BG-A: Backfill March events ended its turn with an agent, a shell and a monitor still running.
     static func withBackgroundWork(_ tabs: [TabItem], now: Date = Date()) -> [TabItem] {
         tabs.map { tab in
-            guard tab.id == "claude-4" else { return tab }
             var tab = tab
+            // Figma BG-D: a finished agent that left its server and an artifact open.
+            if LaunchArgument.integer("SampleLeftOpen") != nil, tab.id == "claude-2" {
+                tab.status = .done
+                tab.background = BackgroundWork(turnEnded: now.addingTimeInterval(-120), tasks: [
+                    .init(id: "d1", kind: .shell, label: "npm run dev", since: now.addingTimeInterval(-540), port: 3000),
+                    .init(id: "p1", kind: .other("artifact"), label: "Checkout flow, before and after",
+                          since: now.addingTimeInterval(-240), link: URL(string: "https://claude.ai/artifact/sample")),
+                ])
+            }
+            guard tab.id == "claude-4" else { return tab }
             tab.background = BackgroundWork(turnEnded: now.addingTimeInterval(-120), tasks: [
                 .init(id: "a1", kind: .agent, label: "Counting core-mode entries", since: now.addingTimeInterval(-240)),
                 .init(id: "b1", kind: .shell, label: "npm run bench -- --watch", since: now.addingTimeInterval(-540)),

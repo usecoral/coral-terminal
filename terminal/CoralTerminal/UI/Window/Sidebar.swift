@@ -1757,6 +1757,7 @@ private struct ProjectsList: View {
         return ProjectRow(project: project, index: index, actions: actions, ui: ui,
                           current: !model.allShown && id == model.selectedProjectID,
                           needs: model.needsCount(id), activity: model.activity(id),
+                          background: model.onlyInBackground(id),
                           finished: model.finishedUnseen(id),
                           hasKeys: ui.listKeys == .projects && ui.projectsHighlight == id,
                           selection: current, morph: !reduceMotion) {
@@ -1866,6 +1867,8 @@ private struct ProjectRow: View {
     let current: Bool
     let needs: Int
     let activity: AgentStatus?
+    /// Only work left running after its agents' turns.
+    var background = false
     /// Every agent here finished since the project was last open: a green dot until it opens.
     let finished: Bool
     /// Projects has the keys and its highlight is on this row: a ring over its normal look.
@@ -1936,7 +1939,7 @@ private struct ProjectRow: View {
                 if needs > 0 {
                     NeedsPill(count: needs).transition(.scale(scale: 0.6).combined(with: .opacity))
                 } else if activity == .working || finished {
-                    ProjectActivityMark(working: activity == .working)
+                    ProjectActivityMark(working: activity == .working, background: background)
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
@@ -2355,10 +2358,12 @@ private struct RepoOfferCard: View {
     }
 }
 
-/// A project's progress at the end of its row: a ring spins while an agent works there; when the work is done the
-/// ring closes, turns green and fills into a dot. Spin timing matches the agent status ring (one turn per 1.1 s).
+/// A project's progress at the end of its row: a ring spins while an agent works there; with only work left
+/// running after a turn a dot circles a faint ring, as on the tab (BG-A); when the work is done the ring closes, turns
+/// green and fills into a dot. Spin timing matches the agent status ring (one turn per 1.1 s).
 private struct ProjectActivityMark: View {
     let working: Bool
+    var background = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Keeps the clock running while the arc closes, so the spin never freezes mid-turn.
@@ -2367,6 +2372,8 @@ private struct ProjectActivityMark: View {
     @State private var steady = false
 
     private static let spinPeriod: TimeInterval = 1.1
+    private static let orbitPeriod: TimeInterval = 2.4
+    private static let dot: CGFloat = 3
     private static let sweep: CGFloat = 0.75
     private static let diameter: CGFloat = 9
     private static let line: CGFloat = 1.6
@@ -2377,16 +2384,24 @@ private struct ProjectActivityMark: View {
         let handed = steady && working && !reduceMotion
         let running = !reduceMotion && !handed && (working || settling)
         let color = working ? Theme.working : Theme.done
+        let orbits = working && background
         TimelineView(.animation(paused: !running)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let spin = running ? t.truncatingRemainder(dividingBy: Self.spinPeriod) / Self.spinPeriod * 360 : 0
             ZStack {
                 Circle()
                     .inset(by: Self.line / 2)
-                    .trim(from: 0, to: working ? Self.sweep : 1)
+                    .trim(from: 0, to: working && !background ? Self.sweep : 1)
                     .stroke(color, style: StrokeStyle(lineWidth: Self.line, lineCap: .round))
                     // The clock drives the angle frame by frame; never tween it with a state change.
                     .animation(nil) { $0.rotationEffect(.degrees(-90 + spin)) }
+                    .opacity(orbits ? 0.35 : 1)
+                Circle()
+                    .fill(color)
+                    .frame(width: Self.dot, height: Self.dot)
+                    .offset(y: -(Self.diameter - Self.line) / 2)
+                    .animation(nil) { $0.rotationEffect(.degrees(spin)) }
+                    .opacity(orbits ? 1 : 0)
                 Circle()
                     .fill(Theme.done)
                     .scaleEffect(working ? 0.2 : 1)
@@ -2396,14 +2411,17 @@ private struct ProjectActivityMark: View {
         .opacity(handed ? 0 : 1)
         .overlay {
             if handed {
-                LiveMotion(shape: .arc(radius: (Self.diameter - Self.line) / 2, line: Self.line, sweep: Self.sweep,
-                                       period: Self.spinPeriod), color: color)
+                let radius = (Self.diameter - Self.line) / 2
+                LiveMotion(shape: background
+                    ? .orbit(radius: radius, line: Self.line, dot: Self.dot, ringOpacity: 0.35, period: Self.orbitPeriod)
+                    : .arc(radius: radius, line: Self.line, sweep: Self.sweep, period: Self.spinPeriod), color: color)
             }
         }
         .transaction(value: handed) { $0.animation = nil }
         .frame(width: Self.diameter, height: Self.diameter)
         .scaleEffect(working ? 1 : Self.doneScale)
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.status, value: working)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.status, value: background)
         .task(id: working) {
             steady = false
             settling = !working

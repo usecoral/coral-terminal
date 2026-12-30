@@ -101,6 +101,7 @@ protocol WorkspaceReading: AnyObject {
     func isCollapsed(_ group: String) -> Bool
     func needsCount(_ project: String) -> Int
     func activity(_ project: String) -> AgentStatus?
+    func onlyInBackground(_ project: String) -> Bool
     func finishedUnseen(_ project: String) -> Bool
     func needsYouItems() -> [NeedsYouItem]
     func search(_ query: String, limit: Int) -> SearchResults

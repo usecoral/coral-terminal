@@ -54,6 +54,14 @@ final class HookListener {
     private var acceptSource: DispatchSourceRead?
     private var hooks: [ObjectIdentifier: HookConnection] = [:]
     private var probe: DispatchSourceTimer?
+    /// The background shells under an agent's process (BG-D). Off the main actor: a tab may hold many processes.
+    var shellServers: @Sendable (pid_t) -> ShellServers.Found? = { ShellServers.look(under: $0) }
+    /// Sessions being looked at now: one look each at a time, however many Stops come.
+    private var shellsLooking: Set<UUID> = []
+    /// The agent's process when its turn ended: an editor it opens in front later has none of its shells.
+    private var shellsAgent: [UUID: pid_t] = [:]
+    /// When each session's background shells were last looked at.
+    private var shellsLooked: [UUID: ContinuousClock.Instant] = [:]
     private let calls = AgentCalls()
     private var states = AgentStates()
 
@@ -98,6 +106,41 @@ final class HookListener {
             log.info("Session \(session.uuidString, privacy: .public)'s agent went quiet with no Stop: idle")
             asks.setState(session, entry.state, agent: entry.agent)
         }
+    }
+
+    /// BG-D: a dev server often opens its port a moment after the turn that started it ended, and may stop later: look
+    /// every 2 s for the first half minute, then every 10 s. Called once a second.
+    func checkShells(at time: Date = Date()) {
+        let sessions = states.withShells
+        shellsLooked = shellsLooked.filter { sessions[$0.key] != nil }
+        shellsAgent = shellsAgent.filter { sessions[$0.key] != nil }
+        for (session, ended) in sessions {
+            let fresh = time.timeIntervalSince(AgentBackgroundEvent.date(ended)) < 30
+            if let last = shellsLooked[session], ContinuousClock.now - last < .seconds(fresh ? 2 : 10) { continue }
+            lookAtShells(of: session)
+        }
+    }
+
+    /// Looks at its background shells, then says what is left, and done when that is servers and artifacts alone.
+    /// `stopped`: its turn just ended and changed its state, which is said only now, so a server already up never shows
+    /// as work for a moment. False when it can't look now.
+    @discardableResult
+    private func lookAtShells(of session: UUID, stopped: Bool = false) -> Bool {
+        guard !shellsLooking.contains(session), let agent = shellsAgent[session] ?? foregroundPID(session) else { return false }
+        shellsLooked[session] = .now
+        shellsLooking.insert(session)
+        let look = shellServers
+        Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { look(agent) }.value
+            guard let self else { return }
+            self.shellsLooking.remove(session)
+            let done = found.flatMap { self.states.shells(session: session, ports: $0.ports, alive: $0.alive) }
+            self.asks.setBackground(self.states.backgroundEvent(of: session))
+            if let entry = done ?? (stopped ? self.states.entries[session] : nil) {
+                self.asks.setState(session, entry.state, agent: entry.agent)
+            }
+        }
+        return true
     }
 
     /// An ask in `session` was answered from Coral Terminal: the agent goes on. A withdrawn or lost ask changes
@@ -236,9 +279,16 @@ final class HookListener {
         }
         let entry = states.apply(session: session, agent: agent, event: event,
                                  payload: payload, mono: mono, blocking: blocking && Self.waitsOnYou(envelope))
-        // What still runs goes first: a state after it never shows the list of a turn that is over.
-        asks.setBackground(states.backgroundEvent(of: session))
-        if let entry { asks.setState(session, entry.state, agent: entry.agent, newTurn: event == "UserPromptSubmit") }
+        var looks = false
+        if event == "Stop", states.withShells[session] != nil {
+            shellsAgent[session] = foregroundPID(session)
+            looks = lookAtShells(of: session, stopped: entry != nil)
+        }
+        if !looks {
+            // What still runs goes first: a state after it never shows the list of a turn that is over.
+            asks.setBackground(states.backgroundEvent(of: session))
+            if let entry { asks.setState(session, entry.state, agent: entry.agent, newTurn: event == "UserPromptSubmit") }
+        }
         // The main agent's own session id (a subagent names itself in `agent_id`), for the app to find its transcript.
         // Only from the tab's foreground agent: a nested one run by its tools shares the terminal but not the chat.
         if let id = Self.agentSessionID(payload, agent: agent), AgentSessionEvent.isValidID(id),

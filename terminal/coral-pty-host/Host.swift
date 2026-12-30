@@ -571,6 +571,7 @@ final class Host {
 
     func checkForegrounds() {
         settleQuietAgents()
+        hookListener?.checkShells()
         // Nobody to tell: no look at all. The first look after an app subscribes says everything again.
         guard asks.hasSubscribers else {
             foregroundSeen = [:]

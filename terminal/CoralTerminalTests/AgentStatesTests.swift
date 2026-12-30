@@ -177,6 +177,62 @@ final class AgentStatesTests: XCTestCase {
         XCTAssertNil(apply("Stop", mono: 350))
     }
 
+    // MARK: Left open (BG-D)
+
+    private static var artifact: [String: Any] { ["id": "a1", "type": "monitor", "status": "running",
+        "description": "live updates for artifact https://claude.ai/artifact/1gGVfLwinAzgvwvVcGQGAg (auto-armed on publish)"] }
+    private static var dev: [String: Any] { ["id": "d1", "type": "shell", "status": "running", "description": "Dev server",
+                                             "command": "npm run dev"] }
+
+    func testAnArtifactLeftOpenIsDone() {
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 10), .working)
+        XCTAssertEqual(apply("Stop", ["background_tasks": [Self.artifact]], mono: 20), .done)
+        let task = states.backgroundEvent(of: tab).tasks.first
+        XCTAssertEqual(task?.kind, "artifact")
+        XCTAssertEqual(task?.link, "https://claude.ai/artifact/1gGVfLwinAzgvwvVcGQGAg")
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 30), .working)
+        XCTAssertEqual(states.entries[tab]?.tasks, [], "a new turn clears it")
+    }
+
+    func testOnlyClaudeCodesOwnArtifactWatchIsLeftOpen() {
+        for description in ["live updates for artifact https://claude.ai.evil.com/artifact/x", "live updates for artifact http://claude.ai/artifact/x",
+                            "live updates for artifact https://u:p@claude.ai/artifact/x", "live updates for artifact https://claude.ai/settings",
+                            "live updates for artifact https://claude.ai/artifact/../oauth/authorize?client_id=x",
+                            "live updates for artifact https://claude.ai/artifact/%2e%2e/logout", "live updates for artifact https://claude.ai/artifact/x?q=1",
+                            "live updates for artifact https://claude.ai:8443/artifact/x", "live updates for artifact https://claude.ai/artifact/x/..",
+                            "watch https://claude.ai/artifact/x"] {
+            XCTAssertNil(AgentBackgroundEvent.artifact(watchedBy: description), description)
+        }
+        var own = Self.artifact
+        own["command"] = "tail -f log"
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 10), .working)
+        XCTAssertNil(apply("Stop", ["background_tasks": [own]], mono: 20), "a monitor the agent set up still works")
+    }
+
+    func testAShellThatServesAPortIsDone() {
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 10), .working)
+        XCTAssertNil(apply("Stop", ["background_tasks": [Self.dev, Self.artifact]], mono: 20))
+        XCTAssertNotNil(states.withShells[tab])
+        XCTAssertNil(states.shells(session: tab, ports: [:], alive: ["d1"]), "not listening yet")
+        XCTAssertEqual(states.shells(session: tab, ports: ["d1": 3000], alive: ["d1"])?.state, .done)
+        XCTAssertEqual(states.backgroundEvent(of: tab).tasks.map(\.port), [3000, nil])
+        // It restarts: still a server. Then its processes go, and so does its row.
+        XCTAssertNil(states.shells(session: tab, ports: [:], alive: ["d1"]))
+        XCTAssertEqual(states.backgroundEvent(of: tab).tasks.count, 2)
+        XCTAssertNil(states.shells(session: tab, ports: [:], alive: []))
+        XCTAssertEqual(states.backgroundEvent(of: tab).tasks.map(\.kind), ["artifact"])
+        XCTAssertEqual(states.entries[tab]?.state, .done)
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 21), .working, "your next message is never late")
+    }
+
+    func testAServerBesideRunningWorkStillWorks() {
+        XCTAssertEqual(apply("UserPromptSubmit", mono: 10), .working)
+        let agent: [String: Any] = ["id": "s1", "type": "subagent", "status": "running", "description": "Counting"]
+        XCTAssertNil(apply("Stop", ["background_tasks": [Self.dev, agent]], mono: 20))
+        XCTAssertNil(states.shells(session: tab, ports: ["d1": 3000], alive: ["d1"]))
+        XCTAssertEqual(states.entries[tab]?.state, .working)
+    }
+
     func testAStopWithARunningBackgroundTaskStillWorks() {
         XCTAssertEqual(apply("UserPromptSubmit"), .working)
         let tasks: [[String: Any]] = [["id": "b1", "status": "completed"], ["id": "b2", "status": "running"]]

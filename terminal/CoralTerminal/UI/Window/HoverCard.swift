@@ -15,6 +15,10 @@ struct HoverCard: View {
     var ask: String? = nil
     /// What this turn changed, from the changes read with git; nil before the read, or when it changed nothing.
     var changes: ChangeSet? = nil
+    /// The ports Coral can stop now, and Stop and Open for what a turn left open (BG-D).
+    var stoppable: Set<Int> = []
+    var stop: (Int) -> Void = { _ in }
+    var openLeft: (BackgroundWork.Task) -> Void = { _ in }
     let open: () -> Void
     let rename: () -> Void
 
@@ -25,9 +29,9 @@ struct HoverCard: View {
                 .tracking(-0.075)
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
-            if let work = tab.inBackground {
-                // BG-A: the turn ended and work still runs; the list says what.
-                BackgroundList(work: work)
+            if let work = tab.inBackground ?? tab.leftOpen {
+                // BG-A: the turn ended and work still runs, or (BG-D) a server or an artifact is left open.
+                BackgroundList(work: work, stoppable: stoppable, stop: stop, open: openLeft)
                     .transition(.opacity.combined(with: .offset(y: 4)))
             } else {
                 Text(meta)
@@ -68,6 +72,7 @@ struct HoverCard: View {
         .animation(Motion.hover, value: ask)
         .animation(Motion.hover, value: changes.map { "\($0.fileCount) \($0.counts)" })
         .animation(Motion.status, value: tab.inBackground)
+        .animation(Motion.status, value: tab.leftOpen)
         .animation(Motion.status, value: started)
     }
 
@@ -119,6 +124,9 @@ struct HoverCard: View {
 /// Figma BG-A's list: "Turn ended 2m ago · 3 still running", then each task with its kind and how long it has run.
 private struct BackgroundList: View {
     let work: BackgroundWork
+    let stoppable: Set<Int>
+    let stop: (Int) -> Void
+    let open: (BackgroundWork.Task) -> Void
     /// The card stays short enough to fit under its row.
     static let shown = 6
 
@@ -127,12 +135,13 @@ private struct BackgroundList: View {
             let now = timeline.date
             VStack(alignment: .leading, spacing: 8) {
                 (Text("Turn ended \(ended(now)) · ").foregroundStyle(Theme.textTertiary)
-                    + Text("\(work.tasks.count) still running").foregroundStyle(Theme.workingText))
+                    + (work.running.isEmpty ? Text("\(work.open.count) left open").foregroundStyle(Theme.textTertiary)
+                        : Text("\(work.running.count) still running").foregroundStyle(Theme.workingText)))
                     .font(TypeScale.caption)
                     .lineLimit(1)
                     .contentTransition(.numericText())
                 VStack(spacing: 2) {
-                    ForEach(work.tasks.prefix(Self.shown)) { task in
+                    ForEach((work.running + work.open).prefix(Self.shown)) { task in
                         row(task, now: now)
                             .transition(.opacity)
                     }
@@ -154,7 +163,7 @@ private struct BackgroundList: View {
 
     private func row(_ task: BackgroundWork.Task, now: Date) -> some View {
         HStack(spacing: 10) {
-            Text(Self.glyph(task.kind))
+            Text(task.link != nil ? "↗" : Self.glyph(task.kind))
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 22, height: 22)
@@ -166,21 +175,33 @@ private struct BackgroundList: View {
                     .foregroundStyle(Theme.textStrong)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("\(task.kind.name) · \(TabTime.text(.working, since: task.since, now: now))")
+                Text([task.kindName, task.port.map { ":\($0)" }, TabTime.text(.working, since: task.since, now: now)]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(TypeScale.rowSubtitle)
                     .foregroundStyle(Theme.chromeTertiary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ProgressView()
-                .controlSize(.mini)
-                .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(task.kindName), \(task.label), \(TabTime.spoken(.working, since: task.since, now: now))")
+            if let port = task.port {
+                if stoppable.contains(port) {
+                    SmallButton(title: "Stop") { stop(port) }
+                        .accessibilityLabel("Stop the server on port \(port)")
+                        .transition(.opacity)
+                }
+            } else if task.link != nil {
+                SmallButton(title: "Open") { open(task) }
+                    .accessibilityLabel("Open \(task.label)")
+            } else {
+                ProgressView()
+                    .controlSize(.mini)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(Theme.overlay(0.03), in: .rect(cornerRadius: 8))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(task.kind.name), \(task.label), \(TabTime.spoken(.working, since: task.since, now: now))")
     }
 
     /// The kind as a glyph: there is no agent, shell or monitor icon in the set.

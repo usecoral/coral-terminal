@@ -240,8 +240,8 @@ struct TabItem: Identifiable, Hashable, Sendable {
     var since: Date?
     /// The moment `time` is told as of. The model moves it on when the words change (`WorkspaceModel.refreshTimes`).
     var asOf: Date?
-    /// What its agent left running after its turn ended (Figma BG-A), as the host last said. Counts only while the
-    /// tab is working: `inBackground`.
+    /// What its agent left running after its turn ended (Figma BG-A), as the host last said. While the tab is working:
+    /// `inBackground`. Once done, what it left open: `leftOpen`.
     var background: BackgroundWork?
     /// Its terminal's text, in points over Settings › Size (⌘+ ⌘−, Figma TS2). 0 is Actual Size. Kept across relaunch.
     var textStep = 0
@@ -259,7 +259,14 @@ struct TabItem: Identifiable, Hashable, Sendable {
 
     /// The turn ended and work still runs: the ring lets go and a dot keeps circling (BG-A).
     var inBackground: BackgroundWork? {
-        guard isAgent, status == .working, let background, !background.tasks.isEmpty else { return nil }
+        guard isAgent, status == .working, let background, !background.running.isEmpty else { return nil }
+        return background
+    }
+
+    /// The turn is done and left a server or an artifact open for you (Figma BG-D): the ring is done's, and the row and
+    /// the card open them.
+    var leftOpen: BackgroundWork? {
+        guard isAgent, status == .done, handedOffTo == nil, let background, !background.open.isEmpty else { return nil }
         return background
     }
 
@@ -330,7 +337,7 @@ struct BackgroundWork: Hashable, Sendable {
             init(_ word: String) {
                 switch word {
                 case "subagent", "teammate": self = .agent
-                case "shell": self = .shell
+                case "shell", "server": self = .shell
                 case "monitor": self = .monitor
                 default: self = .other(word)
                 }
@@ -353,20 +360,41 @@ struct BackgroundWork: Hashable, Sendable {
         var label: String
         /// When Coral first heard of it.
         var since: Date
+        /// The port a shell serves (BG-D).
+        var port: Int? = nil
+        /// An artifact's page.
+        var link: URL? = nil
+
+        /// Left open for you, rather than work the agent goes on from by itself.
+        var isOpen: Bool { port != nil || link != nil }
+        /// ":3000", "Artifact": what the row says and opens.
+        var short: String? { port.map { ":\($0)" } ?? (link == nil ? nil : "Artifact") }
+        /// "Server", "Artifact", "Agent".
+        var kindName: String { port != nil ? "Server" : link != nil ? "Artifact" : kind.name }
+        /// "server on port 3000", "artifact".
+        var spoken: String { port.map { "server on port \($0)" } ?? kindName.lowercased() }
     }
 
     /// When the turn that left them running ended.
     var turnEnded: Date
     var tasks: [Task]
 
+    /// What the agent goes on from by itself once it ends.
+    var running: [Task] { tasks.filter { !$0.isOpen } }
+    /// What is only left open for you: servers first, then artifacts.
+    var open: [Task] { tasks.filter { $0.port != nil } + tasks.filter { $0.port == nil && $0.link != nil } }
+
+    /// At most this many are named in a row; the rest are "+1".
+    static let named = 2
+
     /// "3 running".
-    var count: String { "\(tasks.count) running" }
+    var count: String { "\(running.count) running" }
 
     /// "1 agent, 2 shells, 1 monitor", for VoiceOver: each kind once, in the order it first shows.
     var spokenKinds: String {
         var order: [String] = []
         var counts: [String: Int] = [:]
-        for task in tasks {
+        for task in running {
             let name = task.kind.name.lowercased()
             if counts[name] == nil { order.append(name) }
             counts[name, default: 0] += 1

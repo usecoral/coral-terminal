@@ -445,6 +445,11 @@ final class WorkspaceModel {
         tabs(in: project).map(\.status).filter { $0 != .idle }.min { $0.rank < $1.rank }
     }
 
+    /// Whether a working project only has work its agents left running after their turns (BG-A): its mark is softer.
+    func onlyInBackground(_ project: String) -> Bool {
+        activity(project) == .working && !tabs(in: project).contains { $0.status == .working && $0.inBackground == nil }
+    }
+
     /// Tabs that need you across every project: the "Needs you" count.
     var totalNeedsCount: Int { tabs.count { $0.status == .needsYou } }
 

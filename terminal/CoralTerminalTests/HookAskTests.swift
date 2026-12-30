@@ -664,6 +664,60 @@ final class HookAskTests: XCTestCase {
         XCTAssertFalse(late.contains { if case .agentSession(let e) = $0 { e.session == session } else { false } })
     }
 
+    /// BG-D: an agent whose turn ends with its dev server up is done, with the port in the list; the server gone, so is
+    /// its row, and the agent stays done. A stand-in agent in a real session: its shell prints to `tasks/<id>.output`,
+    /// as Claude Code's do.
+    func testAServerLeftOpenIsDoneUntilItStops() throws {
+        let port = Int.random(in: 20_000..<40_000)
+        try FileManager.default.createDirectory(atPath: home + "/tasks", withIntermediateDirectories: true)
+        for (file, payload) in [("prompt", ["hook_event_name": "UserPromptSubmit", "session_id": "s1"]),
+                                ("stop", ["hook_event_name": "Stop", "session_id": "s1", "background_tasks": [
+                                    ["id": "srv1", "type": "shell", "status": "running", "description": "Dev server",
+                                     "command": "npm run dev"]]])] as [(String, [String: Any])] {
+            try JSONSerialization.data(withJSONObject: payload).write(to: URL(fileURLWithPath: "\(home)/\(file).json"))
+        }
+        let hook = Shell.quote(Self.hook)
+        let script = """
+        cd \(home); \(hook) < prompt.json
+        /usr/bin/nc -lk 127.0.0.1 \(port) > tasks/srv1.output 2>&1 < /dev/null & server=$!
+        \(hook) < stop.json
+        while [ ! -e over ]; do /bin/sleep 0.1; done; kill $server; exec /bin/sleep 60
+        """
+        let (states, list) = try leftOpen(script) { list in
+            if list.tasks.first?.port == port { FileManager.default.createFile(atPath: self.home + "/over", contents: nil) }
+            return list.tasks.isEmpty
+        }
+        XCTAssertEqual(states, [.working, .done], "done once, and still done with the server gone")
+        XCTAssertEqual(list, [port])
+    }
+
+    /// Runs `script` as a session's program until `ends` says a list is the last: the states it had, and each port listed.
+    private func leftOpen(_ script: String, seconds: TimeInterval = 30,
+                          ends: (AgentBackgroundEvent) -> Bool) throws -> ([AgentHookState], [Int]) {
+        let app = try open(version: TerminalKit.protocolVersion)
+        try app.send(.askSync(lastSeq: 0))
+        let session = UUID()
+        let window = try HostConnection.open(path: socketPath, expectedListener: Self.host)
+        try window.send(.open(OpenRequest(session: session, create: .init(
+            cwd: home, cols: 120, rows: 40, termProgramVersion: "0.1.0", argv: ["/bin/sh", "-c", script],
+            env: ["HOME": home, "PATH": "/usr/bin:/bin"]))))
+        defer { try? app.send(.close(CloseRequest(session: session))) }
+        var states: [AgentHookState] = [], ports: [Int] = [], served = false
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline, let m = try? app.receive(timeout: max(0.1, deadline.timeIntervalSinceNow)) {
+            switch m {
+            case .agentState(let e) where e.session == session: states.append(e.state)
+            case .agentBackground(let e) where e.session == session:
+                for case let port? in e.tasks.map(\.port) where !ports.contains(port) { ports.append(port) }
+                served = served || !e.tasks.isEmpty
+                if ends(e), served { return (states, ports) }
+            default: break
+            }
+        }
+        return (states, ports)
+    }
+
+
     // MARK: Harness
 
     /// The session id in every `A1-claude-*` fixture.

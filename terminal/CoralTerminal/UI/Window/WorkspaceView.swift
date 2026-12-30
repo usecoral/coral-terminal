@@ -839,7 +839,10 @@ struct WorkspaceView: View {
                       started: StartedRows.hover(tab, tabs: model.tabs, seen: StartedLog.shared.seen[tab.id],
                                                  remembered: StartedLog.shared.leadNames[tab.id], now: Date()),
                       ask: model.ask(for: tab.id)?.content.summary,
-                      changes: ui.changes(for: tab)?.session.sets[.thisTurn]) {
+                      changes: ui.changes(for: tab)?.session.sets[.thisTurn],
+                      stoppable: Set(model.serverItems(for: tab.id).filter { !$0.stopped }.compactMap(\.portNumber)),
+                      stop: { actions.perform(.serverStop("\(tab.id):\($0)")) },
+                      openLeft: { ui.openLeft($0, by: tab, actions: actions) }) {
                 ui.hideCard()
                 ui.hideHome()
                 actions.perform(.tabFocus(tab.id))

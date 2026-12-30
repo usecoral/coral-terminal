@@ -94,7 +94,8 @@ struct TabRow: View {
                 title
                 switch line {
                 case .plain:
-                    RowLineText(tab: tab, folder: RowLineText.folderName(of: tab, in: model), lead: lead, note: note)
+                    RowLineText(tab: tab, folder: RowLineText.folderName(of: tab, in: model), lead: lead, note: note,
+                                open: { ui.openLeft($0, by: tab, actions: actions) })
                         .transition(.opacity)
                 case .one:
                     EmptyView()
@@ -240,6 +241,11 @@ struct TabRow: View {
             if snoozedUntil != nil { Button("Wake now") { actions.perform(.tabWake(tab.id)) } }
             if let project = suggested { Button("Move to \(project.name)") { moveToSuggested(project) } }
             if tab.inBackground != nil { Button("Show background work") { ui.showCardFromKeys(tab.id) } }
+            if let left = tab.leftOpen {
+                ForEach(left.open) { task in
+                    if let short = task.short { Button("Open \(short)") { ui.openLeft(task, by: tab, actions: actions) } }
+                }
+            }
         }
         .modifier(MenuAction(menu: menu, frame: frame))
         .animation(Motion.standard, value: suggested?.id)
@@ -258,6 +264,7 @@ struct TabRow: View {
     private var spokenExtras: String {
         var parts: [String] = []
         if line == .one { parts.append(StartedRows.stateWords(tab, waiting: 0)) }
+        if let left = tab.leftOpen { parts.append("left open: " + left.open.map(\.spoken).joined(separator: ", ")) }
         if let pr { parts.append("pull request \(pr)") }
         if let by = StartedRows.spokenStartedBy(tab, tabs: tabs, remembered: StartedLog.shared.leadNames[tab.id]) {
             parts.append(by)
@@ -341,9 +348,31 @@ struct RowLineText: View {
     var lead: String? = nil
     /// Words in place of the line's own (AS9), amber when they are a limit.
     var note: (text: String, amber: Bool)? = nil
+    /// Opens a server or an artifact the turn left open (BG-D); nil draws them as plain words.
+    var open: ((BackgroundWork.Task) -> Void)? = nil
 
     var body: some View {
         let line = note.map { TabItem.RowLine.words($0.text) } ?? tab.rowLine(folder: folder)
+        Group {
+            if note == nil, let left = tab.leftOpen, left.open.count > 1 {
+                // Two labels only where the branch still reads; else one, and `+1`.
+                ViewThatFits(in: .horizontal) {
+                    row(line, named: BackgroundWork.named, branch: 56)
+                    row(line, named: 1)
+                }
+            } else {
+                row(line, named: BackgroundWork.named)
+            }
+        }
+        .animation(Motion.status, value: tab.inBackground?.running.count)
+        .animation(Motion.status, value: tab.leftOpen)
+        .foregroundStyle(tab.status == .needsYou || note?.amber == true ? AnyShapeStyle(Theme.needsText) : AnyShapeStyle(Theme.chromeTertiary))
+        .contentTransition(.opacity)
+        .animation(Motion.status, value: line)
+    }
+
+    /// The line with up to `named` labels. `branch` is the width its words ask for, which `ViewThatFits` goes by.
+    private func row(_ line: TabItem.RowLine, named: Int, branch: CGFloat? = nil) -> some View {
         HStack(spacing: 4) {
             switch line {
             case .branch: Icon(.gitBranch, size: 11).accessibilityHidden(true)
@@ -354,6 +383,7 @@ struct RowLineText: View {
                 .font(TypeScale.rowSubtitle)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .frame(idealWidth: branch, alignment: .leading)
                 .accessibilityLabel(spoken(line))
             // BG-A: the turn ended and work still runs. Never cut: a narrow row cuts the branch first.
             if let work = tab.inBackground {
@@ -365,12 +395,13 @@ struct RowLineText: View {
                     .contentTransition(.numericText())
                     .transition(.opacity)
                     .accessibilityHidden(true)
+            } else if let left = tab.leftOpen, note == nil {
+                // BG-D: done, with a server or an artifact left open. Grey, and never cut.
+                LeftOpenLabels(tasks: left.open, named: named, open: open)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
             }
         }
-        .animation(Motion.status, value: tab.inBackground?.tasks.count)
-        .foregroundStyle(tab.status == .needsYou || note?.amber == true ? AnyShapeStyle(Theme.needsText) : AnyShapeStyle(Theme.chromeTertiary))
-        .contentTransition(.opacity)
-        .animation(Motion.status, value: line)
     }
 
     static func text(_ line: TabItem.RowLine) -> String {
@@ -397,6 +428,61 @@ struct RowLineText: View {
         guard let path, !path.isEmpty else { return nil }
         let shown = Project.shownPath(path)
         return shown == "~" ? shown : (shown as NSString).lastPathComponent
+    }
+}
+
+/// "· :3000 · Artifact", at most two and then "+1" (Figma BG-D). Each opens what it names; the rest of the row still
+/// opens the tab.
+private struct LeftOpenLabels: View {
+    let tasks: [BackgroundWork.Task]
+    let named: Int
+    let open: ((BackgroundWork.Task) -> Void)?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tasks.prefix(named)) { task in
+                Text("·")
+                if let open { Label(task: task) { open(task) } } else { Text(task.short ?? "") }
+            }
+            if tasks.count > named { Text("+\(tasks.count - named)") }
+        }
+        .font(TypeScale.rowSubtitle)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    private struct Label: View {
+        let task: BackgroundWork.Task
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Text(task.short ?? "")
+                    .underline(hovering)
+                    .foregroundStyle(hovering ? AnyShapeStyle(Theme.textStrong) : AnyShapeStyle(.foreground))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { over in withAnimation(Motion.hover) { hovering = over } }
+            .tip(task.port.map { "Open localhost:\($0) beside its agent" } ?? "Open the artifact on claude.ai")
+        }
+    }
+}
+
+extension WorkspaceUI {
+    /// Opens what a turn left open: a server's page beside its agent, an artifact on claude.ai.
+    func openLeft(_ task: BackgroundWork.Task, by tab: TabItem, actions: CoralActions) {
+        // The end of a drag is not a click.
+        guard !sidebarDrag.suppressesTap else { return }
+        hideCard()
+        if let link = task.link {
+            NSWorkspace.shared.open(link)
+        } else if let url = task.port.flatMap(ServerWatch.url) {
+            hideHome()
+            if actions.workspace.selectedTabID != tab.id { actions.perform(.tabFocus(tab.id)) }
+            showPreview(url, project: tab.projectID, for: tab)
+        }
     }
 }
 

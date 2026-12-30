@@ -173,8 +173,9 @@ public struct AgentSinceEvent: Sendable, Equatable {
 }
 
 /// Host to app (v13): what the agent in `session` left running after its turn ended (Claude Code's background
-/// shells, subagents, monitors), while its state stays working. Sent when the list changes; an empty list (and no
-/// `turnEnded`) once none runs or a new turn began. JSON on the wire.
+/// shells, subagents, monitors), while its state stays working. With only servers and artifacts left (`Task.isOpen`) the
+/// state is done, and the list stays. Sent when the list changes; an empty list (and no `turnEnded`) once none runs or a
+/// new turn began. JSON on the wire.
 public struct AgentBackgroundEvent: Codable, Sendable, Equatable {
     /// One task still at work.
     public struct Task: Codable, Sendable, Hashable {
@@ -186,13 +187,40 @@ public struct AgentBackgroundEvent: Codable, Sendable, Equatable {
         public var label: String
         /// When the host first heard of it, in milliseconds since 1970.
         public var since: UInt64
+        /// The port a shell serves (kind "server"), once it listens (Figma BG-D).
+        public var port: Int?
+        /// The page of an artifact Claude Code keeps open (kind "artifact").
+        public var link: String?
 
-        public init(id: String, kind: String, label: String, since: UInt64) {
+        public init(id: String, kind: String, label: String, since: UInt64, port: Int? = nil, link: String? = nil) {
             self.id = id
             self.kind = kind
             self.label = label
             self.since = since
+            self.port = port
+            self.link = link
         }
+
+        /// Something left open for you, a server or an artifact, rather than work the agent goes on from by itself.
+        public var isOpen: Bool { port != nil || link != nil }
+    }
+
+    /// The artifact Claude Code watches, from its monitor's description: "live updates for artifact
+    /// https://claude.ai/artifact/… (auto-armed on publish)".
+    public static func artifact(watchedBy description: String) -> String? {
+        let start = "live updates for artifact "
+        guard description.hasPrefix(start) else { return nil }
+        let link = String(description.dropFirst(start.count).prefix { !$0.isWhitespace })
+        return artifactURL(link) == nil ? nil : link
+    }
+
+    /// `link` as a URL when it is an artifact's page on claude.ai, and nothing else: any program in a tab can
+    /// send a hook that names one, and a click opens it.
+    public static func artifactURL(_ link: String) -> URL? {
+        // The whole link, not its parts: no "..", query, port or name can lead to another page.
+        guard link.utf8.count <= 200,
+              link.wholeMatch(of: /https:\/\/claude\.ai\/(code\/)?artifact\/[A-Za-z0-9_-]+/) != nil else { return nil }
+        return URL(string: link)
     }
 
     /// The most tasks one event carries, and the longest label.

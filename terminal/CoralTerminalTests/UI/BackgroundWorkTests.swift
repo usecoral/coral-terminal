@@ -44,4 +44,69 @@ final class BackgroundWorkTests: XCTestCase {
         shell.background = work(["shell"])
         XCTAssertNil(shell.inBackground)
     }
+
+    // MARK: Left open (BG-D)
+
+    private func open(_ ended: TimeInterval, port: Int? = 3000, link: Bool = false) -> BackgroundWork {
+        var tasks: [BackgroundWork.Task] = []
+        if link { tasks.append(.init(id: "a", kind: .init("artifact"), label: "Artifact", since: .distantPast, link: URL(string: "https://claude.ai/artifact/x"))) }
+        tasks.append(.init(id: "s", kind: .init(port == nil ? "shell" : "server"), label: "npm run dev", since: .distantPast, port: port))
+        return BackgroundWork(turnEnded: Date(timeIntervalSince1970: ended), tasks: tasks)
+    }
+
+    func testADoneTabShowsWhatItLeftOpen() {
+        var item = tab(.done)
+        item.background = open(1, link: true)
+        XCTAssertNil(item.inBackground)
+        XCTAssertEqual(item.leftOpen?.open.compactMap(\.short), [":3000", "Artifact"], "servers first")
+        XCTAssertEqual(item.leftOpen?.open.map(\.spoken), ["server on port 3000", "artifact"])
+        item.status = .working
+        XCTAssertNil(item.inBackground, "nothing it goes on from")
+        XCTAssertNil(item.leftOpen)
+    }
+
+    func testAShellsOutputFileNamesIt() {
+        XCTAssertEqual(ShellServers.id(output: "/private/tmp/claude-501/-Users-me-app/abc/tasks/bf6o11kk7.output"), "bf6o11kk7")
+        for path in ["/dev/null", "/tmp/bf6.output", "/tmp/tasks/.output", "/tmp/tasks/x.log"] {
+            XCTAssertNil(ShellServers.id(output: path), path)
+        }
+    }
+
+    /// A real listener: a shell printing to its task's file, with a child that serves.
+    func testAListeningShellIsFound() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "left-open-\(UUID().uuidString)/tasks")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        let output = folder.appending(path: "srv1.output")
+        try Data().write(to: output)
+        let port = Int.random(in: 20_000..<40_000)
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "/usr/bin/nc -lk 127.0.0.1 \(port); true"]
+        shell.standardOutput = try FileHandle(forWritingTo: output)
+        shell.standardInput = FileHandle.nullDevice
+        try shell.run()
+        defer {
+            for pid in ListeningPorts.tree(shell.processIdentifier).reversed() { kill(pid, SIGTERM) }
+        }
+        var found: ShellServers.Found?
+        for _ in 0..<50 where found?.ports.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(100))
+            found = ShellServers.look(under: getpid())
+        }
+        XCTAssertEqual(found?.ports["srv1"], port)
+        XCTAssertEqual(found?.alive.contains("srv1"), true)
+    }
+
+    func testAnArtifactsTitleComesFromItsPublish() throws {
+        let link = try XCTUnwrap(URL(string: "https://claude.ai/artifact/abc"))
+        let answer = #"{"title":"Checkout \u202eflow","url":"https://claude.ai/artifact/abc"}"#
+        let line = try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["content": [
+            ["type": "tool_result", "content": [["type": "text", "text": answer]]]]]] as [String: Any])
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).jsonl")
+        try (line + Data("\n".utf8)).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(ArtifactTitle.find(link, inSession: file.path), "Checkout flow")
+        XCTAssertNil(ArtifactTitle.find(try XCTUnwrap(URL(string: "https://claude.ai/artifact/abd")), inSession: file.path))
+    }
 }

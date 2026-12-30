@@ -59,6 +59,8 @@ enum CoralBuiltIns {
               detail: "the model the agent runs on now, from its own session; its effort shows on hover"),
         .init(name: "Change the model or effort", place: "a Claude Code or Codex chat's message box, beside Send",
               detail: "click the model for a list, or the effort word to scroll, drag or arrow through its levels; this chat only, or new chats on the model too"),
+        .init(name: "Left open by a finished agent", place: "a done agent's row in the sidebar, and its card (hover, or → in the list)",
+              detail: "a dev server its turn left running shows as :3000 and an artifact as Artifact, in grey; click one to open the page beside the agent or the artifact on claude.ai; the card has Stop and Open; the agent counts as done, not working"),
         .init(name: "All code", place: "an agent tab's top bar", detail: "every code block of the chat in one list"),
         .init(name: "Copy cards", place: "an email or message an agent writes in Chat, to paste elsewhere",
               detail: "click the text to edit it, Copy takes only that text, Open in Mail starts a draft (never sent); the person's version goes to the agent with their next message"),

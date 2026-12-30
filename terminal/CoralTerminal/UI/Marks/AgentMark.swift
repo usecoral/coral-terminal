@@ -31,7 +31,7 @@ struct AgentMark: View {
     /// "Claude Code, turn ended, 3 still running: 1 agent, 1 shell, 1 monitor".
     private var label: String {
         if status == .working, let background {
-            return "\(kind.displayName), turn ended, \(background.tasks.count) still running: \(background.spokenKinds)"
+            return "\(kind.displayName), turn ended, \(background.running.count) still running: \(background.spokenKinds)"
         }
         return status == .idle ? kind.displayName : "\(kind.displayName), \(status.sectionTitle)"
     }
