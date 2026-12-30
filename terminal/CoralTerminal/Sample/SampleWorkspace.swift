@@ -81,6 +81,7 @@ struct SampleWorkspace: WorkspaceSource {
     static func withBackgroundWork(_ tabs: [TabItem], now: Date = Date()) -> [TabItem] {
         tabs.map { tab in
             var tab = tab
+            #if DEBUG
             // Figma BG-D: a finished agent that left its server and an artifact open.
             if LaunchArgument.integer("SampleLeftOpen") != nil, tab.id == "claude-2" {
                 tab.status = .done
@@ -90,6 +91,7 @@ struct SampleWorkspace: WorkspaceSource {
                           since: now.addingTimeInterval(-240), link: URL(string: "https://claude.ai/artifact/sample")),
                 ])
             }
+            #endif
             guard tab.id == "claude-4" else { return tab }
             tab.background = BackgroundWork(turnEnded: now.addingTimeInterval(-120), tasks: [
                 .init(id: "a1", kind: .agent, label: "Counting core-mode entries", since: now.addingTimeInterval(-240)),
